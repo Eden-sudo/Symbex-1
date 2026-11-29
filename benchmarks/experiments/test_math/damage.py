@@ -198,8 +198,9 @@ def show(tag, r):
     for name in ("input", "inside"):
         d = r[name]
         mr = "-" if d["margin_ratio"] is None else f"{d['margin_ratio']:.2f}"
+        mright = "-" if d["moved_right"] is None else f"{d['moved_right']:.1f}"
         print(f"  {tag} {name:6s} bits changed % by layer " + " ".join(f"{v:.2f}" for v in d["bits_changed"])
-              + f" | moved {d['moved']:.1f}% (right {d['moved_right']:.1f}) | margin moved / still {mr}")
+              + f" | moved {d['moved']:.1f}% (right {mright}) | margin moved / still {mr}")
 
 
 def _cdt_train_u8(cfg, n, folder):
