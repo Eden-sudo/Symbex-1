@@ -2,6 +2,14 @@
 
 Thank you for helping. These rules keep master working and keep reviews possible for a small team.
 
+## Setting up
+
+- To run the tests (CPU): `python3 -m venv .venv && .venv/bin/pip install -r tests/requirements.txt`. The C tests also
+  need gcc (or clang as gcc) on the PATH.
+- To run the benchmarks (both sides, SYMBEX and TensorFlow Lite INT8): the `env_bench` environment, see
+  [benchmarks/README.md](benchmarks/README.md).
+- Python code keeps **Python 3.11** syntax (no features from 3.12 or later).
+
 ## Pull requests
 
 - **At most 5 open pull requests per person.** Finish or close one before opening the next.
@@ -14,6 +22,8 @@ Thank you for helping. These rules keep master working and keep reviews possible
   - the board run (`tools/chip_test.py`) when the PR changes what runs on a chip: exact 100 % against the integer
     simulation.
 - "Merge-ready" is written by a person who ran the checks above, not by an automatic tool.
+- **Large data goes in its own PR**: when result files (JSON, logs) make the diff larger than ~4 MiB, put them in a
+  separate data PR after the code PR (as #23 -> #24); very large diffs break the review.
 - Tests leave the process as they found it: restore global state they change (torch threads, seeds, environment
   variables, the working directory).
 
@@ -53,3 +63,8 @@ The full rules are in [docs/en/methodology.md](docs/en/methodology.md). The shor
   stays out of git.
 
 Code, comments and commit messages are in English.
+
+## License
+
+SYMBEX-1 is under the [GNU AGPL-3.0](LICENSE). By opening a pull request you agree that your contribution is released
+under the same license.
