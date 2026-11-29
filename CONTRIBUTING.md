@@ -22,8 +22,25 @@ Thank you for helping. These rules keep master working and keep reviews possible
 The maintainer merges the PR into an up-to-date copy of master and runs the whole `pytest -q` (and `run_tests.py`
 for C) there. A PR whose checks fail on that merge waits until they pass.
 
-## Code and results
+## Experiments and results
 
-The rules every benchmark follows (same architecture, the test set used once, same recipe, exact C, means ± standard
-deviation over seeds 42, 43, 44) are in [docs/en/methodology.md](docs/en/methodology.md). Code, comments and commit
-messages are in English.
+The full rules are in [docs/en/methodology.md](docs/en/methodology.md). The short version:
+
+- **Seeds 42, 43, 44**: a result is the mean ± standard deviation over the 3 seeds. One seed is a ranking, not a
+  result.
+- **Same architecture and same recipe** (epochs, seeds, data split, FP32 starting model) for every method compared.
+- **Choose on validation, test once.** Every choice (checkpoint, threshold, variant) is made on a validation split
+  carved out of the training data. The test set is scored once, at the end.
+- **Write the rule before measuring**: in the README or the logbook, say what result counts as a gain (for example
+  "beats the baseline by more than the larger standard deviation") before you run it. A rule that fails is reported
+  as a negative result, not dropped.
+- **Exact**: the compiled C (PC and chip) gives the same output as the integer simulation on 100 % of the inputs.
+  A chip run that lost serial lines is never saved as a result.
+- **Binary training health**: every binary recipe records `binary_health` and passes
+  `tests/test_training_health.py`.
+- **Estimates are labelled** "estimate" until a measurement confirms them.
+- **Keep a logbook**: an experiment folder has a `LOGBOOK.md` (date, what was run, the command, the result, what was
+  decided), as in `benchmarks/experiments/tiny_llm/LOGBOOK.md`. Results reach git as JSON files in `results/`; `runs/`
+  stays out of git.
+
+Code, comments and commit messages are in English.
