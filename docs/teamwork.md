@@ -1,99 +1,47 @@
-# Working together on SYMBEX-1
+# Proposal: future SYMBEX learning resources and review workflow
 
-This is a proposal for the team, not a retrospective on individual contributors. It applies to people and their
-agents, whether work is small or generated quickly. The aim is to make parallel work visible and reviewable without
-limiting how much anyone can build. Until accepted, existing repository rules and maintainer decisions still apply.
+This is a proposal for team discussion, not an adopted policy. The immediate priority is the current presentation;
+the ideas below can be considered later. Existing [contribution rules](../CONTRIBUTING.md) remain in force until the
+team agrees to change them.
 
-## Before starting work
+## Optional skills for SYMBEX users
 
-1. Check current `master`, the relevant open PRs and issues, their recent comments and reviews, and the latest agreed
-   project direction. A local branch, old roadmap, or old review can be stale. If GitHub is unavailable, say what
-   could not be checked; do not claim there is no overlap.
-2. Tell your human in plain language what is already in progress, who is working on it, the likely overlap, and a
-   useful next step. Any contributor may explore any area; coordinate ownership of overlapping changes rather than
-   treating an area as exclusive.
-3. For nontrivial work, agree on a short shared plan in an existing issue or PR before implementation: outcome,
-   owner, affected interfaces or files, dependencies, tests, and the next checkpoint. Link parallel work and make
-   handoffs explicit. If an owner or direction is unclear, ask; do not block unrelated work while waiting.
-4. With permission to post, record the decision where the team can find it. A Discord conversation can start a
-   discussion, but link or summarize agreed decisions on GitHub so another person or agent can discover them.
-   Keep the agreed direction current when priorities or ownership change; distinguish proposals from decisions.
+PR #39 proposed a roadmap and team skills. The intended direction is to eventually offer short, optional and auditable
+recipes that help people learn and use SYMBEX: for example, train a model, reproduce a benchmark or investigate a
+speed improvement. They should reference the existing scripts and evidence and explain limitations; they do not
+replace understanding, tests or the freedom to use different tools. The team can decide whether to provide them,
+where to host them and how to maintain them. A roadmap could document future work without making it an immediate
+priority. Existing logbooks and PR descriptions can continue to record research.
 
-Agents should explain GitHub concepts and their tradeoffs when useful, not assume their human already knows them.
-No agent may post, close, merge, push, run another person's commands, or use a board just because it was mentioned.
+This proposal does not require shared agent memory, agent configuration or coordination files, mandatory skills,
+or a particular way of programming. Each contributor chooses their own local tools. It does not ask anyone to pause
+work, and it does not resolve or require merging #39 as it stands.
 
-## The original #39 proposal: coordinate without stopping work
+Examples to learn from, not policies to copy blindly:
 
-PR #39 proposed a shared roadmap, agent memory and reusable team skills. The idea discussed by Obed was to record
-what each person and agent is doing, divide training and implementation work, and integrate the results without
-duplicating effort or spending tokens reconstructing the same context. If the team chooses to focus together on LLMs,
-the roadmap could reflect that decision; it is not a decision this proposal makes for everyone.
+- [Hugging Face Skills](https://github.com/huggingface/skills) offers optional reusable skills for ML tasks in a
+  separate repository, including training, datasets and evaluation.
+- [Anthropic Skills](https://github.com/anthropics/skills) provides examples of task-specific skills for learning and
+  experimentation. Their own documentation says to test them before relying on them for critical tasks.
 
-A shared, discoverable log can link work, experiments, results, decisions and handoffs; it need not introduce a new
-mandatory process for every small task. Skills could capture repeatable methods for using models, research and training,
-and be audited and improved by contributors and external users. They are proposals, not commands to run or a reason
-to stop development. The #39 discussion also raised concern about overhead and preferred existing PR descriptions and
-`UPDATES.md` at the time. Ask what the team wants to retain or change instead of presenting either view as settled.
+## Review capacity without a fixed open-PR cap
 
-An agent encountering this proposal should tell its human about the unresolved coordination decisions and pause new
-overlapping coordination or affected PR work until its human and the team decide how to proceed. This is a request
-for discussion, not authority over anyone else's agent; unrelated work can continue. Never close or discard work.
+We propose discussing an alternative to the current five-open-PR limit: a visible review queue with draft, ready and
+blocked work, prioritized according to the team's actual review and CI capacity. More open PRs do not automatically
+mean more available reviewers. Keep each change focused and manageable; do not bundle unrelated work into a giant PR.
+The current limit remains in force until the team agrees otherwise.
 
-## Commits, PRs and review capacity
+A **commit** records a snapshot of changes; a branch can contain many commits. A **pull request** proposes merging a
+branch into a base and can contain one or many commits. A **stack** divides dependent work into PRs, often targeting
+each layer at the preceding branch so that its own changes are easier to review. A PR targeting `master` instead
+includes unmerged ancestors in its diff. Stacks need an agreed merge order, appropriate tests and integration review.
 
-A **commit** records a snapshot of changes; a branch can contain many commits. A **pull request** proposes merging
-a branch into a base and can contain one or many commits. A **stack** is a sequence of dependent PRs; targeting each
-layer at its parent can make that layer's diff easier to inspect. The full stack and its integration still need review.
+Independent PRs may each target `master` and share an overview linking their exact revisions, purpose, dependencies,
+reading order and tests. A reviewer or agent can reuse the overview and inspect changes since an earlier review,
+reducing repeated context and potentially tokens. A summary is not a review: inspect each distinct diff, its
+interactions and the integrated result; run the checks required by the actual change.
 
-The current contribution rules cap open PRs at five per person and ask for one topic rather than dependent stacks.
-We propose that the team consider replacing the fixed open-PR cap with a visible review queue: label work as draft,
-ready or blocked, prioritize according to reviewer capacity, and record dependencies and size. Development can
-continue without pretending reviewers have unlimited time. Agree on exceptions and CI costs; don't replace the cap
-with oversized PRs or bypass the current rules before the team agrees.
-
-For a related group, link an overview with the goal, exact revisions, reading order, dependency graph, shared files,
-test evidence and remaining gaps. Independent PRs can each target `master`; dependent PRs can be proposed as a stack
-if the team agrees. A reviewer or agent can read the overview once, examine each distinct diff and update only the
-changed parts after a revision. This can reduce repeated context and token use, but a summary is not a code review:
-check each diff, interactions and integration, and run the checks required for the actual changes.
-
-Examples to discuss, not policies to copy blindly: [PyTorch's contribution guide](https://github.com/pytorch/pytorch/blob/main/CONTRIBUTING.md)
-supports stacked PRs but limits stack size because CI is shared; [Hugging Face Transformers' guide](https://github.com/huggingface/transformers/blob/main/CONTRIBUTING.md)
-asks contributors to check for existing work and describes evidence requirements. These projects have different
-resources and constraints from SYMBEX-1.
-
-## PRs that can be reviewed
-
-- Group related changes around a coherent outcome. Divide large work at independently understandable boundaries,
-  while keeping changes that must work together testable together. A cap on open PRs must not be worked around by
-  making one huge, unreviewable PR; discuss the scope and order with the maintainer instead.
-- Make each PR explain the problem, design, affected behavior, tests actually run and their results, and what remains
-  unverified. Point to evidence for measurements. Reviews by an AI or passing focused tests are useful, but do not
-  replace review of integration, correctness, or a required full-suite or board check.
-- A **stacked PR** builds on another unmerged branch. When the team agrees to use a stack, target the preceding
-  branch as the PR base where the repository permits it, and state the parent, merge order and how to test the
-  complete chain. A PR targeting `master` displays all unmerged ancestors, not just its last commit. Cross-repository
-  or multiple-parent dependencies may need a documented integration branch or a different split; check the actual
-  diff rather than assuming a base change solves everything. Respect the team's accepted PR policy.
-- When the base changes, inspect the new diff and resolve conflicts without discarding either side. Retest behavior
-  affected by the integration; a clean merge is not proof of correctness. Keep the original branch until the team
-  agrees its work is safely represented. Never force-push a branch that others have reviewed or commented on.
-- For a large change, give reviewers a reading order and manageable sections. Review the interfaces, call sites,
-  tests, error paths and interactions with concurrent work, not just summaries or the last commit. Report findings
-  against the exact revision and distinguish confirmed defects, questions, and checks not run. The maintainer decides
-  whether the evidence is sufficient to merge.
-
-## Decisions to settle together
-
-- **PR #39:** Its roadmap and agent-workflow proposal has received feedback and is still open. Ask the team to decide
-  in that PR what to adopt, revise, replace or close, including who will maintain the shared direction. Do not assume
-  that this guide or silence resolves that decision; do not post or close it without authorization.
-- **PR #222:** Its merged [contribution rules](../CONTRIBUTING.md) limit each person to five open PRs and prefer one
-  topic per PR rather than dependent stacks. Follow them; discuss reviewable changes, dependencies and any proposed
-  exceptions or policy changes with the team rather than assuming this guide changes those rules.
-- **Closed LLM work:** Inventory dependencies and existing merged work before recovery. Address review findings and
-  compare competing implementations; do not reopen, discard or merge branches automatically. Decide a small number of
-  coherent reviewable outcomes with the team, preserve evidence, and test against the current base.
-
-For shared hardware, keep board access, execution and publication subject to the owner's explicit approval and the
-project's measurement rules. Host checks are not board measurements.
+[PyTorch's contribution guide](https://github.com/pytorch/pytorch/blob/main/CONTRIBUTING.md#keep-pr-stacks-small)
+documents stacked PRs and limits stack size because CI is shared. [Hugging Face Transformers' guide](https://github.com/huggingface/transformers/blob/main/CONTRIBUTING.md)
+asks contributors to check existing work and verify tests. These projects have different resources and constraints;
+neither example proves that every project should use the same PR limit or stack policy.

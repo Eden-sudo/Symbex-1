@@ -5,11 +5,9 @@ pull request, newest first.
 
 ## Proposed PR: team coordination and reviewable changes (November 2026)
 
-- Proposes a lightweight pre-work coordination guide for people and agents, including shared decisions, reviewable
-  changes, dependencies and explicit integration evidence. Links the unresolved decisions in PRs #39 and #222.
-- Documentation only; the guide is a proposal and does not claim to replace accepted contribution rules.
-- Explains the original #39 roadmap, shared log and reusable skills proposal; asks the team to consider a review queue
-  instead of a fixed open-PR limit, with clear dependencies and integration checks.
+- Proposes optional future learning resources for SYMBEX users and a discussion of review queues, dependencies and
+  integration evidence. No shared agent memory, mandatory agent workflow or pause of work is proposed.
+- Documentation only; the proposal does not replace the contribution rules or resolve PR #39.
 
 ## In progress (November 16, 2026)
 
