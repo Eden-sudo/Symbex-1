@@ -3,6 +3,12 @@
 A running log of what each pull request brings, what is still in progress and what comes next. One section per
 pull request, newest first.
 
+## Proposed PR: team coordination and reviewable changes (November 2026)
+
+- Proposes optional future learning resources for SYMBEX users and a discussion of review queues, dependencies and
+  integration evidence. No shared agent memory, mandatory agent workflow or pause of work is proposed.
+- Documentation only; the proposal does not replace the contribution rules or resolve PR #39.
+
 ## In progress (November 16, 2026)
 
 - **#83** (energy per inference): one energy loop in both firmwares (SYMBEX and TFLite Micro), a USB meter, one
