@@ -17,6 +17,15 @@ Thank you for helping. These rules keep master working and keep reviews possible
 - Tests leave the process as they found it: restore global state they change (torch threads, seeds, environment
   variables, the working directory).
 
+## Boards
+
+The same chip from another maker or board (and another PlatformIO platform version) can give a different speed. So:
+
+- **Say which boards you ran it on** (chip, board model, platform version) and **which boards it should run on but
+  you could not test** (for example: "not tested on the Pico 2, I do not have one").
+- The reviewers run it again on their own boards to see the variation between boards and confirm the result. A
+  board nobody on the team has is reported as "not tested" in the README, not left out.
+
 ## Before a merge
 
 The maintainer merges the PR into an up-to-date copy of master and runs the whole `pytest -q` (and `run_tests.py`
