@@ -3,6 +3,7 @@
  * every final max equal, token by token, on the validation windows of check.bin; then the greedy story.
  *
  *     gcc -O2 -Wall -Wextra -o check_pc check_pc.c tinylm.c && ./check_pc ../runs/binary_d384l8_s42
+ *     (a cut: -DTINYLM_P_CUT=768 and ./check_pc <run> check_c6.bin, from intsim.py --export --p-cut 6)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,12 +25,12 @@ static uint8_t *read_file(const char *path, long *size) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2) { fprintf(stderr, "usage: %s <run folder>\n", argv[0]); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: %s <run folder> [check file, default check.bin]\n", argv[0]); return 2; }
     char path[1024];
     long msize, csize;
     snprintf(path, sizeof path, "%s/model.bin", argv[1]);
     uint8_t *mb = read_file(path, &msize);
-    snprintf(path, sizeof path, "%s/check.bin", argv[1]);
+    snprintf(path, sizeof path, "%s/%s", argv[1], argc > 2 ? argv[2] : "check.bin");
     uint8_t *cb = read_file(path, &csize);
     TinyModel m;
     TinyState s;
@@ -37,8 +38,11 @@ int main(int argc, char **argv) {
         fprintf(stderr, "cannot load the model or check.bin\n");
         return 2;
     }
+    if (csize < 8) { fprintf(stderr, "check.bin too short\n"); return 2; }
     const int32_t *hdr = (const int32_t *)cb;
     int n = hdr[0], T = hdr[1];
+    long need = 8 + 4L * n * T + 8L * n * T * m.vocab + 8L * n * T + 8;   /* header, tokens, logits, h, ids header */
+    if (n <= 0 || T <= 0 || csize < need) { fprintf(stderr, "check.bin does not match its header\n"); return 2; }
     const int32_t *tok = hdr + 2;
     const int64_t *zref = (const int64_t *)(tok + (long)n * T);
     const int64_t *href = zref + (long)n * T * m.vocab;

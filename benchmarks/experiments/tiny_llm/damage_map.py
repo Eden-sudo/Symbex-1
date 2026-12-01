@@ -30,7 +30,7 @@ def load(run, dev):
                 "learn_thr": a.get("learn_thr", False)},
                tuple(a.get("a8_inputs", [])), W2_ACTS[a.get("w2_acts", "same")], a.get("ffn_act", "silu"),
                tuple(a.get("hadamard", [])), tuple(a.get("a8_blocks", [])),
-                 tuple(a.get("int8_units", []))).to(dev)
+               int8_units=tuple(a.get("int8_units", []))).to(dev)
     m.load_state_dict(ck["model"])
     return m, a["seq"]
 

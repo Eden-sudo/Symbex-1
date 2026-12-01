@@ -29,6 +29,18 @@ is mostly near 0, w1a1_diag.py), --ffn-act relu (relu gate instead of silu), --h
 quantization: BitNet v2 / QuEST), --distill runs/fp32_d384l8_s{seed}/model.pt [--distill-alpha 0.5]
 (loss = (1 - alpha) x cross-entropy on the labels + alpha x KL(teacher || student) on the teacher's next-token
 distribution, temperature --distill-t).
+--repeat 2 (MobileLLM's immediate block-wise sharing): --layers stays the depth run, but only layers / 2 distinct
+blocks exist and each runs twice in a row (a chip reads its weights once and uses them twice); --layers 8 --repeat 2
+= 4 distinct blocks. Not in intsim.py / the C yet.
+Bit attention (README "Attention in bits", not in intsim.py / the C yet): --attn-temp (one learned temperature per
+head multiplies the scores; BinaryAttention, CVPR 2026: binary similarities flatten the softmax), --kv-recent N (the
+last N keys / values of each query stay unquantized, as intsim.py --kv-recent), --q-bits 1 (the query also
+sign x mean|q|), --k-unit (1-bit keys without the per-token mean|k|: the score is then an integer Hamming count
+times one factor per query, see the README's bucket form). These run attention by hand (no fused kernel).
+
+--weights binary_rc: 1-bit weights with a row x column scale (sign(w) x a_row x b_col, b = mean |w| of the column,
+a = the least-squares row scale; the rank-1 of |w|), times a learned gain per column (OneBit's h, init 1, no weight
+decay). Not in intsim.py / the C yet.
 
 Quantized runs: every linear layer of the blocks has quantized weights (scale = mean |w| of the row; ternary rounds
 w / scale to -1, 0, 1, binary takes the sign) and 8-bit inputs (absmax per token, 127 levels), both through the
@@ -49,6 +61,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import torch.utils.checkpoint
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "..", "..", "data", "tinystories")
@@ -62,6 +75,10 @@ def ste(x, q):
 
 def quant_weight(w, kind):
     scale = w.abs().mean(dim=1, keepdim=True).clamp(min=1e-5)
+    if kind == "binary_rc":  # 1 bit with a row x column scale: |w| ~ a b^T, b = mean |w| per column, a = least squares
+        b = w.abs().mean(dim=0, keepdim=True).clamp(min=1e-5)
+        a = ((w.abs() * b).sum(dim=1, keepdim=True) / (b * b).sum()).clamp(min=1e-5)
+        return ste(w, torch.where(w >= 0, 1.0, -1.0) * a * b)
     if kind == "ternary":
         return ste(w, (w / scale).round().clamp(-1, 1) * scale)
     if kind == "int8":
@@ -134,6 +151,8 @@ class QLinear(nn.Linear):
         self.act_opts = dict(act_opts or {})
         learn_thr = self.act_opts.pop("learn_thr", False)
         self.thr = nn.Parameter(torch.zeros(n_in)) if acts != 8 and learn_thr else None
+        # binary_rc: a learned gain per input column on top of the computed column scale (OneBit's h, init 1)
+        self.col = nn.Parameter(torch.ones(n_in)) if kind == "binary_rc" else None
 
     def forward(self, x):
         if self.kind == "fp32":
@@ -141,10 +160,25 @@ class QLinear(nn.Linear):
         if self.had_blk:
             x = (x.reshape(*x.shape[:-1], -1, self.had_blk) @ self.had.to(x.dtype)).reshape(x.shape)
         xq = quant_act8(x) if self.acts == 8 else quant_act_low(x, self.acts, thr=self.thr, **self.act_opts)
-        return F.linear(xq, quant_weight(self.weight, self.kind))
+        wq = quant_weight(self.weight, self.kind)
+        return F.linear(xq, wq if self.col is None else wq * self.col)
 
 
 # ---- model ---------------------------------------------------------------------------------------------------------
+
+def quant_kv(x, bits, scale=1.0):
+    """KV cache below 8 bits, per token and head as intsim.py's quant_kv: 1 = sign(x) x mean|x| x scale, 2 = levels
+    (c + 0.5) x mean|x|, c = floor(x / mean|x|) in -2..1, 4 = round(x / (max|x| / 7)) x max|x| / 7; identity
+    straight-through gradient. scale: the key factor of intsim's --k-scale (pi / 2: unbiased for Gaussian data)."""
+    if bits == 8:
+        return x
+    if bits == 4:
+        s4 = x.abs().amax(dim=-1, keepdim=True).clamp(min=1e-8) / 7.0
+        return ste(x, (x / s4).round().clamp(-7, 7) * s4 * scale)
+    m = x.abs().mean(dim=-1, keepdim=True).clamp(min=1e-8)
+    q = torch.where(x >= 0, 1.0, -1.0) if bits == 1 else (x / m).floor().clamp(-2, 1) + 0.5
+    return ste(x, q * m * scale)
+
 
 UNIT_GROUPS = {"qkv": ("q", "k", "v"), "o": ("o",), "w13": ("w1", "w3"), "w2": ("w2",)}
 
@@ -156,9 +190,12 @@ def rope(x, cos, sin):
 
 class Block(nn.Module):
     def __init__(self, dim, heads, hidden, kind, acts=8, act_opts=None, a8_inputs=(), w2_acts=None, ffn_act="silu",
-                 rotate=()):
+                 rotate=(), kv=(8, 8, 1.0), attn=None):
         super().__init__()
         self.heads = heads
+        self.kv = kv
+        self.attn = attn or {}
+        self.tau = nn.Parameter(torch.zeros(heads)) if self.attn.get("temp") else None   # log temperature
         self.gate = F.relu if ffn_act == "relu" else F.silu
         self.n1, self.n2 = nn.RMSNorm(dim, eps=1e-5), nn.RMSNorm(dim, eps=1e-5)
 
@@ -174,23 +211,55 @@ class Block(nn.Module):
         b, t, d = x.shape
         h = self.n1(x)
         q, k, v = (m(h).view(b, t, self.heads, -1).transpose(1, 2) for m in (self.q, self.k, self.v))
-        a = F.scaled_dot_product_attention(rope(q, cos, sin), rope(k, cos, sin), v, is_causal=True)
+        kb, vb, ks = self.kv
+        if self.attn.get("temp") or self.attn.get("recent") or self.attn.get("q_bits", 8) == 1 \
+                or self.attn.get("k_unit"):
+            a = torch.utils.checkpoint.checkpoint(      # recomputed in backward: the score matrices do not fit
+                self.attend_bits, rope(q, cos, sin), rope(k, cos, sin), v, kb, vb, ks, use_reentrant=False)
+        else:
+            a = F.scaled_dot_product_attention(rope(q, cos, sin), quant_kv(rope(k, cos, sin), kb, ks),
+                                               quant_kv(v, vb), is_causal=True)
         x = x + self.o(a.transpose(1, 2).reshape(b, t, d))
         h = self.n2(x)
         return x + self.w2(self.gate(self.w1(h)) * self.w3(h))
+
+    def attend_bits(self, q, k, v, kb, vb, ks):
+        """Attention by hand for the bit-attention options (see the docstring); q, k after rope, (b, heads, t, hd)."""
+        t, hd = q.shape[-2], q.shape[-1]
+        qq = quant_kv(q, 1) if self.attn.get("q_bits", 8) == 1 else q
+        if self.attn.get("k_unit") and kb == 1:
+            kq = ste(k, torch.where(k >= 0, 1.0, -1.0) * ks)
+        else:
+            kq = quant_kv(k, kb, ks)
+        vq = quant_kv(v, vb)
+        s = (qq @ kq.transpose(-1, -2)) / math.sqrt(hd)
+        i = torch.arange(t, device=q.device)
+        dist = i[:, None] - i[None, :]
+        recent = self.attn.get("recent", 0)
+        near = (dist >= 0) & (dist < recent)
+        if recent:                                   # the recent keys unquantized (query unquantized too there)
+            s = torch.where(near, (q @ k.transpose(-1, -2)) / math.sqrt(hd), s)
+        if self.tau is not None:
+            s = s * self.tau.exp().to(s.dtype).view(1, -1, 1, 1)
+        p = torch.softmax(s.float().masked_fill(dist < 0, float("-inf")), dim=-1).to(v.dtype)
+        if recent:
+            return (p * near) @ v + (p * ~near) @ vq
+        return p @ vq
 
 
 class TinyLM(nn.Module):
     def __init__(self, vocab, dim, layers, heads, hidden, seq, kind, head="fp32", int8_blocks=(), acts=8,
                  act_opts=None, a8_inputs=(), w2_acts=None, ffn_act="silu", rotate=(), a8_blocks=(),
-                 int8_units=(), emb_scale=1.0, bin2_units=()):
+                 kv=(8, 8, 1.0), repeat=1, attn=None, int8_units=(), emb_scale=1.0, bin2_units=()):
         super().__init__()
+        assert layers % repeat == 0, "--layers must be a multiple of --repeat"
         self.head_kind = head
+        self.repeat = repeat
         self.emb_scale = emb_scale  # constant on the embedding lookup only (the tied output layer is unchanged)
         self.emb = nn.Embedding(vocab, dim)
         self.blocks = nn.ModuleList(Block(dim, heads, hidden, "int8" if i in int8_blocks else kind, acts, act_opts,
                                           a8_inputs if not a8_blocks or i in a8_blocks else (), w2_acts, ffn_act,
-                                          rotate) for i in range(layers))
+                                          rotate, kv, attn) for i in range(layers // repeat))
         for unit in int8_units:  # "<block>.<group>": only these linears get int8 weights (damage_probe's test)
             bi, group = unit.split(".")
             for n in UNIT_GROUPS[group]:
@@ -219,7 +288,8 @@ class TinyLM(nn.Module):
         if self.emb_scale != 1.0:
             x = x * self.emb_scale
         for blk in self.blocks:
-            x = blk(x, self.cos[:t], self.sin[:t])
+            for _ in range(self.repeat):
+                x = blk(x, self.cos[:t], self.sin[:t])
         if self.head_kind in ("binary", "int4", "int2"):
             return F.linear(quant_act8(self.norm(x)), quant_weight(self.emb.weight, self.head_kind))
         return F.linear(self.norm(x), self.emb.weight)
@@ -288,7 +358,10 @@ def run(args, seed):
                    args.weights, args.head, tuple(args.int8_blocks), args.acts,
                    {"ste_mode": args.ste, "ste_k": args.ste_k, "learn_thr": args.learn_thr},
                    tuple(args.a8_inputs), W2_ACTS[args.w2_acts], args.ffn_act, tuple(args.hadamard),
-                   tuple(args.a8_blocks), tuple(args.int8_units), args.emb_scale, tuple(args.bin2_units)).to(device)
+                   tuple(args.a8_blocks), (args.k_bits, args.v_bits, args.k_scale), args.repeat,
+                   {"temp": args.attn_temp, "recent": args.kv_recent, "q_bits": args.q_bits,
+                    "k_unit": args.k_unit}, int8_units=tuple(args.int8_units), emb_scale=args.emb_scale,
+                   bin2_units=tuple(args.bin2_units)).to(device)
     if args.init_from:
         init = args.init_from.format(seed=seed)
         miss, extra = model.load_state_dict(torch.load(init, map_location=device)["model"], strict=False)
@@ -304,8 +377,8 @@ def run(args, seed):
                           "learn_thr": ta.get("learn_thr", False)}, tuple(ta.get("a8_inputs", [])),
                          W2_ACTS[ta.get("w2_acts", "same")], ta.get("ffn_act", "silu"),
                          tuple(ta.get("hadamard", [])), tuple(ta.get("a8_blocks", [])),
-                         tuple(ta.get("int8_units", [])), ta.get("emb_scale", 1.0),
-                         tuple(ta.get("bin2_units", []))).to(device)
+                         int8_units=tuple(ta.get("int8_units", [])), emb_scale=ta.get("emb_scale", 1.0),
+                         bin2_units=tuple(ta.get("bin2_units", []))).to(device)
         teacher.load_state_dict(tck["model"])
         teacher.eval().requires_grad_(False)
         print(f"distilling from {tpath} (alpha {args.distill_alpha}, temperature {args.distill_t})")
@@ -382,7 +455,7 @@ def run(args, seed):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--weights", choices=["fp32", "ternary", "binary"], required=True)
+    ap.add_argument("--weights", choices=["fp32", "ternary", "binary", "binary_rc"], required=True)
     ap.add_argument("--seeds", type=int, nargs="+", default=[42])
     ap.add_argument("--head", choices=["fp32", "binary", "int4", "int2"], default="fp32", help="output layer weights (see above)")
     ap.add_argument("--int8-blocks", type=int, nargs="*", default=[], help="blocks with int8 weights (see above)")
@@ -404,6 +477,14 @@ def main():
     ap.add_argument("--hadamard", nargs="*", default=[], choices=["q", "k", "v", "o", "w1", "w3", "w2"],
                     help="block Hadamard rotation of these layers' inputs before quantization")
     ap.add_argument("--ffn-act", choices=["silu", "relu"], default="silu", help="gate activation of the FFN")
+    ap.add_argument("--k-bits", type=int, choices=[8, 4, 2, 1], default=8,
+                    help="train with the cached keys quantized per token and head (intsim.py --k-bits, mode token)")
+    ap.add_argument("--v-bits", type=int, choices=[8, 4, 2, 1], default=8, help="the same for the cached values")
+    ap.add_argument("--k-scale", type=float, default=1.0, help="key factor (intsim.py --k-scale; pi / 2 = 1.5708)")
+    ap.add_argument("--attn-temp", action="store_true", help="learned temperature per head (bit attention, see above)")
+    ap.add_argument("--kv-recent", type=int, default=0, help="last N keys / values unquantized (see above)")
+    ap.add_argument("--q-bits", type=int, choices=[8, 1], default=8, help="1: the query also 1 bit (see above)")
+    ap.add_argument("--k-unit", action="store_true", help="1-bit keys without mean|k| (see above)")
     ap.add_argument("--clip-groups", action="store_true",
                     help="clip the gradient norm per block (and the rest apart) instead of the whole model")
     ap.add_argument("--init-from", default="", help="start from this checkpoint ({seed} is replaced): two-step")
@@ -416,7 +497,8 @@ def main():
     ap.add_argument("--emb-no-decay", action="store_true", help="no weight decay on the (tied) embedding (part 6)")
     ap.add_argument("--name", default="d384l8", help="run name (folder: runs/<weights>_<name>_s<seed>)")
     ap.add_argument("--dim", type=int, default=384)
-    ap.add_argument("--layers", type=int, default=8)
+    ap.add_argument("--layers", type=int, default=8, help="depth run (with --repeat: distinct blocks x repeat)")
+    ap.add_argument("--repeat", type=int, default=1, help="each distinct block runs this many times in a row (see above)")
     ap.add_argument("--heads", type=int, default=6)
     ap.add_argument("--hidden", type=int, default=1024)
     ap.add_argument("--seq", type=int, default=256)
