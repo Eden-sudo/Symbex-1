@@ -59,6 +59,7 @@ int symbex_dense_argmax(
  *
  * Fixed point, like the rest of the engine -- NO floats (Q_MULT for the scale, Q_ACT for shift_bn,
  * same arithmetic as symbex_dsp_apply_layer, with round-to-nearest).
+ * Returns the class index, or -1 if q_mult - q_act > 62 (the rescale shift would be undefined on int64_t).
  */
 int symbex_binary_classifier_argmax(
     const uint32_t* input_planes,

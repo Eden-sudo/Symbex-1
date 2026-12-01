@@ -386,6 +386,8 @@ def write_header(net, path, in_size=32):
     ppx = (ch + 31) // 32
     fcw = net["fc_w"] > 0 if not ph else None
     n_cls = len(ph["q"]) if ph else fcw.shape[0]
+    if cells and n_cls > 256:
+        raise ValueError(f"per-cell head: {n_cls} classes, but the C head stores each cell's class in one byte (at most 256)")
     if ph:              # weight (window j, channel c) at bit 32 * j * ppx + c of the row; its 8 bit planes
         if ph["side"] != fh or ph["channels"] != ch:
             raise ValueError(f"boolean export, pooled classifier: built for {ph['channels']} x {ph['side']}^2, the final "
@@ -415,7 +417,7 @@ def write_header(net, path, in_size=32):
         fc_bits = fh * fh * ch
     if not ph:
         fc_cnt = fcw.sum(1)
-    flash += fc_rows.size * 4 + n_cls * (8 if ph else 12)
+    flash += fc_rows.size * 4 + n_cls * 12                       # FC_C, FC_S, FC_B (FC_C is all zeros with a pooled head)
     # every map buffer as large as what symbex_bool_net_run writes into IT (it rotates 4 buffers): far less RAM than
     # four buffers as large as the largest map (the thermometer input of a 96 x 96 image alone is 36 KB)
     words_of = lambda c, h, ch_: h * h * ((ch_ + 31) // 32)
