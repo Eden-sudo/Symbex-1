@@ -512,6 +512,45 @@ python train_gap_study.py --model binary --stem int8 --recipe bop --head pool2 -
 python ../../../tools/chip_test.py runs/train_gap/export/binary_i8_hpool2_bop_g0.0001_t1e-08_s42 --board s3 --usb --popcount swar
 ```
 
+## Bop with an integer state (`--recipe bop_int --bop-int BITS SHIFT GRAD`), rule written before training (Dec 1)
+
+**Question:** Bop keeps one floating-point moving average per weight. Can that state be a small integer counter, so a
+microcontroller could keep it (the first step toward training or adapting on the chip), without losing Bop's accuracy?
+
+**What:** `BopInt` in `train_gap_study.py`: a saturating BITS-bit counter M per weight, decayed by a shift
+(M -= M / 2^SHIFT, stochastically rounded, so gamma = 2^-SHIFT) and fed the gradient quantized per tensor and step
+(int8: stochastic rounding of 127 grad / max|grad|; ternary: sign(grad) with probability |grad| / max|grad|); the
+decay and the input follow the learning rate's cosine, as Bop's gamma does; a weight flips when M != 0 pushes against
+its sign (Bop with tau ~ 0). The gradient is still computed in floating point: this tests the optimizer's state, not
+training without floats. Fixed point costs bits: M stands for the average times 2^SHIFT, so Bop's gamma 1e-4 (~2^-13)
+needs 13 bits of counter above q's range. Hence the variants, fixed before training:
+
+| run | counter | shift (gamma) | gradient | why |
+|---|---|---|---|---|
+| bop (reference, run again with the same code) | float | 1e-4 | float | Bop as in the table above (72.49 ± 0.51) |
+| bopint32_k13_int8 | 32 bits | 13 (1.2e-4) | int8 | the closest integer copy: does quantizing alone cost anything? |
+| bopint16_k13_ternary | 16 bits | 13 | ternary | Bop's memory in 16 bits |
+| bopint8_k6_ternary | 8 bits | 6 (1.6e-2) | ternary | 8 bits with an average that fits: a memory of ~64 steps |
+| bopint8_k13_ternary | 8 bits | 13 | ternary | 8 bits with Bop's decay: the counter saturates at ±127 (a hysteresis) |
+
+Binary ResNet-8 x1 (thermometer stem, binary classifier), 150 epochs, Adam 5e-3 + cosine for the BatchNorms, seeds
+42 43 44, validation only (the test set is not read).
+
+**Rule (written before training):** a variant ties Bop if its mean validation accuracy is at least the reference's
+mean minus the larger of the two standard deviations. If an 8-bit variant ties, the 8-bit state is enough; if only
+16 / 32 bits tie, the state needs 16 bits (ResNet-8 x1 has 120,704 binary weights, counted: 121 KB of counters at
+8 bits, 241 KB at 16). Recorded per run, not ruled on: flips per step (oscillation).
+
+```
+python train_gap_study.py --model binary --recipe bop --seeds 42 43 44
+python train_gap_study.py --model binary --recipe bop_int --bop-int 32 13 int8 --seeds 42 43 44
+python train_gap_study.py --model binary --recipe bop_int --bop-int 16 13 ternary --seeds 42 43 44
+python train_gap_study.py --model binary --recipe bop_int --bop-int 8 6 ternary --seeds 42 43 44
+python train_gap_study.py --model binary --recipe bop_int --bop-int 8 13 ternary --seeds 42 43 44
+```
+
+**Result:** running.
+
 ## Where accuracy stands, and how we got here
 
 The path of this study, each step answering the question the previous one raised:

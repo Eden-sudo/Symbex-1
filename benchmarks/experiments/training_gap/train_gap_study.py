@@ -35,6 +35,13 @@ Step B, the recipes (binary network only, --recipe, one or several; each is chos
     twostep          half the epochs with binary activations and real weights, then binary weights too, a fresh
                      Adam + cosine (Liu et al. 2021); same total epochs
     twostep_bop      twostep, with Bop for the 1-bit weights in the second half (they start from the signs of the first)
+    bop_int          Bop with an integer state (--bop-int BITS SHIFT GRAD): the moving average is a saturating
+                     BITS-bit counter M, decayed by a shift (M -= M / 2^SHIFT, stochastically rounded: gamma = 2^-SHIFT)
+                     and fed the gradient quantized per tensor and per step (GRAD int8: stochastic rounding to
+                     -127..127 of grad / max|grad|; ternary: -1 / 0 / +1 with probability |grad| / max|grad|), both
+                     scaled by the learning rate's cosine as Bop's gamma is; a weight flips when M != 0 pushes against
+                     its sign (Bop with tau ~ 0). Files bopint<BITS>_k<SHIFT>_<GRAD>. The state an MCU would keep;
+                     the gradient itself is still computed in floating point here
 --distill: the loss is 0.9 * T^2 * KL(teacher || student at temperature T = 4) + 0.1 * cross-entropy, the teacher the relu
 network of the same seed (trained first: its weights in runs/train_gap/relu_s<seed>.pth). Shown next to the labels-only
 recipe, never instead of it. --epochs other than 150 and --distill add _e<epochs> / _kd to the file names.
@@ -134,7 +141,8 @@ import model as resnet8                                    # noqa: E402
 from compiler_core.train.boolean import _augment           # noqa: E402
 
 MODELS = ("binary", "twin", "relu")
-RECIPES = ("base", "clip", "bop", "twostep", "twostep_bop")
+RECIPES = ("base", "clip", "bop", "twostep", "twostep_bop", "bop_int")
+BOP_INT = (16, 13, "ternary")                              # --bop-int: counter bits, decay shift, gradient
 RUNS = os.path.join(HERE, "runs", "train_gap")              # the trained weights (gitignored): the teachers of --distill
 OUT = os.path.join(HERE, "results", "train_gap")
 
@@ -513,11 +521,42 @@ class Bop:
             w.grad = None
 
 
+class BopInt(Bop):
+    """Bop with an integer state (recipe bop_int): M is a saturating `bits`-bit counter per weight, M -= M / 2^shift
+    (stochastic rounding: the expected decay is gamma = 2^-shift) then M += q, q the gradient quantized per tensor
+    (int8: stochastic rounding of 127 grad / max|grad|; ternary: sign(grad) with probability |grad| / max|grad|), both
+    the decay and q scaled by the learning rate's cosine. A weight flips when M != 0 and M pushes against its sign.
+    Fixed point: M stands for the moving average times 2^shift, so the memory of 2^shift steps costs `shift` bits of
+    the counter on top of q's range."""
+    def __init__(self, weights, bits, shift, grad, seed):
+        super().__init__(weights, 0.0, 0.0)
+        self.lim, self.shift, self.qmax = 2 ** (bits - 1) - 1, shift, {"int8": 127, "ternary": 1}[grad]
+        self.m = [torch.zeros_like(w, dtype=torch.int32) for w in weights]
+        self.gen = torch.Generator(device=weights[0].device).manual_seed(seed)
+
+    def _round(self, x):
+        """stochastic rounding (unbiased): floor(x) + 1 with probability x - floor(x)"""
+        f = torch.floor(x)
+        return (f + (torch.rand(x.shape, device=x.device, generator=self.gen) < x - f)).to(torch.int32)
+
+    @torch.no_grad()
+    def step(self, scale):
+        for w, m in zip(self.weights, self.m):
+            if w.grad is None:
+                continue
+            q = self._round(w.grad / w.grad.abs().amax().clamp(min=1e-30) * (self.qmax * scale))
+            m.sub_(self._round(m.float() * (scale / 2 ** self.shift))).add_(q).clamp_(-self.lim, self.lim)
+            flip = (m != 0) & ((m > 0) == (w >= 0))
+            w.copy_(torch.where(flip, -w, w))
+
+
 DISTILL_LOSS = "kl"    # --distill-loss: kl, mse, cosine
 
 
 def recipe_name(recipe, gamma, tau, epochs=150, distill=False):
     name = recipe + (f"_g{gamma:g}_t{tau:g}" if recipe in ("bop", "twostep_bop") else "")
+    if recipe == "bop_int":
+        name = "bopint{}_k{}_{}".format(*BOP_INT)
     name += f"_p2lr{PHASE2_LR:g}" if PHASE2_LR and recipe in ("twostep", "twostep_bop") else ""
     kd = "_kd" + ({"kl": "", "mse": "mse", "cosine": "cos"}[DISTILL_LOSS])
     return name + (f"_e{epochs}" if epochs != 150 else "") + (kd if distill else "")
@@ -573,6 +612,8 @@ def run(kind, seed, epochs, lr, bs, compile_mode, recipe="base", bop_gamma=1e-4,
         inductor_config.compile_threads = min(4, os.cpu_count() or 1)
         step_model = torch.compile(net, mode=None if compile_mode == "default" else compile_mode)
     bop = Bop(latent, bop_gamma, bop_tau) if recipe == "bop" else None
+    if recipe == "bop_int":
+        bop = BopInt(latent, *BOP_INT, seed)
     ids = {id(w) for w in latent}
     two_steps = recipe in ("twostep", "twostep_bop")
     phase_epochs = epochs // 2 if two_steps else epochs
@@ -820,6 +861,7 @@ def recalibrate_bn(kind, seeds, name):
 
 
 def main():
+    global BOP_INT
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[1])
     ap.add_argument("--model", choices=MODELS + ("all",), default="all")
     ap.add_argument("--seeds", "--seed", type=int, nargs="+", default=[42])
@@ -831,6 +873,8 @@ def main():
                     help="step B, binary network only (see the docstring)")
     ap.add_argument("--bop-gamma", type=float, default=1e-4)
     ap.add_argument("--bop-tau", type=float, default=1e-8)
+    ap.add_argument("--bop-int", nargs=3, metavar=("BITS", "SHIFT", "GRAD"), default=[str(v) for v in BOP_INT],
+                    help="--recipe bop_int: counter bits, decay shift (gamma = 2^-SHIFT), gradient int8 | ternary")
     ap.add_argument("--distill", action="store_true", help="binary network: distill from the relu network of the seed")
     ap.add_argument("--distill-loss", choices=["kl", "mse", "cosine"], default="kl",
                     help="with --distill: KL at T = 4 (default), MSE on the raw logits, or 1 - cosine of the logits")
@@ -870,6 +914,10 @@ def main():
     STEM, WIDTH, LAST, SHORTCUT2 = args.stem, args.width, args.last_stage, args.shortcut2
     DISTILL_LOSS = args.distill_loss
     DEAD_FIX = args.dead_fix
+    bits, shift, grad = args.bop_int
+    if int(bits) not in (8, 16, 32) or not 1 <= int(shift) <= 20 or grad not in ("int8", "ternary"):
+        raise SystemExit("[X] --bop-int: BITS 8 | 16 | 32, SHIFT 1-20, GRAD int8 | ternary")
+    BOP_INT = (int(bits), int(shift), grad)
     ch, _, bl = args.channels.partition("/")
     CHANNELS = tuple(int(c) for c in ch.split("-")) if ch else None
     BLOCKS = tuple(int(b) for b in bl.split("-")) if bl else (2, 2, 2)
