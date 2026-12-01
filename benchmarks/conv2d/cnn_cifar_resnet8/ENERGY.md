@@ -162,4 +162,24 @@ writes the result into the chip JSON.
 - A second board, and the Pico 2.
 - Repeat each phase (3 runs) and read the meter at fixed moments.
 - The compact engine (prepared is measured above).
-- A meter the PC can read, for finer numbers than whole mAh.
+- A meter the PC can read, for finer numbers than whole mAh (see below).
+
+### Choosing a better meter (Dec 1, 2026)
+
+What the current numbers lack is **resolution and a log**, not speed: the 10-minute loops already average over
+millions of inferences, so an average-power meter is enough; one that also samples fast can measure a single
+inference. What the boards draw, from the runs above: 0.11-0.20 A at 5 V (S3), 0.33-0.43 W (classic ESP32), so any
+meter up to 1 A covers them. The prices are approximate (Dec 2026) and must be checked before buying.
+
+| meter | what it gives | cost | fit |
+|---|---|---|---|
+| USB meter read by eye (current) | V, A, mAh, whole mAh, no log | have it | ratios to ±7 %, above-idle numbers weak |
+| **INA226 module** (0.1 Ω shunt) + the Pico 2 we already have as logger | 16-bit current and voltage over I2C, built-in averaging, a CSV on the PC | ~US$5 | **cheapest step that fixes the resolution and the log**; average power only; needs a USB cable cut open (VBUS through the shunt) |
+| **Nordic Power Profiler Kit II (PPK2)** | ammeter between the PC and the board (0.8-5 V, up to 1 A), 100k samples/s, its PC app exports CSV; logic inputs to mark the start and end of an inference from a GPIO | ~US$100 | **the best value**: energy of one inference, idle and busy in one trace, no long loops |
+| Joulescope JS220 | lab-grade, faster and more precise | ~US$1,000 | more than these boards need |
+
+Recommendation: the **PPK2** if one is bought (one GPIO high during the inference gives energy per inference
+directly, and the same trace shows idle); the **INA226** if the cost must be minimal. With either, the method stays
+the same (same loops, same models, idle subtracted) and each phase is repeated 3 times, as the rules ask. Either
+one still measures the whole board at the USB port; measuring the chip alone needs a board with a current jumper
+on the 3.3 V rail.
