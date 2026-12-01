@@ -1,0 +1,52 @@
+# The checks CONTRIBUTING.md asks for, run on every pull request and on every push to master:
+#   python: the whole pytest suite (CPU), on Python 3.11 (the syntax the code must keep)
+#   c:      lib_symbex's run_tests.py (the 6 HAL configurations, gcc)
+# Board runs (tools/chip_test.py) stay on the reviewers' boards: CI has no chips.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:                       # a new push to the same PR cancels the run still going
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CUDA_VISIBLE_DEVICES: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Install (PyTorch CPU wheels, then tests/requirements.txt)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r tests/requirements.txt
+      - name: pytest -q (whole suite)
+        run: python -m pytest -q -p no:cacheprovider
+
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install numpy
+        run: python -m pip install numpy
+      - name: run_tests.py (6 HAL configurations)
+        run: python Symbex1_PIO/lib/lib_symbex/tests/run_tests.py
