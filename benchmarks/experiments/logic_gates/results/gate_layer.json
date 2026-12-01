@@ -1,0 +1,546 @@
+{
+ "epochs": 20,
+ "seeds": [
+  42,
+  43,
+  44
+ ],
+ "summary": {
+  "fp": {
+   "mean": 88.48,
+   "std": 0.25
+  },
+  "xnor": {
+   "mean": 88.13,
+   "std": 0.07
+  },
+  "xor": {
+   "mean": 88.31,
+   "std": 0.39
+  },
+  "and": {
+   "mean": 88.25,
+   "std": 0.42
+  },
+  "nand": {
+   "mean": 88.3,
+   "std": 0.16
+  },
+  "or": {
+   "mean": 88.4,
+   "std": 0.43
+  },
+  "nor": {
+   "mean": 88.26,
+   "std": 0.31
+  },
+  "xnor+and": {
+   "mean": 88.39,
+   "std": 0.36
+  },
+  "xnor+or": {
+   "mean": 88.61,
+   "std": 0.23
+  },
+  "and+or": {
+   "mean": 88.05,
+   "std": 0.32
+  },
+  "xnor+and+or": {
+   "mean": 88.08,
+   "std": 0.17
+  },
+  "all6": {
+   "mean": 88.15,
+   "std": 0.12
+  }
+ },
+ "runs": [
+  {
+   "variant": "fp",
+   "seed": 42,
+   "val_acc": 88.2,
+   "train_acc": 94.15,
+   "constant_neurons": 0.0,
+   "minutes": 0.15
+  },
+  {
+   "variant": "fp",
+   "seed": 43,
+   "val_acc": 88.68,
+   "train_acc": 94.11,
+   "constant_neurons": 0.0,
+   "minutes": 0.15
+  },
+  {
+   "variant": "fp",
+   "seed": 44,
+   "val_acc": 88.56,
+   "train_acc": 94.27,
+   "constant_neurons": 0.0,
+   "minutes": 0.15
+  },
+  {
+   "variant": "xnor",
+   "seed": 42,
+   "val_acc": 88.2,
+   "train_acc": 93.63,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.3787,
+    "flipped": 24.435
+   }
+  },
+  {
+   "variant": "xnor",
+   "seed": 43,
+   "val_acc": 88.06,
+   "train_acc": 93.6,
+   "constant_neurons": 0.0,
+   "minutes": 0.22,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.451,
+    "flipped": 24.38
+   }
+  },
+  {
+   "variant": "xnor",
+   "seed": 44,
+   "val_acc": 88.14,
+   "train_acc": 93.67,
+   "constant_neurons": 0.0,
+   "minutes": 0.21,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.3646,
+    "flipped": 24.664
+   }
+  },
+  {
+   "variant": "xor",
+   "seed": 42,
+   "val_acc": 88.26,
+   "train_acc": 93.83,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4033,
+    "flipped": 25.333
+   }
+  },
+  {
+   "variant": "xor",
+   "seed": 43,
+   "val_acc": 88.72,
+   "train_acc": 93.78,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.385,
+    "flipped": 24.82
+   }
+  },
+  {
+   "variant": "xor",
+   "seed": 44,
+   "val_acc": 87.94,
+   "train_acc": 93.73,
+   "constant_neurons": 0.0,
+   "minutes": 0.21,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4275,
+    "flipped": 25.027
+   }
+  },
+  {
+   "variant": "and",
+   "seed": 42,
+   "val_acc": 88.38,
+   "train_acc": 92.98,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4279,
+    "flipped": 27.921
+   }
+  },
+  {
+   "variant": "and",
+   "seed": 43,
+   "val_acc": 87.78,
+   "train_acc": 93.11,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4932,
+    "flipped": 27.28
+   }
+  },
+  {
+   "variant": "and",
+   "seed": 44,
+   "val_acc": 88.58,
+   "train_acc": 93.16,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.5001,
+    "flipped": 27.444
+   }
+  },
+  {
+   "variant": "nand",
+   "seed": 42,
+   "val_acc": 88.46,
+   "train_acc": 93.07,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4284,
+    "flipped": 27.695
+   }
+  },
+  {
+   "variant": "nand",
+   "seed": 43,
+   "val_acc": 88.14,
+   "train_acc": 93.09,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4325,
+    "flipped": 27.728
+   }
+  },
+  {
+   "variant": "nand",
+   "seed": 44,
+   "val_acc": 88.3,
+   "train_acc": 93.1,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.5295,
+    "flipped": 28.253
+   }
+  },
+  {
+   "variant": "or",
+   "seed": 42,
+   "val_acc": 88.78,
+   "train_acc": 93.08,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4671,
+    "flipped": 27.725
+   }
+  },
+  {
+   "variant": "or",
+   "seed": 43,
+   "val_acc": 87.94,
+   "train_acc": 93.14,
+   "constant_neurons": 0.0,
+   "minutes": 0.21,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4963,
+    "flipped": 27.545
+   }
+  },
+  {
+   "variant": "or",
+   "seed": 44,
+   "val_acc": 88.48,
+   "train_acc": 93.14,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4626,
+    "flipped": 27.771
+   }
+  },
+  {
+   "variant": "nor",
+   "seed": 42,
+   "val_acc": 88.62,
+   "train_acc": 92.92,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.444,
+    "flipped": 27.802
+   }
+  },
+  {
+   "variant": "nor",
+   "seed": 43,
+   "val_acc": 88.08,
+   "train_acc": 93.2,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.5266,
+    "flipped": 27.576
+   }
+  },
+  {
+   "variant": "nor",
+   "seed": 44,
+   "val_acc": 88.08,
+   "train_acc": 93.15,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4428,
+    "flipped": 27.264
+   }
+  },
+  {
+   "variant": "xnor+and",
+   "seed": 42,
+   "val_acc": 88.14,
+   "train_acc": 93.38,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4252,
+    "flipped": 27.17
+   }
+  },
+  {
+   "variant": "xnor+and",
+   "seed": 43,
+   "val_acc": 88.24,
+   "train_acc": 93.59,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4365,
+    "flipped": 26.059
+   }
+  },
+  {
+   "variant": "xnor+and",
+   "seed": 44,
+   "val_acc": 88.8,
+   "train_acc": 93.5,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4473,
+    "flipped": 26.004
+   }
+  },
+  {
+   "variant": "xnor+or",
+   "seed": 42,
+   "val_acc": 88.4,
+   "train_acc": 93.56,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4209,
+    "flipped": 26.627
+   }
+  },
+  {
+   "variant": "xnor+or",
+   "seed": 43,
+   "val_acc": 88.58,
+   "train_acc": 93.55,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.3933,
+    "flipped": 25.952
+   }
+  },
+  {
+   "variant": "xnor+or",
+   "seed": 44,
+   "val_acc": 88.86,
+   "train_acc": 93.38,
+   "constant_neurons": 0.0,
+   "minutes": 0.21,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4467,
+    "flipped": 26.163
+   }
+  },
+  {
+   "variant": "and+or",
+   "seed": 42,
+   "val_acc": 87.88,
+   "train_acc": 92.89,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.5255,
+    "flipped": 27.969
+   }
+  },
+  {
+   "variant": "and+or",
+   "seed": 43,
+   "val_acc": 87.86,
+   "train_acc": 93.14,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4799,
+    "flipped": 27.585
+   }
+  },
+  {
+   "variant": "and+or",
+   "seed": 44,
+   "val_acc": 88.42,
+   "train_acc": 93.13,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4357,
+    "flipped": 27.747
+   }
+  },
+  {
+   "variant": "xnor+and+or",
+   "seed": 42,
+   "val_acc": 88.2,
+   "train_acc": 93.47,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4882,
+    "flipped": 26.538
+   }
+  },
+  {
+   "variant": "xnor+and+or",
+   "seed": 43,
+   "val_acc": 87.88,
+   "train_acc": 93.27,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4363,
+    "flipped": 26.495
+   }
+  },
+  {
+   "variant": "xnor+and+or",
+   "seed": 44,
+   "val_acc": 88.16,
+   "train_acc": 93.38,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4013,
+    "flipped": 26.001
+   }
+  },
+  {
+   "variant": "all6",
+   "seed": 42,
+   "val_acc": 88.28,
+   "train_acc": 93.23,
+   "constant_neurons": 0.0,
+   "minutes": 0.19,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4353,
+    "flipped": 26.672
+   }
+  },
+  {
+   "variant": "all6",
+   "seed": 43,
+   "val_acc": 88.08,
+   "train_acc": 93.47,
+   "constant_neurons": 0.0,
+   "minutes": 0.2,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4678,
+    "flipped": 26.59
+   }
+  },
+  {
+   "variant": "all6",
+   "seed": 44,
+   "val_acc": 88.08,
+   "train_acc": 93.34,
+   "constant_neurons": 0.0,
+   "minutes": 0.21,
+   "health": {
+    "n": 32768,
+    "frozen": 0.0,
+    "max_abs": 0.4701,
+    "flipped": 27.057
+   }
+  }
+ ]
+}

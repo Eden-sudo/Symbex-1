@@ -150,6 +150,7 @@ SHORTCUT_OP = "or"                                         # --shortcut-op: or, 
 PHASE2_LR = 0.0                                            # --phase2-lr: step 2 of twostep (0: the learning rate)
 PAD = "zero"                                               # --pad: zero (the benchmark's), minus, plus
 HEAD = "binary"                                            # --head: binary (the benchmark's), int8, pool
+GATES = None        # --gates: the blocks' 3x3 convs count gate(a, w) instead of XNOR (logic_gates/gates.py), e.g. and,or
 _record = None                                             # list: the activations' inputs, while it is set
 DEAD_FIX = ""                                              # --dead-fix: or_grad, wstd, dead_loss
 _dead = []                                                 # dead_loss: the binary maps' inputs of the current step
@@ -279,7 +280,7 @@ def build(kind):
                                                          "_b" + "-".join(map(str, BLOCKS)))
             init = os.path.join(RUNS, f"bool_resnet8_{name}_init.pth")
             net.load_state_dict(torch.load(resnet8.initial_weights(definition, init), map_location="cpu"))
-            return _with_pad_head(_with_shortcut2(net))
+            return _with_gates(_with_pad_head(_with_shortcut2(net)))
     net = resnet8.BoolResNet8(float(WIDTH), 8, stem=STEM, shortcut="add" if kind == "relu" else "or")
     if STEM == "int8" and WIDTH != 1:
         raise SystemExit("[X] --stem int8 with --width 2: the benchmark has no such variant")
@@ -293,7 +294,16 @@ def build(kind):
     net.load_state_dict(torch.load(resnet8.initial_weights(cls, init), map_location="cpu"))
     if LAST == "act2":                                     # blocks 3-5: block 3 feeds the last stage
         net.blocks = nn.Sequential(*[Act2Block(b) if i >= 3 else b for i, b in enumerate(net.blocks)])
-    return _with_pad_head(_with_shortcut2(net))
+    return _with_gates(_with_pad_head(_with_shortcut2(net)))
+
+
+def _with_gates(net):
+    """--gates: the blocks' 3x3 convs read the bits through other logic gates (benchmarks/experiments/logic_gates)"""
+    if not GATES:
+        return net
+    sys.path.insert(0, os.path.join(REPO, "benchmarks", "experiments", "logic_gates"))
+    import gates
+    return gates.apply_gates(net, GATES)
 
 
 def _int8_ste(w):
@@ -394,6 +404,8 @@ def tag(kind):
     last += {"zero": "", "minus": "_pm", "plus": "_pp"}[PAD] + {"binary": "", "int8": "_hi8", "pool": "_hpool", "pool2": "_hpool2", "pool4": "_hpool4"}[HEAD]
     if DEAD_FIX:
         last += {"or_grad": "_og", "wstd": "_ws", "dead_loss": "_dl"}[DEAD_FIX]
+    if GATES:
+        last += "_g" + "-".join(GATES)
     return kind + ("_i8" if STEM == "int8" else "") + ("_w2" if WIDTH == 2 else "") + last
 
 
@@ -851,6 +863,9 @@ def main():
                     help="twostep recipes: learning rate of step 2 (default: --learning-rate)")
     ap.add_argument("--pad", choices=("zero", "minus", "plus"), default="zero",
                     help="every binary conv's border: zero = left out (the benchmark's), minus / plus = a -1 / +1 bit")
+    ap.add_argument("--gates", default="",
+                    help="the blocks' 3x3 convs count gate(a, w) instead of XNOR, one gate or a mix over the channels: "
+                         "xnor | xor | and | nand | or | nor, comma-separated (logic_gates/gates.py; files *_g<gates>_*)")
     ap.add_argument("--head", choices=("binary", "int8", "pool", "pool2", "pool4"), default="binary",
                     help="the classifier: binary weights (the benchmark's), int8 weights on the bits, or int8 weights "
                          "on the count of ones per channel (docstring)")
@@ -866,10 +881,14 @@ def main():
                     help="train nothing: the trained runs' BatchNorm statistics computed again, weights frozen (docstring)")
     args = ap.parse_args()
     global STEM, WIDTH, LAST, CHANNELS, BLOCKS, SHORTCUT2, SHORTCUT_OP, PHASE2_LR, DISTILL_LOSS, DEAD_FIX, PAD, HEAD
+    global GATES
     SHORTCUT_OP, PHASE2_LR, PAD, HEAD = args.shortcut_op, args.phase2_lr, args.pad, args.head
     STEM, WIDTH, LAST, SHORTCUT2 = args.stem, args.width, args.last_stage, args.shortcut2
     DISTILL_LOSS = args.distill_loss
     DEAD_FIX = args.dead_fix
+    GATES = tuple(g for g in args.gates.split(",") if g) or None
+    if GATES and not set(GATES) <= {"xnor", "xor", "and", "nand", "or", "nor"}:
+        raise SystemExit("[X] --gates: xnor | xor | and | nand | or | nor, comma-separated")
     ch, _, bl = args.channels.partition("/")
     CHANNELS = tuple(int(c) for c in ch.split("-")) if ch else None
     BLOCKS = tuple(int(b) for b in bl.split("-")) if bl else (2, 2, 2)
