@@ -3,24 +3,109 @@
 A running log of what each pull request brings, what is still in progress and what comes next. One section per
 pull request, newest first.
 
-## In progress (November 16, 2026)
+## In progress (December 1, 2026)
 
-- **#83** (energy per inference): one energy loop in both firmwares (SYMBEX and TFLite Micro), a USB meter, one
-  10-minute run per network. ResNet-8 (int8 stem + Bop + pool2, seed 42, weights in flash): ESP32-S3 vertical 7.2 mJ
-  vs TFLite 47.7 mJ (6.6x), prepared mode 4.5 mJ (10.5x); classic ESP32 vertical compact 22.2 vs 296 mJ (13.3x).
-  Classic ESP32: MLP 11.3x, HAR 8.7x, ECG 8.0x less energy; S3: MLP 25x, HAR 1.8x, ECG 1.4x, FOMO 2.0x. Also the
-  docs review rounds (results, methodology, library, vertical.md) and the ESP32 headline (vertical compact 48.6 ms).
-- **#84** (vertical engine for 1D convolutions, experiment): HAR on the S3 1.26-1.87x faster than the standard 1D
-  engine, 1.72-3.51x faster than TFLite INT8 in flash, exact (3 seeds).
-- **#85** (docs/preprint): related work review (BNNs on microcontrollers, the vertical engine's arithmetic, BNN
-  energy) and the draft.
-- **#90** (docs charts): the charts read the same results as the README (ResNet-8 int8 stem, current engines).
-- **#97** (docs): neutral wording in the public logs, no result changed.
-- **#98** (tools): result provenance (date, commit, lib_symbex commit) and `tools/dev/results_age.py`.
-- **#42** (experiments/rnn_probe): how errors spread in a fully binary RNN; incomplete, at most a "limits" note.
+- **The roadmap is the paper's core: dense networks (MLP) and 1D / 2D convolutions**, which are measured and
+  stable. Next: the FOMO headline on the new split (README, docs, preprint), `docs/results.md` and the
+  preprint (outline, then LaTeX).
+- **LLMs stay experimental** (`benchmarks/experiments/tiny_llm`): they work (exact on the S3, the classic ESP32 and
+  both Pico 2 cores) and many conclusions are already in their README / LOGBOOK.md; the main limit found is memory
+  size and memory speed, not computation. More experiments come after the presentation. Open: #210 (260K model on the
+  classic ESP32 and the Pico 2, mine), #219 and #2 (Obed's).
+- **Agent tools stay out of the repository** (decided Nov 29): each person is free to use the tools they like on their
+  own machine; memory, skills and coordination files for agents are not added here.
+- **#100** (damage_probe, experiment): how errors add up in binary networks; head not reviewed yet.
 - **Ternary dense kernel, first layer** (branch `perf/ternary-kernel`, no PR): SWAR version exact in the 6 HAL
   configurations; chip speed not measured yet.
-- Obed's PRs (#36, #39, #49-#96): his to finish; drafts #49, #63, #75.
+
+## PR #222: CONTRIBUTING.md (November 29, 2026)
+
+- At most 5 open pull requests per person, one topic per PR; the description gives the whole `pytest -q`,
+  `run_tests.py` when C changes, and the board run when the chip side changes.
+- The experiment rules in short (seeds 42 / 43 / 44, choose on validation and score the test once, the rule written
+  before measuring, exact C, binary health, estimates labelled, a LOGBOOK.md per experiment), which boards were run and
+  which were not, and a pull request template (`.github/pull_request_template.md`).
+
+## PR #218: dead units after threshold initialization (November 29, 2026)
+
+- `init_thresholds` set every RSign threshold in one pass while all were still 0: after a ReLU the later layers got an
+  all-+1 input and their units started dead (MLP 784-128-512-10: ~61 % of the 512). Now one layer at a time, with a
+  test.
+- mlp_fashion (validation, 3 seeds): dead units 61 -> 8 %; labels only +0.03 points (no gain), distillation +0.49
+  (more than the spread). The low-bit study was refit: INT2 still beats SYMBEX x2 per byte, the gap narrows (1.05 ->
+  0.66 points labels only, 1.39 -> 1.00 distilled). Convolutional networks were not affected.
+
+## PR #216: the binary neuron's math on trained networks (November 29, 2026)
+
+- `benchmarks/experiments/test_math`, validation only. H(0) is part of the model: about 1 % of the convolutions'
+  neurons tie, and changing only those ties changes 9-26 % of the predictions (ResNet-8 -4.5 points with H(0) = 0).
+  Training and the C use the same rule, which is why the chip matches the simulation 100 %.
+- Fragility: at +-1 LSB the binary networks are 3-6x more fragile than INT8 on every network, ECG too (where binary
+  ties INT8 in accuracy), so fragility does not explain the accuracy gap.
+- With #218, deep MLPs stay alive and their damage grows like the convolutions'.
+
+## PRs #220 / #221: FOMO retrained on the current split (November 29, 2026, Abraham)
+
+- Binary and INT8 retrained on the fixed validation split (#10), 3 seeds, classic ESP32, exact 100 %.
+- Test F1: binary 32-32-128 29.76 +- 0.79 % vs INT8 28.88 +- 0.83 %; binary 32-64-128 31.62 +- 0.09 % (INT8 30.18 %,
+  one seed). Against the previous split, binary 32-32-128 dropped 1.4 points (31.2 %) and 32-64-128 rose 0.6
+  (31.0 %); binary is still as accurate as INT8 or slightly more. Latency and memory unchanged (226.3 ms lut16
+  flash, 41 KB of flash).
+
+## PR #212: touch digits demo (November 29, 2026)
+
+- `benchmarks/mlp/mlp_digits/demo/touch_digits.py`: draw a digit with the finger, the 64-256-10 fully binary network
+  reads it. The C on the PC is checked 100 % equal to the simulation at start; with `--port` an Arduino Uno answers each
+  drawing (5.16 ms, equal to the PC on 65 / 65 drawings).
+- `--model demo`: the same recipe trained with augmented copies that look like a reduced drawing (test 93.61 %).
+
+## PRs #214 / #215 / #217 (November 23-25, 2026)
+
+- #214: tests restore torch's thread count (one test left torch on 1 thread and broke another one in the full suite).
+- #215 (Abraham): the three FOMO README fixes from #15.
+- #217 (Abraham): #210 reproduced on a second classic ESP32: every run exact, story texts equal; one folder per
+  PlatformIO platform (espressif32 8.0.0 ~6 % slower).
+
+## PRs #102 / #101 / #98 / #90 (November 17-18, 2026)
+
+- #102: the boolean export checks the bits of every layer, plus a sanitizer (ASan / UBSan) build.
+- #101: review findings fixed on master code.
+- #98: every result records its provenance (date, commit, lib_symbex commit); `tools/dev/results_age.py`.
+- #90: the docs charts read the same results as the README (ResNet-8 int8 stem, current engines).
+
+## PR #83: energy per inference (November 18, 2026)
+
+- One energy loop in both firmwares (SYMBEX and TFLite Micro), a USB meter, one 10-minute run per network.
+- ResNet-8 (seed 42, flash): S3 vertical 7.2 vs TFLite 47.7 mJ (6.6x), prepared mode 4.5 mJ (10.5x); classic ESP32
+  vertical compact 22.2 vs 296 mJ (13.3x).
+- Classic ESP32: MLP 11.3x, HAR 8.7x, ECG 8.0x less energy, FOMO 96 mJ (TFLite does not fit). S3: MLP 25x, HAR 1.8x,
+  ECG 1.4x, FOMO 2.0x.
+
+## PRs #84 / #85 / #42 (November 17, 2026)
+
+- #84 (experiment): the vertical engine for 1D convolutions, HAR on the S3 1.26-1.87x faster than the standard 1D
+  engine, 1.72-3.51x faster than TFLite INT8 in flash, exact (3 seeds).
+- #85: docs/preprint, related work review (BNNs on microcontrollers, the vertical engine's arithmetic, BNN energy).
+- #42 (experiment, incomplete): how errors spread in a fully binary RNN; at most a "limits" note.
+
+## Obed's PRs #50-#96 (November 17, 2026)
+
+- FOMO with several classes (building blocks, no VOC multiclass result yet): per-cell class targets, synthetic data,
+  per-class F1, loss weights, thresholds and `symbex_fomo_centers` on the chip, exported bit-exact.
+- Tools and build: classic ESP32 PlatformIO environment, `library.json`, Arduino examples for the S3 and the classic
+  ESP32, `header_info.py`, firmware build without a board, `CC` honoured by the exactness check, Mach-O host builds.
+- Tests: CDT end to end on synthetic data (plain, ternary), chip profile schema, sensitivity self-test, ECG / HAR
+  splits, the exporters' report, distillation, checkpoint policy, the vertical rules.
+
+## LLM experiments (November 21-24, 2026)
+
+- #105 / #106 (mine): KV cache below 8 bits (1.67 -> 0.60 MB, S3 exact) and PSRAM reads overlapped with the
+  computation (cache autoload): 10.96 tokens/s on the S3, exact.
+- #104 (mine): 1-bit weights with row x column scales (binary_rc), validation 1.5105 +- 0.0030 vs binary 1.5224.
+- #103 (mine): design proposal for a hardware-aware CDT (no code).
+- Obed's #107-#180 (with #213, the LittleBit factor stack): integer sampling and a chat runtime (host only),
+  trainable binary factor layers, llama2.c / GGUF import, a synthetic sensor-text dataset and tokenizer, memory and
+  architecture budget estimators, and tests for the tiny_llm helpers. Experimental, host only, not measured on a chip.
 
 ## PR #48: vertical engine on the classic ESP32 (November 15, 2026)
 
