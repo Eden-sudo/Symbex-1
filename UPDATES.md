@@ -3,10 +3,10 @@
 A running log of what each pull request brings, what is still in progress and what comes next. One section per
 pull request, newest first.
 
-## In progress (November 29, 2026)
+## In progress (December 1, 2026)
 
-- **Until the presentation the roadmap is the paper's core: dense networks (MLP) and 1D / 2D convolutions**, which
-  are measured and stable. Next: the FOMO headline on the new split (README, docs, preprint), `docs/results.md` and the
+- **The roadmap is the paper's core: dense networks (MLP) and 1D / 2D convolutions**, which are measured and
+  stable. Next: the FOMO headline on the new split (README, docs, preprint), `docs/results.md` and the
   preprint (outline, then LaTeX).
 - **LLMs stay experimental** (`benchmarks/experiments/tiny_llm`): they work (exact on the S3, the classic ESP32 and
   both Pico 2 cores) and many conclusions are already in their README / LOGBOOK.md; the main limit found is memory
@@ -48,8 +48,9 @@ pull request, newest first.
 
 - Binary and INT8 retrained on the fixed validation split (#10), 3 seeds, classic ESP32, exact 100 %.
 - Test F1: binary 32-32-128 29.76 +- 0.79 % vs INT8 28.88 +- 0.83 %; binary 32-64-128 31.62 +- 0.09 % (INT8 30.18 %,
-  one seed). Both dropped ~1.3-1.4 points from the previous split; binary is still as accurate as INT8 or slightly
-  more. Latency and memory unchanged (226.3 ms lut16 flash, 41 KB of flash).
+  one seed). Against the previous split, binary 32-32-128 dropped 1.4 points (31.2 %) and 32-64-128 rose 0.6
+  (31.0 %); binary is still as accurate as INT8 or slightly more. Latency and memory unchanged (226.3 ms lut16
+  flash, 41 KB of flash).
 
 ## PR #212: touch digits demo (November 29, 2026)
 
