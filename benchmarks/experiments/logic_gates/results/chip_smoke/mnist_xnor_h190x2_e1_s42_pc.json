@@ -1,0 +1,18 @@
+{
+ "model": "mnist_xnor_h190x2_e1_s42",
+ "kind": "xnor",
+ "data": "mnist",
+ "seed": 42,
+ "width": 190,
+ "layers": 2,
+ "n_input_bits": 784,
+ "val_hard_training": 92.91666666666667,
+ "images": 100,
+ "sim_accuracy": 96.0,
+ "sim_vs_float_argmax": 100.0,
+ "pc_equal": 100,
+ "weights": "flash",
+ "engine": "byte",
+ "weight_bytes_exported": 25400,
+ "bytes_counted_in_training": 24170.0
+}

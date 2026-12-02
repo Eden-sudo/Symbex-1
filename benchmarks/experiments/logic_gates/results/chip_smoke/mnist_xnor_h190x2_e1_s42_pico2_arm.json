@@ -1,0 +1,22 @@
+{
+ "model": "mnist_xnor_h190x2_e1_s42",
+ "kind": "xnor",
+ "data": "mnist",
+ "seed": 42,
+ "width": 190,
+ "layers": 2,
+ "n_input_bits": 784,
+ "val_hard_training": 92.91666666666667,
+ "images": 100,
+ "sim_accuracy": 96.0,
+ "sim_vs_float_argmax": 100.0,
+ "pc_equal": 100,
+ "weight_bytes_exported": 25400,
+ "bytes_counted_in_training": 24170.0,
+ "board": "pico2_arm",
+ "hal": "generic: lut16 (64 KB table in RAM), rp2350 first layer: usada8",
+ "chip_equal": 100,
+ "ms_mean": 3.1224,
+ "ms_min": 3.002,
+ "size": "/data/agent_work/agent_gates/benchmarks/experiments/logic_gates/runs/chip/mnist_xnor_h190x2_e1_s42/pico2_arm/.pio/build/pico2_arm/firmware.elf  :\nsection                  size        addr\n.ota                    10028   268435456\n.partition               2260   268445484\n.text                   31172   268447744\n.rodata                104928   268478928\n.ARM.exidx                  8   268583856\n.ram_vector_table         272   536870912\n.uninitialized_data         0   536871184\n.data                    5104   536871184\n.tdata                      0   536876288\n.tbss                       0   536876288\n.bss                     3608   536876288\n.heap                  515304   536879896\n.scratch_x                  0   537395200\n.scratch_y                  0   537399296\n.stack1_dummy            2048   537395200\n.stack_dummy             2048   537399296\n.flash_end                 20   268588968\n.psram                      0   285212672\n.ARM.attributes            54           0\n.comment                   18           0\n.debug_info            240682           0\n.debug_abbrev           51474           0\n.debug_aranges           5384           0\n.debug_rnglists          8902           0\n.debug_line            123794           0\n.debug_str              43410           0\n.debug_frame            12596           0\n.debug_loclists         73651           0\n.debug_line_str           418           0\nTotal                 1237183\n\n\n"
+}

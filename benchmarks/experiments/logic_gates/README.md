@@ -322,6 +322,29 @@ the rule allows 0.15). Both cut the stored bytes 6-8x. Against the usual binary 
 (section above): Fashion-MNIST A 86.85 ± 0.36 vs XNOR 784-77-77-10 (23 823 B) 85.70 ± 0.28, +1.15; B ties XNOR
 256-256 (84 840 B, 87.48 ± 0.52) with 2.7x fewer bytes; MNIST B ties XNOR h190 (25 400 B, 97.09 ± 0.20).
 
+## On the chip: the stored random wiring (engines byte, bits, batch32)
+
+**What:** `logic_chip.py --engine byte|bits|batch32` on 1-epoch MNIST models (time and size do not depend on
+training, accuracy does): the gate network 6 x 8000 with its random wiring stored (192 000 B: two 14-bit indices + a
+4-bit gate per neuron) and the XNOR MLP 784-190-190-10 (25 400 B). byte: one image, one byte per activation. bits:
+one image, 32 neurons of the same gate per word (neurons sorted by gate at export). batch32: 32 images per word
+(the paper's way); ms per image = one call of 32 images / 32, its latency is the whole call. 100 validation images,
+**all 29 chip runs and 4 PC runs equal to the integer simulation on 100 / 100** (results/chip_smoke/). ms per image, flash / RAM:
+
+| core | byte | bits | batch32 (latency of the call) | XNOR h190 |
+|---|---|---|---|---|
+| ESP32 | 27.63 / does not fit | 31.02 / does not fit | 1.25 / does not fit (32.5) | 1.54 / 0.61 |
+| ESP32-S3 | 13.13 / 3.29 | 13.46 / 6.28 | 0.64 / 0.25 (16.9 / 7.1) | 0.53 / 0.46 |
+| Pico 2 M33 | 22.57 / 5.30 | 26.18 / 7.46 | 1.09 / 0.42 (28.8 / 12.1) | 3.12 / 0.82 |
+| Pico 2 Hazard3 | 23.06 / 5.52 | 26.08 / 6.77 | 1.16 / 0.47 (30.7 / 13.3) | 2.94 / 0.63 |
+
+- With the wiring stored, the gate network mostly waits on flash (byte 4.0-4.3x faster in RAM) and, one image at a
+  time, XNOR is faster than its best engine: 6.5-8.7x in RAM, 7.2-25x in flash. It does not fit the classic ESP32's RAM.
+- bits is slower than byte everywhere: gathering 64 scattered bits costs more than the word operation saves.
+- batch32 gives more images per second than XNOR in 6 of the 7 cases where both ran (up to 2.9x, M33 flash; loses on the S3 in flash), but every
+  answer waits for 32 images, and XNOR was not run 32 images at a time (needed before calling it a win).
+- This is why the wiring became the question of the next sections.
+
 ## On the chip: wirings A and B (seed 42: a ranking)
 
 **What:** `logic_chip.py --engine seed|aligned` (branch exp/logic-chip). seed: one image, one byte per activation,
@@ -357,6 +380,7 @@ total is not the model's): weights A 24 048 B / B 31 500 B; activations (.bss) A
 | next step | possible results |
 |---|---|
 | B on the chips with seeds 43 and 44, and the XNOR twins of the same bytes on the chip | B faster / ties / slower than XNOR (a result, not a ranking) |
+| not run yet on the chips: CIFAR-10 (A, B, XNOR), Fashion-MNIST with the random wiring | same picture as MNIST / not |
 | B in flash (masks next to u, v, r in one struct per group) | closes the flash gap / does not |
 | A and XNOR 32 images at a time (batch32 for both) | throughput gain for both / only for gates |
 | residual (pass-through) initialization, as the 2024 paper | deeper nets train / no gain |

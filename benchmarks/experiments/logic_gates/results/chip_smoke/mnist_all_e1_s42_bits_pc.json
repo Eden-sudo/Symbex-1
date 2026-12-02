@@ -1,0 +1,18 @@
+{
+ "model": "mnist_all_e1_s42",
+ "kind": "logic",
+ "data": "mnist",
+ "seed": 42,
+ "width": 8000,
+ "layers": 6,
+ "n_input_bits": 784,
+ "val_hard_training": 87.98333333333333,
+ "images": 100,
+ "sim_accuracy": 91.0,
+ "sim_vs_float_argmax": 100.0,
+ "pc_equal": 100,
+ "weights": "flash",
+ "engine": "bits",
+ "weight_bytes_exported": 192000,
+ "bytes_counted_in_training": 24000.0
+}

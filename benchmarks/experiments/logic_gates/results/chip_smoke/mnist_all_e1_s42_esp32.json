@@ -1,0 +1,22 @@
+{
+ "model": "mnist_all_e1_s42",
+ "kind": "logic",
+ "data": "mnist",
+ "seed": 42,
+ "width": 8000,
+ "layers": 6,
+ "n_input_bits": 784,
+ "val_hard_training": 87.98333333333333,
+ "images": 100,
+ "sim_accuracy": 91.0,
+ "sim_vs_float_argmax": 100.0,
+ "pc_equal": 100,
+ "weight_bytes_exported": 192000,
+ "bytes_counted_in_training": 24000.0,
+ "board": "esp32",
+ "hal": "generic: lut16 (64 KB table in RAM)",
+ "chip_equal": 100,
+ "ms_mean": 27.6309,
+ "ms_min": 27.6223,
+ "size": "/data/agent_work/agent_gates/benchmarks/experiments/logic_gates/runs/chip/mnist_all_e1_s42/esp32/.pio/build/esp32/firmware.elf  :\nsection                 size         addr\n.rtc.text                  0   1074528256\n.rtc.dummy                 0   1073217536\n.rtc.force_fast            0   1073217536\n.rtc_noinit                0   1342177280\n.rtc.force_slow           40   1342177280\n.rtc_fast_reserved         0   1073225728\n.rtc_slow_reserved        24   1342185448\n.iram0.vectors          1028   1074266112\n.iram0.text            39783   1074267140\n.dram0.data            10624   1073414144\n.ext_ram_noinit            0   1065353216\n.noinit                    0   1073424768\n.ext_ram.bss               0   1065353216\n.dram0.bss             18584   1073424768\n.flash.appdesc           256   1061158944\n.flash.rodata         303460   1061159200\n.flash.tdata              16   1061462660\n.flash.text            46868   1074593824\n.iram0.text_end            1   1074306923\n.iram0.data                0   1074306924\n.iram0.bss                 0   1074306924\n.dram0.heap_start          0   1073443352\n.noload                    4            0\n.debug_aranges         19464            0\n.debug_info          1084412            0\n.debug_abbrev         140617            0\n.debug_line           857451            0\n.debug_frame           46296            0\n.debug_str            168909            0\n.debug_loc            397071            0\n.debug_ranges          60344            0\n.debug_line_str         3473            0\n.debug_loclists        10973            0\n.debug_rnglists          999            0\n.comment                 111            0\n.xtensa.info              56            0\nTotal                3210864\n\n\n"
+}

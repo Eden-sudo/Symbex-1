@@ -1,0 +1,22 @@
+{
+ "model": "mnist_all_e1_s42",
+ "kind": "logic",
+ "data": "mnist",
+ "seed": 42,
+ "width": 8000,
+ "layers": 6,
+ "n_input_bits": 784,
+ "val_hard_training": 87.98333333333333,
+ "images": 100,
+ "sim_accuracy": 91.0,
+ "sim_vs_float_argmax": 100.0,
+ "pc_equal": 100,
+ "weight_bytes_exported": 192000,
+ "bytes_counted_in_training": 24000.0,
+ "board": "pico2_riscv",
+ "hal": "generic: NATIVE popcount, 32-bit words, rp2350 first layer: 8 bit planes + counts",
+ "chip_equal": 100,
+ "ms_mean": 23.0554,
+ "ms_min": 22.935,
+ "size": "/data/agent_work/agent_gates/benchmarks/experiments/logic_gates/runs/chip/mnist_all_e1_s42/pico2_riscv/.pio/build/pico2_riscv/firmware.elf  :\nsection                  size        addr\n.ota                    11640   268435456\n.partition                648   268447096\n.text                   37600   268447744\n.rodata                271856   268485344\n.uninitialized_data         0   536870912\n.data                    6816   536870912\n.tdata                      0   536877728\n.tbss                       0   536877728\n.bss                    19592   536877728\n.heap                  497880   536897320\n.scratch_x                  0   537395200\n.scratch_y                  0   537399296\n.stack1_dummy            2048   537395200\n.stack_dummy             2048   537399296\n.flash_end                 20   268764016\n.psram                      0   285212672\n.comment                   18           0\n.riscv.attributes         137           0\n.debug_info            253612           0\n.debug_abbrev           54484           0\n.debug_loclists        100406           0\n.debug_aranges           5664           0\n.debug_rnglists         11639           0\n.debug_line            152394           0\n.debug_str              38427           0\n.debug_line_str         14410           0\n.debug_frame            15892           0\nTotal                 1497231\n\n\n"
+}
