@@ -200,6 +200,61 @@ and soft vs hard differ by 0.0-0.4 points: the discretization costs almost nothi
   where its nonlinearity comes from; DiffLogic has no count inside the neuron and gets it from AND / OR. The two
   results agree: in ResNet-8 XNOR + count + threshold already covers what the extra gates give.
 
+## Gate network vs the usual binary network (same data, same input bits)
+
+**Question (Dec 2, 2026):** at the same deployed size, does a DiffLogic gate network beat the binary network we
+already use (1-bit weights, popcount, threshold), and does the answer hold on other data?
+
+**What:** `difflogic_repro.py --model logic|xnor --data cifar10|mnist|fashionmnist`. Both read the same input bits
+(CIFAR-10: 3 thresholds per color value, 9216 bits; MNIST: binarized at 0.5 as in the paper, 784; Fashion-MNIST: 3
+thresholds, 2352). logic = the paper's small network (CIFAR 4 x 12 000; MNIST and Fashion 6 x 8 000, tau 1 / 0.1),
+16 gates, Adam 0.01 constant (the paper's). xnor = `XnorMLP`: 2 hidden layers of 1-bit weights -> BatchNorm -> sign,
+1-bit classifier -> BatchNorm, latent weights clipped to [-1, 1], Adam 5e-3 + cosine (the benchmarks' binary
+recipe). Both: 200 epochs, batch 100, seeds 42 43 44, CDT split (CIFAR 45 000 / 5 000, MNIST and Fashion
+54 000 / 6 000), last epoch's validation. Size = deployed bytes: logic 4 bits per neuron (its gate; the wiring comes
+from the seed, as the paper counts it) = 24 000 B; xnor 1 bit per weight + int16 threshold per hidden neuron + int16
+scale and offset per class. Same-size xnor widths: CIFAR h20 (23 235 B), MNIST h190 (~24 170 B), Fashion h77 (~24 000
+B); also larger xnor (CIFAR h64 / h256 / h1024, MNIST and Fashion h256) for the accuracy-vs-bytes curve.
+
+**Rule (written before training):** at the same size, one method beats the other if its mean is higher by more than
+the larger of the two standard deviations; ties otherwise. The test set is not scored. Chip speed is a later step.
+
+**Result (validation, 3 seeds, mean ± sd; train = 5 000 training images, hard):**
+
+| data | logic (24 000 B counted) | xnor, same size | larger xnor |
+|---|---|---|---|
+| CIFAR-10 | **48.67 ± 0.08** (train 63.5) | h20 33.78 ± 1.13 (train 60.8) | h64 36.79 ± 1.25 (75 KB), h256 43.83 ± 0.83 (304 KB, train 100), h1024 49.51 ± 0.08 (1.32 MB) |
+| MNIST | 97.03 ± 0.13 | h190 97.09 ± 0.20 | h256 97.32 ± 0.26 (35 KB) |
+| Fashion-MNIST | **86.77 ± 0.26** | h77 85.70 ± 0.28 | h256 87.48 ± 0.52 (85 KB) |
+
+**Answer:** at the size the paper counts, the gate network wins on CIFAR-10 (+14.9, xnor needs ~55x the bytes to
+reach it) and Fashion-MNIST (+1.07 > 0.28), and ties on MNIST. The wide xnor nets fit all of train (100 %) but not
+validation: on CIFAR they overfit, the gate network does not (63.5 % train). Caveat found on the chip (branch
+exp/logic-chip): the 24 000 B leave out the wiring. Stored, each neuron takes 32 bits (two 14-bit input indices +
+its 4-bit gate): 192 000 B for every one of these logic nets. Counted that way, CIFAR still goes to the gate network
+(xnor h256, 304 KB: 43.83) but MNIST and Fashion go to xnor (h256 at 35 KB / 85 KB beats logic at 192 KB). Wiring
+generated on the chip from a seed (0 B) would restore the first reading: to be measured there.
+
+## Wiring that costs fewer bytes (A: from the seed, B: word-aligned)
+
+**Question (Dec 2, 2026):** stored, the random wiring is 87 % of a gate network's bytes (28 of the 32 bits per
+neuron; MNIST 192 000 B). The wiring is never learned. Can a cheaper wiring keep the accuracy?
+
+**What:** `difflogic_repro.py --wiring xorshift|aligned`, everything else as the section above (the paper's small
+nets, 16 gates, 200 epochs, seeds 42 43 44, last epoch's validation), on CIFAR-10, MNIST and Fashion-MNIST.
+- **A, `xorshift`:** each neuron draws its 2 inputs i.i.d. from one xorshift32 stream per layer (start state from
+  the seed and the layer); a C loop regenerates them, so only the 4-bit gates are stored (MNIST 24 000 B, counted).
+  Unlike the official wiring, ~13 % of a hidden layer's inputs are read by no neuron (computed, `unused_inputs`).
+- **B, `aligned`:** neurons in groups of 32; a group reads one input word as is and one rotated by r (neuron j takes
+  bits j and (j + r) % 32), words drawn like the official wiring (all inputs used). Stored per 32 neurons: gates
+  as 4 masks (16 B) + 2 word indices + r = 21 B (MNIST 31 500 B, counted). Meant for a word-at-a-time C engine.
+
+**Rule (written before training):** a wiring keeps the accuracy on a dataset if its mean is lower than the random
+wiring's (the section above) by no more than the larger of the two standard deviations; otherwise it loses. The
+test set is not scored. Speed and bytes on the chip are a later step (exp/logic-chip), only for wirings that keep it.
+
+**Result:** running.
+
 ## Prior work: logic gate networks (read Dec 1, 2026, from the PDFs / arXiv HTML)
 
 Petersen et al., *Deep Differentiable Logic Gate Networks*, NeurIPS 2022 (arXiv:2210.08277), read from the PDF:
