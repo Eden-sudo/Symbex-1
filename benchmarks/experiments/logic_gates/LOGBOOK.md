@@ -77,3 +77,25 @@ Short dated notes, newest last. Results go to README.md once a rule is applied; 
     gates as 4 masks, out = (~A&~B&T0) | (A&~B&T1) | (~A&B&T2) | (A&B&T3); ~5 bits per neuron, ~30 KB for MNIST
     (count, not measured). Risk: less random wiring may lose accuracy.
   - Also pending: XNOR 32 images at a time (fair partner for batch32).
+- Engines for A and B (`logic_chip.py --engine seed|aligned`, MNIST models trained with --wiring xorshift /
+  aligned, seed 42 only = a ranking, 100 validation images, 100 % equal to the simulation on PC and every core).
+  seed: one image, byte activations, wiring regenerated per neuron (two xorshift32 draws, (s * n_in) >> 32), gates
+  4 bits each (24 048 B). aligned: one image, 1-bit activations, per 32 neurons 2 word reads + a rotation + the
+  4-mask formula (31 500 B). ms per image, flash / RAM; random (stored wiring) and XNOR h190 from step 2 (smoke models,
+  same shapes):
+
+  | core | random byte (192 KB) | A seed (24 KB) | B aligned (31.5 KB) | XNOR h190 (25 KB) |
+  |---|---|---|---|---|
+  | ESP32 | 27.63 / no fit | 8.64 / 7.63 | 1.86 / **0.57** | 1.54 / 0.61 |
+  | ESP32-S3 | 13.13 / 3.29 | 7.02 / 6.89 | 0.59 / **0.41** | 0.53 / 0.46 |
+  | Pico 2 M33 | 22.57 / 5.30 | 10.71 / 7.39 | 5.13 / **0.56** | 3.12 / 0.82 |
+  | Pico 2 Hazard3 | 23.06 / 5.52 | 11.93 / 8.41 | 5.21 / **0.53** | 2.94 / 0.63 |
+
+  - A fits everywhere and is 1.9-3.2x faster than the stored wiring in flash, but regenerating the wiring is slow:
+    worse than byte in RAM on S3 / M33 / Hazard3. A as is: small, not fast.
+  - B in RAM is faster than XNOR on all 4 cores (1.07-1.47x); in flash XNOR wins (1.1-1.8x): B reads its words of
+    activations at random-ish places and its masks through the flash cache (Pico 2: 16 KB XIP cache) - cause not
+    measured apart.
+  - Accuracy (validation, 3 seeds): B 96.87 ± 0.16 vs XNOR h190 97.09 ± 0.20 (tie), random 97.03 ± 0.13.
+  - Next: Fashion / CIFAR training (running), then B on the chips with 3 seeds; B in flash (masks next to u, v, r
+    in one struct per group?) and A in batch32 are ideas, not measured.

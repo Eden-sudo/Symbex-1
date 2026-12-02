@@ -14,6 +14,8 @@ Takes a model saved by difflogic_repro.py (runs/models/<name>_s<seed>.pt) and:
     python logic_chip.py runs/models/mnist_all_s43.pt --board esp32 --port /dev/ttyUSB0
     python logic_chip.py runs/models/mnist_xnor_h190x2_s43.pt --board s3 --port /dev/ttyACM0
     python logic_chip.py ... --board pico2_arm --port /dev/ttyACM1           # Cortex-M33 (pico2_riscv: Hazard3)
+    python logic_chip.py runs/models/mnist_all_wxs_s42.pt --engine seed       # wiring A: regenerated in C
+    python logic_chip.py runs/models/mnist_all_wal_s42.pt --engine aligned    # wiring B: 32 neurons per word pair
 
 Logic inference, one image: pixels -> input bytes (0 / 1, one per input bit), then each neuron reads its two inputs
 and its truth table: out = (word >> (28 + a + 2 b)) & 1; activations one byte each, two buffers of the widest layer;
@@ -60,7 +62,8 @@ def load_model(path):
     if info["model"] == "logic":
         cfg = dl.DATA[info["data"]]
         net = dl.LogicNet(tuple(ck["gates"]), torch.Generator().manual_seed(0), n_in=info["n_input_bits"],
-                          width=info["width"], layers=info["layers"], tau=cfg["tau"])
+                          width=info["width"], layers=info["layers"], tau=cfg["tau"],
+                          wiring=info.get("wiring", "random"), seed=info["seed"])
     else:
         net = dl.XnorMLP(info["n_input_bits"], info["width"], info["layers"], 10)
     net.load_state_dict(ck["state"])
@@ -127,6 +130,37 @@ def export_sorted(layers, padded, classes=10):
         assert max(ia.max(), ib.max()) < 1 << 14 and slots <= 1 << 14
         out.append(((ia[order] | (ib[order] << 14) | (tt[order] << 28)).astype(np.uint32), counts, slots))
         remap = new
+    return out
+
+
+def export_seed(layers, info):
+    """engine seed (wiring A): per layer the start state of the xorshift32 stream and the 4-bit gates packed two per
+    byte (neuron n in bits 4 (n & 1) of byte n >> 1); checks that the stream gives back the model's wiring"""
+    out = []
+    for l, L in enumerate(layers):
+        L = L.astype(np.int64)
+        n_in = info["n_input_bits"] if l == 0 else info["width"]
+        ia, ib = dl.wiring_xorshift(n_in, len(L), dl.xorshift_state(info["seed"], l))
+        assert (ia.numpy() == (L & 0x3FFF)).all() and (ib.numpy() == ((L >> 14) & 0x3FFF)).all(), "not xorshift wiring"
+        tt = L >> 28
+        out.append((dl.xorshift_state(info["seed"], l), n_in, (tt[0::2] | (tt[1::2] << 4)).astype(np.uint8)))
+    return out
+
+
+def export_aligned(net, layers):
+    """engine aligned (wiring B): per layer and group of 32 neurons the word indices u, v (uint16), the rotation r
+    (uint8) and the gates as 4 masks T0..T3 (bit j of Tk = neuron j's output for inputs (a, b) = (k & 1, k >> 1));
+    checks that the masks and words give back each neuron's wiring and truth table"""
+    out = []
+    for layer, L in zip(net.layers, layers):
+        L = L.astype(np.int64)
+        u, v, r = (getattr(layer, k).numpy().astype(np.int64) for k in ("u", "v", "r"))
+        j = np.arange(32)
+        assert ((32 * u[:, None] + j).ravel() == (L & 0x3FFF)).all()
+        assert ((32 * v[:, None] + (j + r[:, None]) % 32).ravel() == ((L >> 14) & 0x3FFF)).all()
+        tt = (L >> 28).reshape(-1, 32)
+        masks = np.stack([(((tt >> k) & 1) << j).sum(1) for k in range(4)], 1).astype(np.uint32)   # (groups, 4)
+        out.append((u.astype(np.uint16), v.astype(np.uint16), r.astype(np.uint8), masks.ravel()))
     return out
 
 
@@ -216,7 +250,25 @@ def write_header(path, kind, layers, info, thr_u8, images, where, weights="flash
          f"#define N_IMAGES {len(images)}\n#define N_PIX {n_pix}\n#define N_THR {len(thr_u8)}\n"
          f"#define N_IN {info['n_input_bits']}\n#define N_LAYERS {len(layers)}\n#define N_CLASSES 10\n",
          c_array("uint8_t", "THR_U8", thr_u8), c_array("uint8_t", "IMAGES", images)]
-    if kind == "logic" and engine != "byte":
+    if kind == "logic" and engine == "seed":
+        f.append(f"#define ENGINE_SEED 1\n#define WIDTH {info['width']}\n#define MAX_W {max(info['width'], info['n_input_bits'])}\n")
+        for k, (_, _, g) in enumerate(layers):
+            f.append(c_array("uint8_t", f"G{k}", g, 32, k_const))
+        f.append("static const uint8_t* const GATES[N_LAYERS] = {" + ", ".join(f"G{k}" for k in range(len(layers)))
+                 + "};\nstatic const uint32_t START[N_LAYERS] = {" + ", ".join(f"{st}u" for st, _, _ in layers)
+                 + "};\nstatic const uint32_t NIN[N_LAYERS] = {" + ", ".join(f"{n}u" for _, n, _ in layers) + "};\n")
+    elif kind == "logic" and engine == "aligned":
+        words_in = (info["n_input_bits"] + 31) // 32
+        f.append(f"#define ENGINE_ALIGNED 1\n#define WIDTH {info['width']}\n#define GROUPS {info['width'] // 32}\n"
+                 f"#define MAX_WORDS_B {max(words_in, info['width'] // 32)}\n")
+        for k, (u, v, r, t) in enumerate(layers):
+            f.append(c_array("uint16_t", f"U{k}", u, 16, k_const) + c_array("uint16_t", f"V{k}", v, 16, k_const)
+                     + c_array("uint8_t", f"R{k}", r, 32, k_const) + c_array("uint32_t", f"T{k}", t, 8, k_const))
+        for nm in "UVRT":
+            ct = {"U": "uint16_t", "V": "uint16_t", "R": "uint8_t", "T": "uint32_t"}[nm]
+            f.append(f"static const {ct}* const {nm}S[N_LAYERS] = {{" + ", ".join(f"{nm}{k}" for k in range(len(layers)))
+                     + "};\n")
+    elif kind == "logic" and engine != "byte":
         f.append(f"#define ENGINE_{engine.upper()} 1\n#define WIDTH {info['width']}\n")
         slots = [info["n_input_bits"]] + [sl for _, _, sl in layers]
         f.append(f"#define MAX_W {max(slots)}\n#define MAX_WORDS_B {(max(slots) + 31) // 32}\n")
@@ -311,6 +363,93 @@ static int infer_batch(const uint8_t* img, int n_img, int32_t* score) {
     }
     int best = 0;
     for (int c = 1; c < N_CLASSES; c++) if (score[c] > score[best]) best = c;
+    return best;
+}
+#elif defined(KIND_LOGIC) && defined(ENGINE_SEED)
+/* wiring A, one image, one byte per activation: each layer's wiring regenerated from its xorshift32 stream (two
+   draws per neuron, index = (s * n_in) >> 32), only the 4-bit gates stored (two per byte) */
+#define BATCH 1
+static uint8_t buf_a[MAX_W], buf_b[MAX_W];
+static int infer_batch(const uint8_t* img, int n_img, int32_t* score) {
+    (void)n_img;
+    uint8_t* x = buf_a;
+    uint8_t* y = buf_b;
+    for (int t = 0; t < N_THR; t++) {
+        const uint8_t th = THR_U8[t];
+        for (int p = 0; p < N_PIX; p++) x[t * N_PIX + p] = img[p] >= th;
+    }
+    for (int l = 0; l < N_LAYERS; l++) {
+        const uint8_t* G = GATES[l];
+        const uint64_t nin = NIN[l];
+        uint32_t s = START[l];
+        for (int n = 0; n < WIDTH; n += 2) {
+            const uint32_t g = G[n >> 1];
+            s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            uint32_t a = x[(uint32_t)((s * nin) >> 32)];
+            s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            uint32_t b = x[(uint32_t)((s * nin) >> 32)];
+            y[n] = (uint8_t)((g >> (a + 2u * b)) & 1u);
+            s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            a = x[(uint32_t)((s * nin) >> 32)];
+            s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+            b = x[(uint32_t)((s * nin) >> 32)];
+            y[n + 1] = (uint8_t)((g >> (4u + a + 2u * b)) & 1u);
+        }
+        uint8_t* t = x; x = y; y = t;
+    }
+    const int g = WIDTH / N_CLASSES;
+    int best = 0;
+    for (int c = 0; c < N_CLASSES; c++) {
+        int32_t sc = 0;
+        for (int i = 0; i < g; i++) sc += x[c * g + i];
+        score[c] = sc;
+        if (sc > score[best]) best = c;
+    }
+    return best;
+}
+#elif defined(KIND_LOGIC) && defined(ENGINE_ALIGNED)
+/* wiring B, one image, 1 bit per activation: a group of 32 neurons = word u as is + word v rotated right by r,
+   its 32 gates as 4 masks: out = (~A & ~B & T0) | (A & ~B & T1) | (~A & B & T2) | (A & B & T3) */
+#define BATCH 1
+static uint32_t bx[MAX_WORDS_B], by[MAX_WORDS_B];
+static int infer_batch(const uint8_t* img, int n_img, int32_t* score) {
+    (void)n_img;
+    memset(bx, 0, sizeof bx);                       /* the input's last word: padding bits are the constant 0 */
+    for (int t = 0; t < N_THR; t++) {
+        const uint8_t th = THR_U8[t];
+        for (int p = 0; p < N_PIX; p++) {
+            const int i = t * N_PIX + p;
+            if (img[p] >= th) bx[i >> 5] |= 1u << (i & 31);
+        }
+    }
+    uint32_t* x = bx;
+    uint32_t* y = by;
+    for (int l = 0; l < N_LAYERS; l++) {
+        const uint16_t* U = US[l];
+        const uint16_t* V = VS[l];
+        const uint8_t* R = RS[l];
+        const uint32_t* T = TS[l];
+        for (int g = 0; g < GROUPS; g++) {
+            const uint32_t A = x[U[g]], w = x[V[g]], r = R[g];
+            const uint32_t B = (w >> r) | (w << ((32u - r) & 31u));
+            const uint32_t* t = T + 4 * g;
+            y[g] = (~A & ~B & t[0]) | (A & ~B & t[1]) | (~A & B & t[2]) | (A & B & t[3]);
+        }
+        uint32_t* tmp = x; x = y; y = tmp;
+    }
+    const int gs = WIDTH / N_CLASSES;               /* class c = neurons [c gs, (c + 1) gs) */
+    int best = 0;
+    for (int c = 0; c < N_CLASSES; c++) {
+        int32_t sc = 0;
+        for (int i = c * gs; i < (c + 1) * gs;) {
+            const int k = i & 31, m = (c + 1) * gs - i < 32 - k ? (c + 1) * gs - i : 32 - k;
+            const uint32_t mask = m == 32 ? 0xFFFFFFFFu : ((1u << m) - 1u) << k;
+            sc += __builtin_popcount(x[i >> 5] & mask);
+            i += m;
+        }
+        score[c] = sc;
+        if (sc > score[best]) best = c;
+    }
     return best;
 }
 #elif defined(KIND_LOGIC) && defined(ENGINE_BATCH32)
@@ -587,15 +726,21 @@ def main():
     ap.add_argument("--port", default=None)
     ap.add_argument("--no-upload", action="store_true", help="the firmware is already on the board")
     ap.add_argument("--weights", choices=("flash", "ram"), default="flash", help="where the model's arrays live")
-    ap.add_argument("--engine", choices=("byte", "bits", "batch32"), default="byte",
+    ap.add_argument("--engine", choices=("byte", "bits", "batch32", "seed", "aligned"), default="byte",
                     help="logic only: byte = one byte per activation; bits = one image, 1-bit activations, 32 neurons "
-                         "of a gate per word; batch32 = 32 images per word")
+                         "of a gate per word; batch32 = 32 images per word; seed = wiring A regenerated in C (needs "
+                         "a --wiring xorshift model); aligned = wiring B, 32 neurons per word pair (--wiring aligned)")
     a = ap.parse_args()
     net, info = load_model(a.model)
     tag = os.path.splitext(os.path.basename(a.model))[0]
     kind = info["model"]
     if kind != "logic" and a.engine != "byte":
         sys.exit("[X] --engine: the XNOR network has one engine (lib_symbex), leave --engine out")
+    wiring = info.get("wiring", "random")
+    if kind == "logic" and a.engine == "seed" and wiring != "xorshift":
+        sys.exit("[X] --engine seed needs a model trained with --wiring xorshift")
+    if kind == "logic" and (a.engine == "aligned") != (wiring == "aligned"):
+        sys.exit("[X] --engine aligned is the (only) engine of --wiring aligned models")
     cfg = dl.DATA[info["data"]]
     thr_u8 = u8_thresholds(cfg["thresholds"])
 
@@ -615,7 +760,9 @@ def main():
     y = yv[:a.images].numpy()
 
     layers = export_logic(net) if kind == "logic" else export_xnor(net)
-    sim = sim_logic(layers, bits) if kind == "logic" else sim_xnor(layers, bits)
+    pad = (-bits.shape[1]) % 32 if wiring == "aligned" else 0         # aligned: the input's padding bits are 0
+    bits_p = np.pad(bits, ((0, 0), (0, pad))) if pad else bits
+    sim = sim_logic(layers, bits_p) if kind == "logic" else sim_xnor(layers, bits)
     with torch.no_grad():
         ref = net(torch.from_numpy(bits).float(), hard=True).argmax(1).numpy()
     sim_cls = argmax_first(sim)
@@ -630,20 +777,30 @@ def main():
     where = f"{tag}, engine {a.engine}, weights in {a.weights}, images in flash"
     run = tag + ("" if a.engine == "byte" else "_" + a.engine) + ("_wram" if a.weights == "ram" else "")
     header = os.path.join(work, f"logic_model_{a.engine}_{a.weights}.h")
-    c_layers = export_sorted(layers, a.engine == "bits") if a.engine != "byte" else layers
+    if a.engine == "seed":
+        c_layers = export_seed(layers, info)
+    elif a.engine == "aligned":
+        c_layers = export_aligned(net, layers)
+    else:
+        c_layers = export_sorted(layers, a.engine == "bits") if a.engine != "byte" else layers
     write_header(header, kind, c_layers, info, thr_u8, img, where, a.weights, a.engine)
     pc = build_pc(os.path.join(work, "pc_" + a.engine), header)
     bad = [i for i in range(a.images) if pc[i][1] != sim[i].tolist() or pc[i][0] != sim_cls[i]]
     print(f"    C on the PC: {a.images - len(bad)} / {a.images} images equal to the integer simulation")
     if bad:
         sys.exit(f"[X] C differs from the simulation on images {bad[:10]}")
-    weight_bytes = (sum(L.nbytes for L in layers) if kind == "logic"
-                    else sum(sum(np.asarray(p).size * 4 for p in L) for L in layers))
+    if a.engine == "seed":                                                # gates + start state + n_in per layer
+        weight_bytes = sum(g.nbytes + 8 for _, _, g in c_layers)
+    elif a.engine == "aligned":
+        weight_bytes = sum(sum(x.nbytes for x in L) for L in c_layers)
+    else:
+        weight_bytes = (sum(L.nbytes for L in layers) if kind == "logic"
+                        else sum(sum(np.asarray(p).size * 4 for p in L) for L in layers))
     res = dict(model=tag, kind=kind, data=info["data"], seed=info["seed"], width=info["width"], layers=info["layers"],
                n_input_bits=info["n_input_bits"], val_hard_training=info["val_hard"], images=a.images,
                sim_accuracy=float(100 * (sim_cls == y).mean()), sim_vs_float_argmax=agree,
                pc_equal=a.images - len(bad), weights=a.weights, engine=a.engine, weight_bytes_exported=int(weight_bytes),
-               bytes_counted_in_training=info["bytes"])
+               bytes_counted_in_training=info["bytes"], wiring=wiring)
     out_dir = os.path.join(HERE, "results", "chip")
     os.makedirs(out_dir, exist_ok=True)
     if a.board is None:

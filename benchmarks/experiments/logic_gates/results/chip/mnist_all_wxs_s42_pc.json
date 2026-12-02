@@ -1,0 +1,19 @@
+{
+ "model": "mnist_all_wxs_s42",
+ "kind": "logic",
+ "data": "mnist",
+ "seed": 42,
+ "width": 8000,
+ "layers": 6,
+ "n_input_bits": 784,
+ "val_hard_training": 96.26666666666667,
+ "images": 300,
+ "sim_accuracy": 97.0,
+ "sim_vs_float_argmax": 100.0,
+ "pc_equal": 300,
+ "weights": "flash",
+ "engine": "byte",
+ "weight_bytes_exported": 192000,
+ "bytes_counted_in_training": 24000.0,
+ "wiring": "xorshift"
+}
