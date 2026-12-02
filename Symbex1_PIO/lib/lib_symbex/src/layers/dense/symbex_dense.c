@@ -176,6 +176,7 @@ int symbex_binary_classifier_argmax(
 
     /* the exporters always give q_mult > q_act; guard the shift anyway (a shift by -1 is undefined) */
     uint8_t rescale_shift = q_mult > q_act ? (uint8_t)(q_mult - q_act) : 0;
+    if (rescale_shift > 62) return -1;               /* a shift of 63 or more is undefined on int64_t */
     int64_t rounding = rescale_shift ? (int64_t)1 << (rescale_shift - 1) : 0;
 
     int best_class = 0;

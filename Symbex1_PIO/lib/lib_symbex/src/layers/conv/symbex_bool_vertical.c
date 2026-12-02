@@ -8,6 +8,7 @@
 #    include "sdkconfig.h"
 #  endif
 #endif
+#include <stdint.h>                          /* SIZE_MAX */
 #include <string.h>
 #include "layers/conv/symbex_bool_vertical.h"
 #include "hal/symbex_hal.h"                  /* SYMBEX_FAST_CODE */
@@ -615,6 +616,7 @@ static size_t prepare_walk(struct SymbexBoolVertical* v, uint8_t* base, int comp
         const int K = L->kernel * L->kernel * L->in_ch;
         struct Kinds kd;
         border_kinds(L, v, &kd);
+        if (kd.NTT > 255) return SIZE_MAX;              /* the tile-type count is stored in one byte: prepare refuses */
         if (base) ((uint32_t*)base)[3 * ci] = (uint32_t)off;
         if (compact) {
             const size_t kmb = (size_t)kd.NTT * kd.NK * sizeof(vplane_t);

@@ -105,7 +105,7 @@ int symbex_bool_classify(const uint32_t* bits, uint16_t n_words, uint32_t n_bits
    ch channels, PPX = ceil(ch / 32) words per cell): class of cell p = the first o with the largest
    scale[o] * raw_o + bias[o] (int64), raw_o = ch - 2 * count(cell XOR row o). weights: n_classes rows of row_words
    words (row_words >= PPX, zero padded); scratch: n_classes int32; out: h * w class indices (class 0 = background).
-   ch <= 32 * SYMBEX_BOOL_MAX_CELL_WORDS. */
+   ch <= 32 * SYMBEX_BOOL_MAX_CELL_WORDS, n_classes <= 256 (out is one byte per cell; the exporter refuses more). */
 void symbex_bool_cell_head(const uint32_t* map, uint16_t h, uint16_t w, uint16_t ch, const uint32_t* weights,
                            uint16_t row_words, uint16_t n_classes, const int32_t* scale, const int32_t* bias,
                            int32_t* scratch, uint8_t* out);
