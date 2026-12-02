@@ -79,6 +79,54 @@ feature in both polarities. This is the gap noted when the idea started: a {0, 1
 1-bit weights only XNOR / XOR carry it for free. Next test, if wanted: AND / OR on a per-weight negated input
 (2 bits per weight) against ternary weights at the same bytes, and gates between two activations.
 
+## ResNet-8: each channel learns its gate
+
+**Question (Dec 1, 2026):** the best gate may depend on the architecture, the task and the layer. Above, the gate was
+fixed by hand (channel j -> gate j mod k). If training chooses it per channel (as DiffLogic does per neuron), does the
+network beat XNOR, and which gate does it pick in each layer?
+
+**What:** `train_gap_study.py --gates learn`: the six block convolutions become `LearnedGateConv`s (`gates.py`). Each
+output channel has 3 logits over xnor / and / or (xor, nand, nor are their mirrors with 1-bit weights and BN). The
+forward uses the hard choice (argmax: the trained network is the one that would be deployed), the gradient goes
+through the softmax (straight-through). Logits start at 0.01 x random normal (no gate favored). Base recipe, as above
+(Adam lr 5e-3 + cosine, 150 epochs; the logits are trained by Adam too). The JSON records the choice per block conv
+(`gate_choice`).
+
+**Rule (written before training):** learn beats XNOR only if its validation mean exceeds xnor's (71.35 ± 0.17, same
+day's run) by more than the larger of the two standard deviations; ties otherwise; the test set is not scored. The
+choice per layer is reported as it comes out (the 3 seeds side by side), whatever the accuracy.
+
+```bash
+for s in 42 43 44; do python ../training_gap/train_gap_study.py --model binary --gates learn --seed $s & done; wait
+# ~19 min each, three at once
+```
+
+**Result (Dec 1, validation, 3 seeds; `training_gap/results/train_gap/binary_glearn_s<seed>.json`):** learn
+**65.44 ± 1.09 %** (train 66.18 ± 0.90) vs xnor 71.35 ± 0.17: 5.9 points worse, more than either spread. Choice per
+block conv at the end (xnor / and / or channels; seeds 42 / 43 / 44):
+
+| block conv | channels | seed 42 | seed 43 | seed 44 | channels on OR (mean) |
+|---|---|---|---|---|---|
+| 1 | 16 | 13 / 0 / 3 | 10 / 1 / 5 | 9 / 0 / 7 | 31 % |
+| 2 | 16 | 8 / 0 / 8 | 12 / 0 / 4 | 10 / 0 / 6 | 38 % |
+| 3 | 32 | 25 / 0 / 7 | 21 / 0 / 11 | 21 / 0 / 11 | 30 % |
+| 4 | 32 | 21 / 0 / 11 | 16 / 0 / 16 | 11 / 3 / 18 | 47 % |
+| 5 | 64 | 29 / 0 / 35 | 32 / 0 / 32 | 34 / 0 / 30 | 51 % |
+| 6 | 64 | 34 / 2 / 28 | 35 / 2 / 27 | 34 / 1 / 29 | 44 % |
+
+Start: ~1/3 of each gate per conv (random logits); 25-50 % of the channels end on their starting gate. Per epoch
+(`history[].gates`): AND empties in the first ~5-20 epochs in every seed; the xnor / or split is set by epoch ~20
+and barely moves afterwards.
+
+**Answer.** Learning the gate per channel does not beat XNOR: it is worse (rule: no). What repeats across the 3 seeds
+(a real choice, not the random start): AND is dropped everywhere, OR keeps 30-50 % of the channels, more in the
+deeper blocks. But those OR channels cost accuracy: the fixed xnor+or mix (half the channels on OR) gave 67.91 ± 0.91,
+and here the network that kept ~40 % on OR fits only ~66 % of train. So the per-channel choice settles in a local
+optimum early (straight-through argmax, BN adapted to each channel's gate) instead of moving everything to XNOR,
+which is better (a hypothesis that fits the per-epoch numbers; not measured apart: e.g. a temperature schedule or a
+soft-then-hard phase as in DiffLogic was not tried). For this network the gate choice is XNOR, now with a learned
+control and not by habit.
+
 ## Prior work: logic gate networks (read Dec 1, 2026, from the PDFs / arXiv HTML)
 
 Petersen et al., *Deep Differentiable Logic Gate Networks*, NeurIPS 2022 (arXiv:2210.08277), read from the PDF:

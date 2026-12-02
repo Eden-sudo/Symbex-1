@@ -9,6 +9,7 @@ and the layer outputs the centered count 2 count - nv, so the XNOR gate gives ex
 
     apply_gates(net, ("xnor", "and"))   the blocks' 3x3 convs of a BoolResNet8 become GateConvs (stem, 1x1 shortcut
                                         convs and the classifier stay XNOR)
+    apply_gates(net, ("learn",))        each output channel learns its gate among xnor / and / or (LearnedGateConv)
 """
 import torch
 import torch.nn.functional as F
@@ -62,8 +63,51 @@ class GateConv(torch.nn.Conv2d):
         return 2 * count - nv
 
 
+LEARN = ("xnor", "and", "or")   # --gates learn: the choices (with 1-bit weights and BN, xor / nand / nor are their mirrors)
+
+
+class LearnedGateConv(torch.nn.Conv2d):
+    """a GateConv whose gate per output channel is learned among LEARN: logits (out, 3), forward with the hard choice
+    (argmax, so the trained network is the one that would be deployed), gradient through the softmax (straight-through)"""
+
+    def forward(self, x):
+        sign = _sign()
+        a = (x + 1) / 2
+        b = (sign(self.weight) + 1) / 2
+        k = b.shape[-1]
+        box = torch.ones(1, 1, k, k, device=x.device)
+        ones_in = torch.ones(1, 1, *x.shape[2:], device=x.device)
+        dot = F.conv2d(a, b, None, self.stride, self.padding)
+        pa = F.conv2d(a.sum(1, keepdim=True), box, None, self.stride, self.padding)
+        pw = F.conv2d(ones_in, b.sum(1, keepdim=True), None, self.stride, self.padding)
+        nv = F.conv2d(ones_in, box, None, self.stride, self.padding) * b.shape[1]
+        probs = torch.softmax(self.gate_logits, dim=1)
+        hard = F.one_hot(probs.argmax(1), len(LEARN)).to(probs.dtype)
+        sel = hard + probs - probs.detach()
+        table = torch.tensor([COEFFS[GATES.index(g)] for g in LEARN], dtype=x.dtype, device=x.device)
+        c = (sel @ table).t().reshape(4, 1, -1, 1, 1)
+        count = c[0] * nv + c[1] * pa + c[2] * pw + c[3] * dot
+        return 2 * count - nv
+
+    def choice(self):
+        return [LEARN[i] for i in self.gate_logits.argmax(1).tolist()]
+
+
 def apply_gates(net, gates):
+    """gates: a tuple of GATES (fixed, channel j -> gate j mod k) or ("learn",) (learned per channel among LEARN; the
+    logits start at small random values, so no gate is favored and argmax picks ~1/3 each at the start)"""
     for blk in net.blocks:
-        blk.conv.__class__ = GateConv
-        blk.conv.gates = tuple(gates)
+        if tuple(gates) == ("learn",):
+            blk.conv.__class__ = LearnedGateConv
+            blk.conv.gate_logits = torch.nn.Parameter(0.01 * torch.randn(blk.conv.out_channels, len(LEARN),
+                                                                         device=blk.conv.weight.device))
+        else:
+            blk.conv.__class__ = GateConv
+            blk.conv.gates = tuple(gates)
     return net
+
+
+def gate_choices(net):
+    """per block conv of a learned-gate network: how many output channels chose each gate of LEARN"""
+    return [{g: blk.conv.choice().count(g) for g in LEARN} for blk in net.blocks
+            if isinstance(blk.conv, LearnedGateConv)]

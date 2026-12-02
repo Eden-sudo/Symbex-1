@@ -570,6 +570,10 @@ def run(kind, seed, epochs, lr, bs, compile_mode, recipe="base", bop_gamma=1e-4,
     xv, yv = _to_gpu(val, dev)
     torch.manual_seed(seed)
     net = build(kind).to(dev)
+    gate_init = None
+    if GATES == ("learn",):                                # the random start, to tell learned choices from noise
+        import gates
+        gate_init = [blk.conv.choice() for blk in net.blocks]
     for m in net.modules():
         if isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d)):
             m.momentum = 0.3
@@ -656,6 +660,8 @@ def run(kind, seed, epochs, lr, bs, compile_mode, recipe="base", bop_gamma=1e-4,
         row = dict(epoch=ep + 1, lr=lr_now, loss=loss_sum.item() / steps,
                    train_acc=_accuracy(net, x_probe, y_probe), val_acc=_accuracy(net, xv, yv),
                    ste_dead=_ste_dead(net, xv[:1000]))
+        if gate_init is not None:                          # --gates learn: the choice per block conv, every epoch
+            row["gates"] = gates.gate_choices(net)
         if kind == "binary":
             with torch.no_grad():
                 row["flips_step"] = flips_step.item() / n_latent
@@ -678,6 +684,13 @@ def run(kind, seed, epochs, lr, bs, compile_mode, recipe="base", bop_gamma=1e-4,
                 n_validation=len(xv), n_latent_binary=n_latent if kind == "binary" else None,
                 train_acc=last["train_acc"], val_acc=last["val_acc"], history=history,
                 minutes=round((time.time() - t0) / 60, 2))
+    if GATES == ("learn",):                                # --gates learn: what each block conv chose
+        import gates
+        info["gate_choice"] = gates.gate_choices(net)
+        info["gate_choice_init"] = [{g: c.count(g) for g in gates.LEARN} for c in gate_init]
+        info["gate_kept_from_init"] = [sum(a == b for a, b in zip(c0, blk.conv.choice())) / len(c0)
+                                       for c0, blk in zip(gate_init, net.blocks)]
+        print(f"    gates chosen per block conv: {info['gate_choice']}")
     os.makedirs(OUT, exist_ok=True)
     stem = f"{tag(kind)}_s{seed}" if name == "base" else f"{tag(kind)}_{name}_s{seed}"
     path = os.path.join(OUT, stem + ".json")
@@ -865,7 +878,8 @@ def main():
                     help="every binary conv's border: zero = left out (the benchmark's), minus / plus = a -1 / +1 bit")
     ap.add_argument("--gates", default="",
                     help="the blocks' 3x3 convs count gate(a, w) instead of XNOR, one gate or a mix over the channels: "
-                         "xnor | xor | and | nand | or | nor, comma-separated (logic_gates/gates.py; files *_g<gates>_*)")
+                         "xnor | xor | and | nand | or | nor, comma-separated, or 'learn' (each channel learns its gate "
+                         "among xnor / and / or; logic_gates/gates.py; files *_g<gates>_*)")
     ap.add_argument("--head", choices=("binary", "int8", "pool", "pool2", "pool4"), default="binary",
                     help="the classifier: binary weights (the benchmark's), int8 weights on the bits, or int8 weights "
                          "on the count of ones per channel (docstring)")
@@ -887,8 +901,8 @@ def main():
     DISTILL_LOSS = args.distill_loss
     DEAD_FIX = args.dead_fix
     GATES = tuple(g for g in args.gates.split(",") if g) or None
-    if GATES and not set(GATES) <= {"xnor", "xor", "and", "nand", "or", "nor"}:
-        raise SystemExit("[X] --gates: xnor | xor | and | nand | or | nor, comma-separated")
+    if GATES and GATES != ("learn",) and not set(GATES) <= {"xnor", "xor", "and", "nand", "or", "nor"}:
+        raise SystemExit("[X] --gates: xnor | xor | and | nand | or | nor, comma-separated, or learn alone")
     ch, _, bl = args.channels.partition("/")
     CHANNELS = tuple(int(c) for c in ch.split("-")) if ch else None
     BLOCKS = tuple(int(b) for b in bl.split("-")) if bl else (2, 2, 2)
