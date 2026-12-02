@@ -101,6 +101,35 @@ def export_logic(net):
     return layers
 
 
+def export_sorted(layers, padded, classes=10):
+    """the engines bits / batch32: each layer's neurons sorted by gate (the last layer by class, then gate: the
+    class groups stay whole), so a run of neurons shares one word operation; the next layer's input indices are
+    renumbered to match. padded (bits engine): every gate run of a hidden layer starts on a new 32-bit word.
+    Returns per layer (words, counts per gate [16] or per class and gate [classes * 16], slots = output positions)."""
+    out, remap = [], None
+    for l, L in enumerate(layers):
+        L = L.astype(np.int64)
+        ia, ib, tt = L & 0x3FFF, (L >> 14) & 0x3FFF, L >> 28
+        if remap is not None:
+            ia, ib = remap[ia], remap[ib]
+        n, last = len(L), l == len(layers) - 1
+        key = (np.arange(n) // (n // classes)) * 16 + tt if last else tt
+        order = np.argsort(key, kind="stable")
+        counts = np.bincount(key, minlength=16 * classes if last else 16)
+        rank = np.arange(n) - np.repeat(np.cumsum(counts) - counts, counts)          # position inside its run
+        if padded and not last:
+            base = 32 * (np.cumsum((counts + 31) // 32) - (counts + 31) // 32)
+            pos, slots = base[key[order]] + rank, int(32 * ((counts + 31) // 32).sum())
+        else:
+            pos, slots = np.arange(n), n
+        new = np.empty(n, np.int64)
+        new[order] = pos
+        assert max(ia.max(), ib.max()) < 1 << 14 and slots <= 1 << 14
+        out.append(((ia[order] | (ib[order] << 14) | (tt[order] << 28)).astype(np.uint32), counts, slots))
+        remap = new
+    return out
+
+
 def pack_bits(b):
     """(..., n) 0 / 1 -> (..., ceil(n / 32)) uint32, bit i of word i // 32 = element i"""
     n = b.shape[-1]
@@ -179,7 +208,7 @@ def c_array(ctype, name, values, per_line=16, const=True):
             + ",\n  ".join(lines) + "\n};\n")
 
 
-def write_header(path, kind, layers, info, thr_u8, images, where, weights="flash"):
+def write_header(path, kind, layers, info, thr_u8, images, where, weights="flash", engine="byte"):
     """weights="ram": the model's arrays without const (initialized data, copied to RAM at boot); images stay in flash"""
     k_const = weights == "flash"
     n_pix = images.shape[1]
@@ -187,9 +216,18 @@ def write_header(path, kind, layers, info, thr_u8, images, where, weights="flash
          f"#define N_IMAGES {len(images)}\n#define N_PIX {n_pix}\n#define N_THR {len(thr_u8)}\n"
          f"#define N_IN {info['n_input_bits']}\n#define N_LAYERS {len(layers)}\n#define N_CLASSES 10\n",
          c_array("uint8_t", "THR_U8", thr_u8), c_array("uint8_t", "IMAGES", images)]
-    if kind == "logic":
+    if kind == "logic" and engine != "byte":
+        f.append(f"#define ENGINE_{engine.upper()} 1\n#define WIDTH {info['width']}\n")
+        slots = [info["n_input_bits"]] + [sl for _, _, sl in layers]
+        f.append(f"#define MAX_W {max(slots)}\n#define MAX_WORDS_B {(max(slots) + 31) // 32}\n")
+        for k, (L, cnt, _) in enumerate(layers):
+            f.append(c_array("uint32_t", f"L{k}", L, 8, k_const) + c_array("uint16_t", f"C{k}", cnt, 16, k_const))
+        f.append("static const uint32_t* const LAYERS[N_LAYERS] = {" + ", ".join(f"L{k}" for k in range(len(layers)))
+                 + "};\nstatic const uint16_t* const COUNTS[N_LAYERS] = {"
+                 + ", ".join(f"C{k}" for k in range(len(layers))) + "};\n")
+    elif kind == "logic":
         width = info["width"]
-        f.append(f"#define WIDTH {width}\n#define MAX_W {max(width, info['n_input_bits'])}\n")
+        f.append(f"#define ENGINE_BYTE 1\n#define WIDTH {width}\n#define MAX_W {max(width, info['n_input_bits'])}\n")
         for k, L in enumerate(layers):
             f.append(c_array("uint32_t", f"L{k}", L, 8, k_const))
         f.append("static const uint32_t* const LAYERS[N_LAYERS] = {" + ", ".join(f"L{k}" for k in range(len(layers)))
@@ -213,7 +251,117 @@ def write_header(path, kind, layers, info, thr_u8, images, where, weights="flash
 INFER = r"""
 #include <string.h>
 #include "logic_model.h"
-#if defined(KIND_LOGIC)
+#if defined(KIND_LOGIC) && !defined(ENGINE_BYTE)
+/* the 16 gates as word operations, tt = truth table (bit a + 2 b) */
+#define GATE_CASES(DO) \
+    case 0: DO(0u); break;          case 1: DO(~(A | B)); break;    case 2: DO(A & ~B); break; \
+    case 3: DO(~B); break;          case 4: DO(~A & B); break;      case 5: DO(~A); break; \
+    case 6: DO(A ^ B); break;       case 7: DO(~(A & B)); break;    case 8: DO(A & B); break; \
+    case 9: DO(~(A ^ B)); break;    case 10: DO(A); break;          case 11: DO(A | ~B); break; \
+    case 12: DO(B); break;          case 13: DO(~A | B); break;     case 14: DO(A | B); break; \
+    default: DO(0xFFFFFFFFu); break;
+#endif
+#if defined(KIND_LOGIC) && defined(ENGINE_BITS)
+/* one image, activations 1 bit each; a run of up to 32 neurons with the same gate: gather their inputs into two
+   words, one word operation; hidden runs start on a new word (padding bits unused) */
+#define BATCH 1
+static uint32_t bx[MAX_WORDS_B], by[MAX_WORDS_B];
+#define GBIT(v, i) (((v)[(i) >> 5] >> ((i) & 31u)) & 1u)
+static inline uint32_t gate_word(int tt, uint32_t A, uint32_t B) {
+#define RET(e) return (e)
+    switch (tt) { GATE_CASES(RET) }
+#undef RET
+}
+static int infer_batch(const uint8_t* img, int n_img, int32_t* score) {
+    (void)n_img;
+    memset(bx, 0, sizeof bx);
+    for (int t = 0; t < N_THR; t++) {
+        const uint8_t th = THR_U8[t];
+        for (int p = 0; p < N_PIX; p++) {
+            const int i = t * N_PIX + p;
+            if (img[p] >= th) bx[i >> 5] |= 1u << (i & 31);
+        }
+    }
+    uint32_t* x = bx;
+    uint32_t* y = by;
+    for (int c = 0; c < N_CLASSES; c++) score[c] = 0;
+    for (int l = 0; l < N_LAYERS; l++) {
+        const uint32_t* L = LAYERS[l];
+        const uint16_t* cnt = COUNTS[l];
+        const int last = l == N_LAYERS - 1;
+        const int runs = last ? 16 * N_CLASSES : 16;
+        int word = 0;
+        for (int r = 0; r < runs; r++) {
+            const int tt = r & 15;
+            for (int left = cnt[r]; left > 0; left -= 32) {
+                const int m = left < 32 ? left : 32;
+                uint32_t A = 0, B = 0;
+                for (int j = 0; j < m; j++) {
+                    const uint32_t w = L[j];
+                    A |= GBIT(x, w & 0x3FFFu) << j;
+                    B |= GBIT(x, (w >> 14) & 0x3FFFu) << j;
+                }
+                L += m;
+                const uint32_t v = gate_word(tt, A, B) & (m == 32 ? 0xFFFFFFFFu : ((1u << m) - 1u));
+                if (last) score[r >> 4] += __builtin_popcount(v);
+                else y[word++] = v;
+            }
+        }
+        uint32_t* t = x; x = y; y = t;
+    }
+    int best = 0;
+    for (int c = 1; c < N_CLASSES; c++) if (score[c] > score[best]) best = c;
+    return best;
+}
+#elif defined(KIND_LOGIC) && defined(ENGINE_BATCH32)
+/* up to 32 images at once: activation word bit k = image k; each run of same-gate neurons is one tight loop of word
+   operations; class scores by a bit-sliced counter (carry-save over 16 count planes) */
+#define BATCH 32
+static uint32_t ax[MAX_W], ay[MAX_W];
+static int infer_batch(const uint8_t* img, int n_img, int32_t* score) {
+    for (int t = 0; t < N_THR; t++) {
+        const uint8_t th = THR_U8[t];
+        for (int p = 0; p < N_PIX; p++) {
+            uint32_t v = 0;
+            for (int k = 0; k < n_img; k++) v |= (uint32_t)(img[(long)k * N_PIX + p] >= th) << k;
+            ax[t * N_PIX + p] = v;
+        }
+    }
+    uint32_t* x = ax;
+    uint32_t* y = ay;
+    for (int l = 0; l < N_LAYERS; l++) {
+        const uint32_t* L = LAYERS[l];
+        const uint16_t* cnt = COUNTS[l];
+        const int runs = l == N_LAYERS - 1 ? 16 * N_CLASSES : 16;
+        uint32_t* o = y;
+        for (int r = 0; r < runs; r++) {
+            const int m = cnt[r];
+#define LOOP(e) for (int j = 0; j < m; j++) { const uint32_t w = L[j]; const uint32_t A = x[w & 0x3FFFu]; \
+                const uint32_t B = x[(w >> 14) & 0x3FFFu]; (void)A; (void)B; o[j] = (e); }
+            switch (r & 15) { GATE_CASES(LOOP) }
+#undef LOOP
+            L += m;
+            o += m;
+        }
+        uint32_t* t = x; x = y; y = t;
+    }
+    const int g = WIDTH / N_CLASSES;
+    for (int c = 0; c < N_CLASSES; c++) {
+        uint32_t pl[16] = {0};
+        for (int i = 0; i < g; i++) {
+            uint32_t carry = x[c * g + i];
+            for (int p = 0; carry && p < 16; p++) { const uint32_t t = pl[p] & carry; pl[p] ^= carry; carry = t; }
+        }
+        for (int k = 0; k < n_img; k++) {
+            int32_t s = 0;
+            for (int p = 0; p < 16; p++) s |= (int32_t)((pl[p] >> k) & 1u) << p;
+            score[k * N_CLASSES + c] = s;
+        }
+    }
+    return 0;
+}
+#elif defined(KIND_LOGIC)
+#define BATCH 1
 static uint8_t buf_a[MAX_W], buf_b[MAX_W];
 /* one image: N_CLASSES scores (ones per class group); returns the class (first max) */
 static int infer(const uint8_t* img, int32_t* score) {
@@ -242,7 +390,9 @@ static int infer(const uint8_t* img, int32_t* score) {
     }
     return best;
 }
+static int infer_batch(const uint8_t* img, int n_img, int32_t* score) { (void)n_img; return infer(img, score); }
 #else
+#define BATCH 1
 #include "layers/dense/symbex_dense.h"
 static uint32_t bits_a[MAX_WORDS], bits_b[MAX_WORDS];
 static int32_t raw[N_CLASSES];
@@ -269,19 +419,25 @@ static int infer(const uint8_t* img, int32_t* score) {
     }
     return best;
 }
+static int infer_batch(const uint8_t* img, int n_img, int32_t* score) { (void)n_img; return infer(img, score); }
 #endif
+/* the class of image k from its scores (first max) */
+static int best_of(const int32_t* s) { int b = 0; for (int c = 1; c < N_CLASSES; c++) if (s[c] > s[b]) b = c; return b; }
 """
 
 PC_MAIN = r"""
 #include <stdio.h>
 #include "infer.h"
 int main(void) {
-    int32_t s[N_CLASSES];
-    for (int i = 0; i < N_IMAGES; i++) {
-        const int c = infer(IMAGES + (long)i * N_PIX, s);
-        printf("R:%d|%d", i, c);
-        for (int k = 0; k < N_CLASSES; k++) printf("|%ld", (long)s[k]);
-        printf("\n");
+    static int32_t s[BATCH * N_CLASSES];
+    for (int i0 = 0; i0 < N_IMAGES; i0 += BATCH) {
+        const int n = N_IMAGES - i0 < BATCH ? N_IMAGES - i0 : BATCH;
+        infer_batch(IMAGES + (long)i0 * N_PIX, n, s);
+        for (int i = 0; i < n; i++) {
+            printf("R:%d|%d", i0 + i, best_of(s + i * N_CLASSES));
+            for (int k = 0; k < N_CLASSES; k++) printf("|%ld", (long)s[i * N_CLASSES + k]);
+            printf("\n");
+        }
     }
     return 0;
 }
@@ -305,15 +461,18 @@ CHIP_MAIN = r"""
 #include "hal/symbex_hal.h"
 
 static void run_once(void) {
-    int32_t s[N_CLASSES];
+    static int32_t s[BATCH * N_CLASSES];
     OUT("LOGIC CHIP ready (%s) | %s\n", MODEL_WHERE, symbex_hal_name());
-    for (int i = 0; i < N_IMAGES; i++) {
+    for (int i0 = 0; i0 < N_IMAGES; i0 += BATCH) {     /* t = time of the whole call, n = images in it */
+        const int n = N_IMAGES - i0 < BATCH ? N_IMAGES - i0 : BATCH;
         const uint32_t t0 = NOW();
-        const int c = infer(IMAGES + (long)i * N_PIX, s);
+        infer_batch(IMAGES + (long)i0 * N_PIX, n, s);
         const uint32_t t = NOW() - t0;
-        OUT("R:%d|%d|%lu", i, c, (unsigned long)t);
-        for (int k = 0; k < N_CLASSES; k++) OUT("|%ld", (long)s[k]);
-        OUT("\n");
+        for (int i = 0; i < n; i++) {
+            OUT("R:%d|%d|%lu|%d", i0 + i, best_of(s + i * N_CLASSES), (unsigned long)t, n);
+            for (int k = 0; k < N_CLASSES; k++) OUT("|%ld", (long)s[i * N_CLASSES + k]);
+            OUT("\n");
+        }
     }
     OUT("DONE\n");
 }
@@ -399,7 +558,7 @@ def read_chip(port, board, where, n_images, timeout=300):
             ready, rows, hal = True, {}, line.split(" | ", 1)[-1]
         elif ready and line.startswith("R:"):
             r = line[2:].split("|")
-            rows[int(r[0])] = (int(r[1]), int(r[2]), [int(v) for v in r[3:]])
+            rows[int(r[0])] = (int(r[1]), int(r[2]), [int(v) for v in r[4:]], int(r[3]))
         elif ready and line == "DONE":
             s.close()
             if len(rows) != n_images:
@@ -428,10 +587,15 @@ def main():
     ap.add_argument("--port", default=None)
     ap.add_argument("--no-upload", action="store_true", help="the firmware is already on the board")
     ap.add_argument("--weights", choices=("flash", "ram"), default="flash", help="where the model's arrays live")
+    ap.add_argument("--engine", choices=("byte", "bits", "batch32"), default="byte",
+                    help="logic only: byte = one byte per activation; bits = one image, 1-bit activations, 32 neurons "
+                         "of a gate per word; batch32 = 32 images per word")
     a = ap.parse_args()
     net, info = load_model(a.model)
     tag = os.path.splitext(os.path.basename(a.model))[0]
     kind = info["model"]
+    if kind != "logic" and a.engine != "byte":
+        sys.exit("[X] --engine: the XNOR network has one engine (lib_symbex), leave --engine out")
     cfg = dl.DATA[info["data"]]
     thr_u8 = u8_thresholds(cfg["thresholds"])
 
@@ -463,10 +627,12 @@ def main():
 
     work = os.path.join(HERE, "runs", "chip", tag)
     os.makedirs(work, exist_ok=True)
-    where = f"{tag}, weights in {a.weights}, images in flash"
-    header = os.path.join(work, "logic_model.h")
-    write_header(header, kind, layers, info, thr_u8, img, where, a.weights)
-    pc = build_pc(os.path.join(work, "pc"), header)
+    where = f"{tag}, engine {a.engine}, weights in {a.weights}, images in flash"
+    run = tag + ("" if a.engine == "byte" else "_" + a.engine) + ("_wram" if a.weights == "ram" else "")
+    header = os.path.join(work, f"logic_model_{a.engine}_{a.weights}.h")
+    c_layers = export_sorted(layers, a.engine == "bits") if a.engine != "byte" else layers
+    write_header(header, kind, c_layers, info, thr_u8, img, where, a.weights, a.engine)
+    pc = build_pc(os.path.join(work, "pc_" + a.engine), header)
     bad = [i for i in range(a.images) if pc[i][1] != sim[i].tolist() or pc[i][0] != sim_cls[i]]
     print(f"    C on the PC: {a.images - len(bad)} / {a.images} images equal to the integer simulation")
     if bad:
@@ -476,14 +642,15 @@ def main():
     res = dict(model=tag, kind=kind, data=info["data"], seed=info["seed"], width=info["width"], layers=info["layers"],
                n_input_bits=info["n_input_bits"], val_hard_training=info["val_hard"], images=a.images,
                sim_accuracy=float(100 * (sim_cls == y).mean()), sim_vs_float_argmax=agree,
-               pc_equal=a.images - len(bad), weights=a.weights, weight_bytes_exported=int(weight_bytes),
+               pc_equal=a.images - len(bad), weights=a.weights, engine=a.engine, weight_bytes_exported=int(weight_bytes),
                bytes_counted_in_training=info["bytes"])
     out_dir = os.path.join(HERE, "results", "chip")
     os.makedirs(out_dir, exist_ok=True)
     if a.board is None:
-        path = os.path.join(out_dir, f"{tag}_pc.json")
+        path = os.path.join(out_dir, f"{run}_pc.json")
     else:
-        project = os.path.join(work, a.board + ("_wram" if a.weights == "ram" else ""))
+        project = os.path.join(work, a.board + ("" if a.engine == "byte" else "_" + a.engine)
+                               + ("_wram" if a.weights == "ram" else ""))
         if not a.no_upload:
             from compiler_core.chip.core import flash
             write_chip_project(project, header, a.port, a.board)
@@ -491,12 +658,15 @@ def main():
         rows, hal = read_chip(a.port, a.board, where, a.images)
         eq = sum(rows[i][0] == sim_cls[i] and rows[i][2] == sim[i].tolist() for i in range(a.images))
         unit, per_us = TICKS[a.board]
-        t = np.array([rows[i][1] for i in range(a.images)], np.float64) / per_us
+        call = np.array([rows[i][1] for i in range(a.images)], np.float64) / per_us      # us of the call
+        per = call / np.array([rows[i][3] for i in range(a.images)])                        # us per image
         print(f"    {a.board} ({hal}): {eq} / {a.images} equal to the simulation | "
-              f"{t.mean() / 1000:.3f} ms per image (min {t.min() / 1000:.3f})")
-        res.update(board=a.board, hal=hal, chip_equal=eq, ms_mean=round(t.mean() / 1000, 4),
-                   ms_min=round(t.min() / 1000, 4), size=build_size(project, a.board))
-        path = os.path.join(out_dir, f"{tag}_{a.board}{'_wram' if a.weights == 'ram' else ''}.json")
+              f"{per.mean() / 1000:.3f} ms per image (min {per.min() / 1000:.3f}) | one call (latency) "
+              f"{call.max() / 1000:.3f} ms for {max(r[3] for r in rows.values())} images")
+        res.update(board=a.board, hal=hal, chip_equal=eq, ms_mean=round(per.mean() / 1000, 4),
+                   ms_min=round(per.min() / 1000, 4), latency_ms_max=round(call.max() / 1000, 4),
+                   batch=max(r[3] for r in rows.values()), size=build_size(project, a.board))
+        path = os.path.join(out_dir, f"{run}_{a.board}.json")
         if eq != a.images:
             json.dump(res, open(path.replace(".json", "_NOT_EXACT.json"), "w"), indent=1)
             sys.exit("[X] the chip differs from the simulation: not a result")

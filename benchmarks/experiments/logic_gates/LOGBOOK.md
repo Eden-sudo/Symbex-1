@@ -47,3 +47,20 @@ Short dated notes, newest last. Results go to README.md once a rule is applied; 
   | Pico 2 Hazard3 | 23.06 -> 5.52 ms (4.2x) | 2.94 -> 0.63 ms | 8.8x |
 
   The logic network is mostly waiting on flash (192 KB read once per image). Next: step 2 (bit-sliced C).
+- Step 2, bit-sliced engines (`--engine bits|batch32`, neurons sorted by gate at export, next layer renumbered;
+  same smoke model, 100 images, 100 % equal on PC and every core). ms per image (batch32: a call of 32 images / 32;
+  its latency is the whole call):
+
+  | core | byte flash / RAM | bits flash / RAM | batch32 flash / RAM (latency) | XNOR flash / RAM |
+  |---|---|---|---|---|
+  | ESP32 | 27.63 / no fit | 31.02 / no fit | 1.25 / no fit (32.5) | 1.54 / 0.61 |
+  | ESP32-S3 | 13.13 / 3.29 | 13.46 / 6.28 | 0.64 / 0.25 (16.9 / 7.1) | 0.53 / 0.46 |
+  | Pico 2 M33 | 22.57 / 5.30 | 26.18 / 7.46 | 1.09 / 0.42 (28.8 / 12.1) | 3.12 / 0.82 |
+  | Pico 2 Hazard3 | 23.06 / 5.52 | 26.08 / 6.77 | 1.16 / 0.47 (30.7 / 13.3) | 2.94 / 0.63 |
+
+  - bits (one image, 32 neurons per word) is SLOWER than byte everywhere: gathering 64 scattered bits costs more
+    than the word operation saves. Dropped.
+  - batch32 gives more images per second than XNOR on 7 of 8 core / memory cases (S3 flash the exception), up to
+    2.9x (M33 flash), but each answer waits for 32 images (7-33 ms). XNOR was NOT run 32 images at a time: an
+    XNOR batch engine (weights read once per 32 images) could gain too; needed before calling batch32 a win.
+  - One image (latency): XNOR stays 6.5-9x faster than the best logic engine (byte, RAM).
