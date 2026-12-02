@@ -1,0 +1,49 @@
+# logic_gates logbook
+
+Short dated notes, newest last. Results go to README.md once a rule is applied; this is the working record.
+
+## Dec 1, 2026
+- ResNet-8 (CIFAR-10, validation, 3 seeds): fixed gates inside the neuron, xor 71.60 ± 0.82 / xnor 71.35 ± 0.17
+  (same), xnor+or 67.91, xnor+and 66.66, xnor+and+or 65.35, or / and+or / and ~57. Gate learned per channel
+  (xnor / and / or, straight-through argmax): 65.44 ± 1.09, about a third to a half of the channels pick OR, AND ~0.
+  -> in this network, any gate other than xnor / xor costs accuracy.
+- DiffLogic CIFAR-10 small rebuilt (4 x 12 000, 16 gates): validation 48.67 ± 0.08, test once 49.24 ± 0.38 (paper
+  51.27 ± 0.26). Reduced sets: xnor + pass A / B ties (48.01), no_pass 46.88, and/or 4 46.35, sym6 45.99, and/or
+  44.37, xor + xnor alone collapses (10.98: only parities over GF(2)).
+
+## Dec 2, 2026
+- Gate network vs the usual binary MLP (XNOR) on the same input bits, same deployed bytes (24 KB counted as in the
+  paper: 4 bits per neuron, the wiring not counted). Queue vs_queue.sh running (CIFAR / MNIST / Fashion, 3 seeds).
+  Partial, validation: CIFAR logic 48.7 vs XNOR h20 33.1 (XNOR needs h1024, 1.3 MB, for 49.4); MNIST 96.95 vs
+  96.88 (s42); Fashion 86.6 / 87.1 vs 86.0 (s42).
+- Training now saves the weights (runs/models/<name>_s<seed>.pt); the s42 logic runs of MNIST / Fashion started
+  before that change and have no weights (retrain s42 for the chip, or use s43 / s44).
+- logic_chip.py (branch exp/logic-chip): export to C, integer simulation, C on the PC and on the chips, every class
+  score equal image by image. First C version: one byte per activation, one neuron at a time, weights in flash.
+  Smoke models (MNIST, 1 epoch: time and size do not depend on training, accuracy does), 100 validation images,
+  100 % equal on every core:
+
+  | core | logic 6 x 8000 | XNOR 784-190-190-10 |
+  |---|---|---|
+  | ESP32 | 27.63 ms | 1.54 ms |
+  | ESP32-S3 | 13.13 ms | 0.53 ms |
+  | Pico 2 M33 | 22.57 ms | 3.12 ms |
+  | Pico 2 Hazard3 | 23.06 ms | 2.94 ms |
+
+  Flash of the model: logic 192 000 B (32 bits per neuron: two 14-bit input indices + 4-bit truth table) vs XNOR
+  25 400 B. The paper's 24 KB leaves out the wiring.
+- Agreed plan (Edén), so the comparison is fair (each network at its best on each chip, latency AND throughput):
+  1. weights in RAM (`--weights ram`);
+  2. bit-sliced C: (A) 32 images per word (the paper's way, throughput), (B) one image, 32 neurons of the same gate
+     per word (gathering the inputs is the cost: unknown);
+  3. wiring generated on the chip from a seed with a cheap generator (0 bytes of wiring; needs retraining, 3 seeds).
+- Step 1, weights in RAM (same smoke models, 100 images, 100 % equal everywhere it ran):
+
+  | core | logic flash -> RAM | XNOR flash -> RAM | XNOR faster (RAM) |
+  |---|---|---|---|
+  | ESP32 | 27.63 -> does not fit (DRAM 40 KB over) | 1.54 -> 0.61 ms | - |
+  | ESP32-S3 | 13.13 -> 3.29 ms (4.0x) | 0.53 -> 0.46 ms | 7.2x |
+  | Pico 2 M33 | 22.57 -> 5.30 ms (4.3x) | 3.12 -> 0.82 ms | 6.5x |
+  | Pico 2 Hazard3 | 23.06 -> 5.52 ms (4.2x) | 2.94 -> 0.63 ms | 8.8x |
+
+  The logic network is mostly waiting on flash (192 KB read once per image). Next: step 2 (bit-sliced C).
