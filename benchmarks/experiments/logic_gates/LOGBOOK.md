@@ -99,3 +99,9 @@ Short dated notes, newest last. Results go to README.md once a rule is applied; 
   - Accuracy (validation, 3 seeds): B 96.87 ± 0.16 vs XNOR h190 97.09 ± 0.20 (tie), random 97.03 ± 0.13.
   - Next: Fashion / CIFAR training (running), then B on the chips with 3 seeds; B in flash (masks next to u, v, r
     in one struct per group?) and A in batch32 are ideas, not measured.
+
+- Wiring queue done (Dec 2, validation, 3 seeds): MNIST A 96.65 ± 0.50 / B 96.87 ± 0.16 (random 97.03 ± 0.13);
+  Fashion A 86.85 ± 0.36 / B 87.23 ± 0.24 (86.77 ± 0.26); CIFAR A 48.26 ± 0.56 / B 48.45 ± 0.15 (48.67 ± 0.08).
+  Rule: A keeps everywhere, B loses on CIFAR by 0.22 (allowed 0.15). Fashion on the chips (s42, 16 runs, 100 / 100
+  equal everywhere): A 6.36-12.07 ms flash / 6.94-8.88 RAM; B 0.69-5.33 flash / 0.51-0.67 RAM (7-25 % slower than
+  MNIST's B). README: result table, "On the chip", "What is still open".

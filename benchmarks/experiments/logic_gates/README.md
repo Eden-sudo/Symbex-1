@@ -1,5 +1,27 @@
 # Logic gates inside one binary layer
 
+## Where the idea came from, and what we asked
+
+The work started on November 29-30, 2026, from one question: could a binary network use more logic gates than
+XNOR? A search showed that networks of logic gates already exist (Petersen et al., NeurIPS 2022 and 2024; see Prior
+work below), so it stayed a hypothesis to test here, with two observations:
+- We found no controlled comparison of gate sets (XNOR alone, XNOR + AND, AND + OR, with or without their
+  negations) with the spread over seeds.
+- A SYMBEX neuron (XNOR + popcount + threshold) is already a threshold function: it can compute the AND of its
+  inputs (threshold = n) or their OR (threshold = 1), and the OR pool and OR shortcuts are already gates. So the open
+  question is the gate between activation and weight inside the count, and networks built from gates only.
+
+Every test below follows the repository's rules: validation split carved out of training, test set not read, seeds
+42 43 44, the rule written before training, the C equal to the integer simulation image by image.
+
+| # | hypothesis | possible results | result |
+|---|---|---|---|
+| H1 | another gate inside an XNOR layer helps | wins / ties / loses | ties: the algebra predicts it (AND and OR are XNOR plus a term in the input's ones) |
+| H2 | in ResNet-8, mixing gates over channels, or learning one per channel, helps | wins / ties / loses | loses (-3 to -14 points, capacity) |
+| H3 | a network made of gates only (DiffLogic) beats XNOR of the same size | wins / ties / loses, per dataset | wins CIFAR-10 and Fashion-MNIST, ties MNIST (counted without its wiring) |
+| H4 | the wiring can cost fewer bytes (A: from the seed, B: word-aligned) without losing accuracy | keeps / loses | MNIST and Fashion-MNIST: both keep it; CIFAR-10: A keeps it, B loses by 0.22 points (rule: 0.15) |
+| H5 | on the chip, the gate network is faster than XNOR | faster / same / slower | MNIST: B with weights in RAM faster than XNOR on all 4 cores, in flash slower; Fashion-MNIST: B in RAM 0.51-0.67 ms (one seed: a ranking) |
+
 **Question (Dec 1, 2026):** a binary neuron counts XNOR(activation bit, weight bit) over its window and compares the
 count with a threshold. The stored bits stay 1 bit; only the gate that reads them changes. Does another gate (AND, OR,
 XOR, NAND, NOR), alone or mixed over the neurons of one layer, change the accuracy, and by how much compared with
@@ -253,7 +275,63 @@ nets, 16 gates, 200 epochs, seeds 42 43 44, last epoch's validation), on CIFAR-1
 wiring's (the section above) by no more than the larger of the two standard deviations; otherwise it loses. The
 test set is not scored. Speed and bytes on the chip are a later step (exp/logic-chip), only for wirings that keep it.
 
-**Result:** running.
+**Result** (validation, 3 seeds, last epoch, hard inference; results/difflogic/{data_}all_{wxs,wal}_s*.json):
+
+| data | random (192 000 B stored) | A xorshift (24 000 B) | B aligned (31 500 B) |
+|---|---|---|---|
+| MNIST | 97.03 ± 0.13 | 96.65 ± 0.50 | 96.87 ± 0.16 |
+| Fashion-MNIST | 86.77 ± 0.26 | 86.85 ± 0.36 | 87.23 ± 0.24 |
+| CIFAR-10 | 48.67 ± 0.08 | 48.26 ± 0.56 | 48.45 ± 0.15 |
+
+**Answer:** by the rule, A keeps the accuracy on all three datasets (on CIFAR-10 only because its own spread is
+large: -0.41 within 0.56) and B keeps it on MNIST and Fashion-MNIST and loses on CIFAR-10 by a small margin (-0.22,
+the rule allows 0.15). Both cut the stored bytes 6-8x. Against the usual binary MLP at about the same bytes
+(section above): Fashion-MNIST A 86.85 ± 0.36 vs XNOR 784-77-77-10 (23 823 B) 85.70 ± 0.28, +1.15; B ties XNOR
+256-256 (84 840 B, 87.48 ± 0.52) with 2.7x fewer bytes; MNIST B ties XNOR h190 (25 400 B, 97.09 ± 0.20).
+
+## On the chip: wirings A and B (seed 42: a ranking)
+
+**What:** `logic_chip.py --engine seed|aligned` (branch exp/logic-chip). seed: one image, one byte per activation,
+the wiring regenerated per neuron from the xorshift stream, gates 4 bits each. aligned: one image, one bit per
+activation, per 32 neurons two word reads + a rotation + the 4-mask formula. 100 validation images, weights in flash
+and in RAM, ESP32, ESP32-S3, Pico 2 M33 and Hazard3. **All 32 runs: C equal to the integer simulation on 100 / 100
+images** (results/chip/{mnist,fashionmnist}_all_w{xs,al}_s42_*.json). ms per image, flash / RAM:
+
+| core | MNIST A | MNIST B | MNIST XNOR h190 ¹ | Fashion A | Fashion B |
+|---|---|---|---|---|---|
+| ESP32 | 8.64 / 7.63 | 1.86 / 0.57 | 1.54 / 0.61 | 8.02 / 7.60 | 2.03 / 0.67 |
+| ESP32-S3 | 7.02 / 6.89 | 0.59 / 0.41 | 0.53 / 0.46 | 6.36 / 6.94 | 0.69 / 0.51 |
+| Pico 2 M33 | 10.71 / 7.39 | 5.13 / 0.56 | 3.12 / 0.82 | 10.92 / 7.66 | 4.26 / 0.67 |
+| Pico 2 Hazard3 | 11.93 / 8.41 | 5.21 / 0.53 | 2.94 / 0.63 | 12.07 / 8.88 | 5.33 / 0.64 |
+
+¹ XNOR 784-190-190-10 (25 400 B) from the LOGBOOK's step 2, a 1-epoch model (time and size do not depend on
+training). The XNOR twins of the Fashion nets were not run on the chips.
+
+Memory of the model (ESP32, from the ELF; the firmware also holds the 100 images and a 64 KB lut16 table, so its
+total is not the model's): weights A 24 048 B / B 31 500 B; activations (.bss) A 18.6 KB (bytes) / B 4.6 KB (bits).
+
+- B with the weights in RAM is the fast one: 0.41-0.67 ms on every core, on MNIST faster than XNOR on all four
+  (1.07-1.47x). On Fashion-MNIST B ran 7-25 % slower than on MNIST (same shape, other model: the order of gates and
+  words changes; not measured apart), so a B vs XNOR verdict needs 3 seeds and the XNOR twin on the chip.
+- In flash XNOR wins (1.1-1.8x on MNIST): cause not measured apart (B reads activation words at scattered places and
+  its masks through the flash cache).
+- A is small but slow (6-12 ms): regenerating the wiring costs more than it saves.
+- One odd point: ESP32-S3, A, Fashion-MNIST: RAM 6.94 ms slower than flash 6.36 ms (MNIST the reverse, 6.89 vs
+  7.02). Not understood.
+
+## What is still open
+
+| next step | possible results |
+|---|---|
+| B on the chips with seeds 43 and 44, and the XNOR twins of the same bytes on the chip | B faster / ties / slower than XNOR (a result, not a ranking) |
+| B in flash (masks next to u, v, r in one struct per group) | closes the flash gap / does not |
+| A and XNOR 32 images at a time (batch32 for both) | throughput gain for both / only for gates |
+| residual (pass-through) initialization, as the 2024 paper | deeper nets train / no gain |
+| a convolutional gate network on the chip (the 2024 paper's kernels) | gets near ResNet-8 binary (73-77 %) / stays at MLP level (~48 %) |
+| more architectures and tasks (HAR 1D, ECG) | gates help where XNOR loses / do not |
+
+Gates in the CDT only once a result holds over 3 seeds on the chip. Today a gate network beats the binary MLP at the
+same bytes, not the binary ResNet-8 (CIFAR-10 48.7 % vs 73-77 %).
 
 ## Prior work: logic gate networks (read Dec 1, 2026, from the PDFs / arXiv HTML)
 
@@ -279,4 +357,5 @@ shallower trees -0.9 to -4.0. No seeds on CIFAR-10, no gate-set ablation.
 What it means here: neither paper compares gate sets with variance; both keep the negations in the set, and the
 2022 histogram puts XOR / XNOR in the layer that feeds the count, as our ResNet-8 result does. Their speed (9 ns per
 image) is an FPGA where a gate is wiring; on a microcontroller random 2-input connections mean single-bit gathers
-(ESTIMATE: slower per image than XNOR + popcount on words; not measured).
+(measured here: with random wiring 6.5-9x slower per image than XNOR; with the word-aligned wiring B and the weights
+in RAM, as fast or faster; see "On the chip" above).
