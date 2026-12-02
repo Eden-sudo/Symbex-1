@@ -375,6 +375,30 @@ total is not the model's): weights A 24 048 B / B 31 500 B; activations (.bss) A
 - One odd point: ESP32-S3, A, Fashion-MNIST: RAM 6.94 ms slower than flash 6.36 ms (MNIST the reverse, 6.89 vs
   7.02). Not understood.
 
+## ResNet-8: do the OR / AND channels carry less information? (analysis, no training)
+
+**Question (Edén, Dec 2):** do the gate channels get in the way of the network's channels? **What:** `gate_activity.py`
+loads the 9 Bop checkpoints above (validation accuracy reproduced: 72.40 / 70.14 / 63.34 %) and measures, per block
+conv channel and on the seed's validation images: the share of channels whose bit is almost constant (ones < 5 % or
+> 95 %), the balance 4p(1-p) of the bit, and the gate count / window size (mean and spread). Channel-weighted over
+the 6 blocks and 3 seeds (results/gate_activity.json):
+
+| model | gate | channels | constant | balance | count / window | spread |
+|---|---|---|---|---|---|---|
+| xnor | XNOR | 672 | 1.6 % | 0.48 | 0.50 | 0.045 |
+| xnor,or | OR | 336 | 10.4 % | 0.50 | 0.76 | 0.029 |
+| xnor,or | XNOR | 336 | 3.6 % | 0.49 | 0.52 | 0.043 |
+| learn | AND | 33 | 27.3 % | 0.29 | 0.12 | 0.032 |
+| learn | OR | 254 | 15.0 % | 0.51 | 0.75 | 0.029 |
+| learn | XNOR | 385 | 6.0 % | 0.49 | 0.52 | 0.045 |
+
+**Answer:** partly yes. The OR count saturates (3/4 of the window on average, about 35 % less spread than XNOR) and
+OR channels end constant 6-9x more often than XNOR (10-15 % vs 1.6 %; AND 27 %): those channels carry nothing. BN
+moves the threshold, so the OR channels that stay alive are as balanced as XNOR ones. A dead channel is also
+feeding the next layers, and the XNOR channels of the gated nets are more often constant too (3.6-6 % vs 1.6 %).
+Not measured: whether the loss comes from the dead channels or from the missing negation (a check: retrain with
+AND / OR plus their negations, after the freeze).
+
 ## What is still open
 
 | next step | possible results |
