@@ -9,7 +9,8 @@ For every block conv of BoolResNet8 (6 blocks), per output channel, on the seed'
     decides   share of positions where the shortcut bit is 0, so the conv bit is the output (OR with 1 masks it)
 grouped by the gate each channel uses (fixed: channel j -> gate j mod k; learn: its argmax choice).
 
-    python gate_activity.py                        # the 9 runs (xnor, xnor-or, learn x 3 seeds) -> results/gate_activity.json
+    python gate_activity.py                        # the 9 Bop runs (xnor, xnor-or, learn x 3 seeds) -> results/gate_activity.json
+    python gate_activity.py --recipe adam --runs DIR   # the 9 Adam gate sets x 3 seeds -> results/gate_activity_adam.json
 """
 import json
 import os
@@ -25,7 +26,33 @@ import train_gap_study as tg                               # noqa: E402
 import gates                                               # noqa: E402
 
 SETS = {"xnor": ("xnor",), "xnor-or": ("xnor", "or"), "learn": ("learn",)}
+ADAM_SETS = {"xnor": ("xnor",), "xor": ("xor",), "and": ("and",), "or": ("or",), "and-or": ("and", "or"),
+             "xnor-and": ("xnor", "and"), "xnor-or": ("xnor", "or"), "xnor-and-or": ("xnor", "and", "or"),
+             "learn": ("learn",)}
 SEEDS = (42, 43, 44)
+RECIPE = "bop"          # --recipe adam: the Adam checkpoints of every gate set (training_gap/runs/train_gap or --runs)
+
+
+def suffix():
+    return "_bop_g0.0001_t1e-08" if RECIPE == "bop" else ""
+
+
+def sets():
+    return SETS if RECIPE == "bop" else ADAM_SETS
+
+
+def parse():
+    """--recipe bop | adam, --runs DIR: shared by gate_ablation.py; returns the output file name tag"""
+    import argparse
+    global RECIPE
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--recipe", default="bop", choices=("bop", "adam"))
+    ap.add_argument("--runs", default="", help="folder of the .pth files (default training_gap/runs/train_gap)")
+    a = ap.parse_args()
+    RECIPE = a.recipe
+    if a.runs:
+        tg.RUNS = a.runs
+    return "" if RECIPE == "bop" else "_adam"
 
 
 def channel_gates(conv, gate_set):
@@ -36,9 +63,9 @@ def channel_gates(conv, gate_set):
 
 @torch.no_grad()
 def measure(name, seed, dev):
-    tg.GATES = SETS[name]
+    tg.GATES = sets()[name]
     net = tg.build("binary")
-    stem = f"binary_g{name}_bop_g0.0001_t1e-08_s{seed}"
+    stem = f"binary_g{name}{suffix()}_s{seed}"
     net.load_state_dict(torch.load(os.path.join(tg.RUNS, stem + ".pth"), map_location="cpu"))
     net.to(dev).eval()
     _, val = tg.load_split(seed)
@@ -71,7 +98,7 @@ def measure(name, seed, dev):
         h.remove()
     blocks = []
     for i, blk in enumerate(net.blocks):
-        s, g = store[i], channel_gates(blk.conv, SETS[name])
+        s, g = store[i], channel_gates(blk.conv, sets()[name])
         p = (s["ones"] / s["n"]).cpu()
         mean = s["s1"] / s["n"]
         spread = (s["s2"] / s["n"] - mean ** 2).clamp_min(0).sqrt().cpu()
@@ -89,10 +116,11 @@ def measure(name, seed, dev):
 
 
 def main():
+    tag = parse()
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    rows = [measure(n, s, dev) for n in SETS for s in SEEDS]
+    rows = [measure(n, s, dev) for n in sets() for s in SEEDS]
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
-    out = os.path.join(HERE, "results", "gate_activity.json")
+    out = os.path.join(HERE, "results", f"gate_activity{tag}.json")
     json.dump(rows, open(out, "w"), indent=1)
     for r in rows:
         print(f"{r['set']:8s} s{r['seed']} val {r['val_acc']:.2f}")

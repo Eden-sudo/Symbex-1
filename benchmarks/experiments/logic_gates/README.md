@@ -413,6 +413,26 @@ channel says less: the gated net has fewer useful channels, which fits the capac
 (training_gap). learn is mixed (seed 43 and 44 unstable). Not measured: whether AND / OR plus their negations fix it
 (a retraining, after the freeze).
 
+**The same two analyses on the 9 Adam gate sets (H2's checkpoints, 3 seeds, `--recipe adam`;
+results/gate_activity_adam.json, gate_ablation_adam.json; validation accuracy reproduced):**
+
+| set | val % | sparse channels (< 5 % ones) | stuck channels off | 16 AND / OR off | 16 XNOR / XOR off |
+|---|---|---|---|---|---|
+| xnor | 71.4 | 1.5 % | 0.00 | - | 7.4 / 9.5 / 6.5 |
+| xor | 71.6 | 1.2 % | 0.00 | - | 6.3 / 6.6 / 8.0 |
+| and | 57.0 | 15 % | 11-16 ch: 0.00 | 5.3 / 3.8 / 7.5 | - |
+| or | 57.3 | 36 % | 21-23 ch: 0.00 | 6.0 / 4.2 / 8.0 | - |
+| and,or | 57.1 | 17 % | 0.00 | and 7.8 / 3.4 / 5.3, or 9.7 / 6.3 / 7.4 | - |
+| xnor,and | 66.7 | and 4 %, xnor 0.6 % | 0.00 | 7.7 / 5.1 / 7.4 | 15.4 / 14.0 / 11.1 |
+| xnor,or | 67.9 | or 9 %, xnor 1.5 % | 0.00 | 8.7 / 6.2 / 7.6 | 15.2 / 11.2 / 17.1 |
+| xnor,and,or | 65.3 | and 5 %, or 11 %, xnor 0.9 % | 0.00 | and 6.6 / 4.3 / 5.9, or 5.0 / 7.9 / 12.2 | 14.1 / 17.2 / 18.5 |
+| learn | 65.4 | or 16 %, xnor 3 % | 0.00 | or 3.8 / 10.3 / 7.5 | 8.6 / 12.0 / 10.0 |
+
+The picture holds for every set: XOR = XNOR (the weight sign mirrors it); stuck channels never cost anything
+(but AND-only / OR-only nets have 11-23 of 336, wasted width); in every mixed net and every seed, 16 AND / OR
+channels off cost less than 16 XNOR (about half), and the XNOR channels of mixed nets matter more (11-18 points)
+than in the plain xnor net (6.5-9.5). The more AND / OR channels, the lower the accuracy.
+
 ## What is still open
 
 | next step | possible results |

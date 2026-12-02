@@ -9,7 +9,7 @@ images (the OR shortcut stays). For the 9 Bop checkpoints of training_gap --gate
                 (switching off every channel of a gate drops the network to chance: the measure saturates)
 The control of the OR channels is the XNOR channels of the same network, same count.
 
-    python gate_ablation.py        -> results/gate_ablation.json
+    python gate_ablation.py        -> results/gate_ablation.json (Bop); --recipe adam --runs DIR -> gate_ablation_adam.json
 """
 import json
 import os
@@ -24,9 +24,9 @@ tg = ga.tg
 
 @torch.no_grad()
 def run(name, seed, dev):
-    tg.GATES = ga.SETS[name]
+    tg.GATES = ga.sets()[name]
     net = tg.build("binary")
-    net.load_state_dict(torch.load(os.path.join(tg.RUNS, f"binary_g{name}_bop_g0.0001_t1e-08_s{seed}.pth"),
+    net.load_state_dict(torch.load(os.path.join(tg.RUNS, f"binary_g{name}{ga.suffix()}_s{seed}.pth"),
                                    map_location="cpu"))
     net.to(dev).eval()
     _, val = tg.load_split(seed)
@@ -45,7 +45,7 @@ def run(name, seed, dev):
     for h in hs:
         h.remove()
     p = {i: (ones[i] / (len(xv) * sizes[i])).cpu() for i in ones}
-    gate = {i: ga.channel_gates(b.conv, ga.SETS[name]) for i, b in enumerate(net.blocks)}
+    gate = {i: ga.channel_gates(b.conv, ga.sets()[name]) for i, b in enumerate(net.blocks)}
     sparse = {i: [(p[i][j] < 0.05 or p[i][j] > 0.95).item() for j in range(len(gate[i]))] for i in gate}
     stuck = {i: [(p[i][j] < 0.001 or p[i][j] > 0.999).item() for j in range(len(gate[i]))] for i in gate}
     def acc_off(off):                                      # off: {block: [channels]}
@@ -89,9 +89,10 @@ def run(name, seed, dev):
 
 
 def main():
+    tag = ga.parse()
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    rows = [run(n, s, dev) for n in ga.SETS for s in ga.SEEDS]
-    out = os.path.join(ga.HERE, "results", "gate_ablation.json")
+    rows = [run(n, s, dev) for n in ga.sets() for s in ga.SEEDS]
+    out = os.path.join(ga.HERE, "results", f"gate_ablation{tag}.json")
     json.dump(rows, open(out, "w"), indent=1)
     for r in rows:
         print(r["set"], r["seed"], f"base {r['val_acc']:.2f}", "  ".join(
