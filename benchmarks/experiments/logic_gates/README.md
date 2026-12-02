@@ -149,6 +149,26 @@ which is better (a hypothesis that fits the per-epoch numbers; not measured apar
 soft-then-hard phase as in DiffLogic was not tried). For this network the gate choice is XNOR, now with a learned
 control and not by habit.
 
+## ResNet-8: do the gates keep their loss with a better recipe (Bop)?
+
+**Question (Dec 2, 2026):** the two sections above lose 3-14 points against XNOR with the base recipe (Adam). Bop
+(Helwegen et al. 2019) is the fully binary training fix that gave ResNet-8 the most (+2.5, training_gap). Does it
+close the gap of the gate networks, or does it lift XNOR and the gates alike?
+
+**What:** `train_gap_study.py --recipe bop` (gamma 1e-4, tau 1e-8, as training_gap) with `--gates xnor` (sanity: must
+tie the plain Bop run, 72.49 ± 0.51), `--gates xnor,or` (the least bad fixed mix) and `--gates learn`, seeds 42 43
+44, validation only. Fix found before running: Bop picked its weights by class (BinaryConv / BinaryLinear) and the
+GateConv / LearnedGateConv of the six block convs were left out (73 728 of the 120 704 1-bit weights, then trained by
+Adam); now they are in. The base-recipe runs above trained every weight with Adam and are not affected; their
+training-health shares (flips, frozen) counted only the other layers.
+
+**Rule (written before training):** the gate xnor run must tie the plain Bop run (means within the larger sd), or
+nothing is read. For xnor,or and learn, gap = gate set's mean - gate-xnor's mean with the same recipe. Bop closes the
+gap if the Bop gap is smaller (in absolute value) than the base gap (xnor,or -3.44, learn -5.91) by more than the
+larger sd of the gate set's two runs (base and Bop); otherwise it does not. The test set is not scored.
+
+**Result:** running.
+
 ## DiffLogic rebuilt and taken apart (CIFAR-10 small)
 
 **Question (Dec 1, 2026):** DiffLogic says the full set of 16 gates "performed better" than smaller sets, with no

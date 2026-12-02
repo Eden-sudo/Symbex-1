@@ -579,7 +579,8 @@ def run(kind, seed, epochs, lr, bs, compile_mode, recipe="base", bop_gamma=1e-4,
             m.momentum = 0.3
     probe = torch.randperm(len(xs), generator=torch.Generator().manual_seed(0))[:5000].to(dev)
     x_probe, y_probe = xs[probe], ys[probe]
-    latent = [m.weight for m in net.modules() if isinstance(m, (resnet8.BinaryConv, resnet8.BinaryLinear))]
+    latent = [m.weight for m in net.modules() if isinstance(m, (resnet8.BinaryConv, resnet8.BinaryLinear))
+              or type(m).__name__ in ("GateConv", "LearnedGateConv")]   # --gates: the block convs keep 1-bit weights
     n_latent = sum(w.numel() for w in latent)
     step_model = net
     if DEAD_FIX == "dead_loss":
