@@ -105,3 +105,8 @@ Short dated notes, newest last. Results go to README.md once a rule is applied; 
   Rule: A keeps everywhere, B loses on CIFAR by 0.22 (allowed 0.15). Fashion on the chips (s42, 16 runs, 100 / 100
   equal everywhere): A 6.36-12.07 ms flash / 6.94-8.88 RAM; B 0.69-5.33 flash / 0.51-0.67 RAM (7-25 % slower than
   MNIST's B). README: result table, "On the chip", "What is still open".
+- ResNet-8 gates + Bop (Edén's exception while at the university; rule in README first). Bug fixed before running:
+  Bop skipped GateConv / LearnedGateConv weights (73 728 of 120 704). Validation, 3 seeds: gate xnor + Bop 72.40 ±
+  0.52 (= plain Bop 72.49, sanity OK); xnor,or 70.14 ± 0.31 (gap -3.44 -> -2.26: closes part, still loses); learn
+  63.34 ± 6.59 (unstable, gap -9.06: no). Next for H2, if wanted: AND / OR with a negated input (2 bits per weight)
+  vs ternary at the same bytes; it attacks the cause.

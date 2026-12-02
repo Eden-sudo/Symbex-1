@@ -17,7 +17,7 @@ Every test below follows the repository's rules: validation split carved out of 
 | # | hypothesis | possible results | result |
 |---|---|---|---|
 | H1 | another gate inside an XNOR layer helps | wins / ties / loses | ties: the algebra predicts it (AND and OR are XNOR plus a term in the input's ones) |
-| H2 | in ResNet-8, mixing gates over channels, or learning one per channel, helps | wins / ties / loses | loses (-3 to -14 points, capacity) |
+| H2 | in ResNet-8, mixing gates over channels, or learning one per channel, helps | wins / ties / loses | loses (-3 to -14 points, capacity); with Bop xnor,or still -2.3, learn unstable |
 | H3 | a network made of gates only (DiffLogic) beats XNOR of the same size | wins / ties / loses, per dataset | wins CIFAR-10 and Fashion-MNIST, ties MNIST (counted without its wiring) |
 | H4 | the wiring can cost fewer bytes (A: from the seed, B: word-aligned) without losing accuracy | keeps / loses | MNIST and Fashion-MNIST: both keep it; CIFAR-10: A keeps it, B loses by 0.22 points (rule: 0.15) |
 | H5 | on the chip, the gate network is faster than XNOR | faster / same / slower | MNIST: B with weights in RAM faster than XNOR on all 4 cores, in flash slower; Fashion-MNIST: B in RAM 0.51-0.67 ms (one seed: a ranking) |
@@ -167,7 +167,20 @@ nothing is read. For xnor,or and learn, gap = gate set's mean - gate-xnor's mean
 gap if the Bop gap is smaller (in absolute value) than the base gap (xnor,or -3.44, learn -5.91) by more than the
 larger sd of the gate set's two runs (base and Bop); otherwise it does not. The test set is not scored.
 
-**Result:** running.
+**Result (Dec 2, validation, 3 seeds; `training_gap/results/train_gap/binary_g<gates>_bop_g0.0001_t1e-08_s*.json`):**
+
+| gate set | base (Adam) | Bop | gap base | gap Bop |
+|---|---|---|---|---|
+| xnor (sanity; plain Bop 72.49 ± 0.51) | 71.35 ± 0.17 | 72.40 ± 0.52 | - | - |
+| xnor,or | 67.91 ± 0.91 | 70.14 ± 0.31 | -3.44 | -2.26 |
+| learn | 65.44 ± 1.09 | 63.34 ± 6.59 (70.50, 57.54, 61.98) | -5.91 | -9.06 |
+
+**Answer.** The sanity check passes (gate xnor ties plain Bop). xnor,or: Bop closes part of the gap (1.18 points,
+more than the larger sd 0.91) but the mix still loses to XNOR by 2.3 points. learn: no; with Bop it becomes unstable
+(57.5 to 70.5 over the seeds, train as low as validation). The channels choose about as with Adam (AND dropped, OR on
+30-50 %, more in the deeper blocks): the gate logits are still trained by Adam while the weights go to Bop (a
+plausible cause of the spread, not measured apart). With the best fully binary recipe for this network, the gates
+still lose to XNOR: Bop lifts both, it does not remove the cause (no negation in AND / OR).
 
 ## DiffLogic rebuilt and taken apart (CIFAR-10 small)
 
