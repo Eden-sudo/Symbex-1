@@ -18,6 +18,8 @@ test set (once, only for the full 16-gate replication, to compare with the paper
     python difflogic_repro.py --seed 42 --epochs 2            # smoke test (file name gets _e2)
     python difflogic_repro.py --model xnor --width 20         # the usual binary MLP on the same 9216 bits
     python difflogic_repro.py --data mnist                    # MNIST small (6 x 8000, binarized at 0.5)
+    python difflogic_repro.py --data mnist --wiring xorshift  # wiring a C loop can regenerate from the seed (A)
+    python difflogic_repro.py --data mnist --wiring aligned   # word-aligned wiring, 32 neurons per word pair (B)
 
 Writes results/difflogic/<set>_s<seed>.json: per epoch loss, soft / hard train-probe and validation accuracy, and the
 gate histogram per layer (argmax counts over the 16 gates, in GATES16 order) and the mean top probability.
@@ -47,18 +49,80 @@ SETS = {"all": GATES16,                                  # named sets (README ta
         "andor2": ("and", "or"), "xor2": ("xor", "xnor"), "xnor_pass": ("xnor", "a", "b", "not_a", "not_b")}
 
 
+WIRINGS = ("random", "xorshift", "aligned")
+
+
+def xorshift32(s):
+    """Marsaglia xorshift32 (13, 17, 5) on a Python int; never 0 once nonzero"""
+    s ^= (s << 13) & 0xFFFFFFFF
+    s ^= s >> 17
+    s ^= (s << 5) & 0xFFFFFFFF
+    return s
+
+
+def xorshift_state(seed, layer):
+    """the per-layer start state a C loop rebuilds: never 0"""
+    return ((seed * 0x9E3779B1 + (layer + 1) * 0x85EBCA6B) & 0xFFFFFFFF) or 1
+
+
+def wiring_xorshift(n_in, n_out, state):
+    """wiring A: each neuron draws its two inputs uniformly, i.i.d., from one xorshift32 stream; an index is
+    (s * n_in) >> 32 (no division). C regenerates it with ~10 operations per neuron, 0 bytes stored. Unlike the
+    official wiring, an input may be read by no neuron (the README counts how many)."""
+    ia, ib = [], []
+    for _ in range(n_out):
+        state = xorshift32(state)
+        ia.append((state * n_in) >> 32)
+        state = xorshift32(state)
+        ib.append((state * n_in) >> 32)
+    return torch.tensor(ia), torch.tensor(ib)
+
+
+def wiring_aligned(n_in, n_out, gen):
+    """wiring B: neurons in groups of 32 (n_out % 32 == 0); group g reads input word u_g (neuron j takes bit j)
+    and input word v_g rotated by r_g (neuron j takes bit (j + r_g) % 32). Words are drawn like the official
+    wiring (every input word used when 2 * groups >= words); r_g uniform in 0..31, never 0 when u_g == v_g (a
+    neuron would read one bit twice). Input bits past n_in (the last word's padding) are the constant 0. Stored:
+    u, v (2 B each) + r (1 B) per 32 neurons. Returns ia, ib (indices into the zero-padded input) and u, v, r."""
+    if n_out % 32:
+        raise SystemExit(f"[X] --wiring aligned: width {n_out} is not a multiple of 32")
+    words, groups = (n_in + 31) // 32, n_out // 32
+    c = torch.randperm(2 * groups, generator=gen) % words
+    c = torch.randperm(words, generator=gen)[c]
+    u, v = c[:groups], c[groups:]
+    r = torch.randint(0, 32, (groups,), generator=gen)
+    same = (u == v) & (r == 0)
+    r[same] = 1
+    j = torch.arange(32)
+    ia = (32 * u[:, None] + j).flatten()
+    ib = (32 * v[:, None] + (j + r[:, None]) % 32).flatten()
+    return ia, ib, u, v, r
+
+
 class LogicLayer(torch.nn.Module):
-    def __init__(self, n_in, n_out, gates, gen):
+    def __init__(self, n_in, n_out, gates, gen, wiring="random", seed=0, layer=0):
         super().__init__()
-        c = torch.randperm(2 * n_out, generator=gen) % n_in      # the official code's random wiring: every input
-        c = torch.randperm(n_in, generator=gen)[c]                # used, pairs not neighbors
-        self.register_buffer("ia", c[:n_out].clone())
-        self.register_buffer("ib", c[n_out:].clone())
+        self.wiring, self.pad, self.n_in = wiring, 0, n_in
+        if wiring == "random":
+            c = torch.randperm(2 * n_out, generator=gen) % n_in      # the official code's random wiring: every input
+            c = torch.randperm(n_in, generator=gen)[c]                # used, pairs not neighbors
+            ia, ib = c[:n_out], c[n_out:]
+        elif wiring == "xorshift":
+            ia, ib = wiring_xorshift(n_in, n_out, xorshift_state(seed, layer))
+        else:
+            ia, ib, u, v, r = wiring_aligned(n_in, n_out, gen)
+            self.pad = (-n_in) % 32
+            for k, t in (("u", u), ("v", v), ("r", r)):
+                self.register_buffer(k, t.clone())
+        self.register_buffer("ia", ia.clone())
+        self.register_buffer("ib", ib.clone())
         self.register_buffer("coef", torch.tensor([COEF16[GATES16.index(g)] for g in gates], dtype=torch.float32))
         self.register_buffer("idx16", torch.tensor([GATES16.index(g) for g in gates]))
         self.w = torch.nn.Parameter(torch.randn(n_out, len(gates), generator=gen))
 
     def forward(self, x, hard):
+        if self.pad:
+            x = F.pad(x, (0, self.pad))
         a, b = x[:, self.ia], x[:, self.ib]
         if hard:
             c = self.coef[self.w.argmax(1)]
@@ -74,10 +138,11 @@ class LogicLayer(torch.nn.Module):
 
 
 class LogicNet(torch.nn.Module):
-    def __init__(self, gates, gen, n_in=9216, width=12000, layers=4, classes=10, tau=1 / 0.03):
+    def __init__(self, gates, gen, n_in=9216, width=12000, layers=4, classes=10, tau=1 / 0.03, wiring="random", seed=0):
         super().__init__()
         dims = [n_in] + [width] * layers
-        self.layers = torch.nn.ModuleList(LogicLayer(i, o, gates, gen) for i, o in zip(dims, dims[1:]))
+        self.layers = torch.nn.ModuleList(LogicLayer(i, o, gates, gen, wiring, seed, k)
+                                          for k, (i, o) in enumerate(zip(dims, dims[1:])))
         self.classes, self.tau = classes, tau
 
     def forward(self, x, hard=False):
@@ -162,6 +227,25 @@ def model_bytes(net):
     return sum(fc.weight.numel() for fc in net.fc) / 8 + 2 * hidden + 4 * net.bn[-1].num_features
 
 
+def stored_bytes(net):
+    """logic only, the wiring counted too (a count, not a chip measurement): random = 32 bits per neuron (two 14-bit
+    indices + the 4-bit gate, logic_chip.py's word); xorshift = the 4-bit gates only (C regenerates the wiring);
+    aligned = per 32 neurons the gates as 4 masks (16 B) + u, v (2 B each) + r (1 B) = 21 B"""
+    n = sum(layer.w.shape[0] for layer in net.layers)
+    return {"random": 4 * n, "xorshift": n // 2, "aligned": n // 32 * 21}[net.layers[0].wiring]
+
+
+def unused_inputs(net):
+    """per layer, the share of its inputs no neuron reads (padding bits not counted)"""
+    out = []
+    for layer in net.layers:
+        used = torch.zeros(layer.n_in, dtype=torch.bool, device=layer.ia.device)
+        for idx in (layer.ia, layer.ib):
+            used[idx[idx < layer.n_in]] = True
+        out.append(round(1 - used.float().mean().item(), 4))
+    return out
+
+
 @torch.no_grad()
 def accuracy(net, x, y, hard):
     net.eval()
@@ -181,6 +265,9 @@ def main():
                     help="logic = DiffLogic; xnor = the usual binary MLP on the same input bits (XnorMLP)")
     ap.add_argument("--width", type=int, default=0, help="neurons per layer (default: the paper's small for logic)")
     ap.add_argument("--layers", type=int, default=0, help="layers (logic) / hidden layers (xnor); default as width")
+    ap.add_argument("--wiring", default="random", choices=WIRINGS,
+                    help="logic only: random = the official wiring (stored); xorshift = regenerated from the seed (A); "
+                         "aligned = 32 neurons per pair of input words (B)")
     args = ap.parse_args()
     cfg = DATA[args.data]
     gates = SETS.get(args.gates) or tuple(args.gates.split(","))
@@ -193,6 +280,9 @@ def main():
     else:
         name = (args.gates if args.gates in SETS else "-".join(gates))
         name += f"_w{width}x{layers}" if (width, layers) != (cfg["width"], cfg["layers"]) else ""
+        name += {"random": "", "xorshift": "_wxs", "aligned": "_wal"}[args.wiring]
+    if args.model == "xnor" and args.wiring != "random":
+        raise SystemExit("[X] --wiring is for --model logic")
     name = ("" if args.data == "cifar10" else args.data + "_") + name + (f"_e{args.epochs}" if args.epochs != 200 else "")
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(args.seed)
@@ -200,7 +290,7 @@ def main():
     (xt, yt), (xv, yv) = data[0], data[1]
     if args.model == "logic":
         net = LogicNet(gates, torch.Generator().manual_seed(args.seed), n_in=xt.shape[1], width=width, layers=layers,
-                       tau=cfg["tau"]).to(dev)
+                       tau=cfg["tau"], wiring=args.wiring, seed=args.seed).to(dev)
         lr = 0.01                                          # the paper's: Adam 0.01, constant
         opt, sched = torch.optim.Adam(net.parameters(), lr=lr), None
     else:
@@ -243,6 +333,8 @@ def main():
                 bytes=model_bytes(net), epochs=args.epochs, lr=lr, batch=100, n_train=len(xt), n_validation=len(xv),
                 val_hard=last["val_hard"], val_soft=last["val_soft"], train_hard=last["train_hard"],
                 gate_names=list(GATES16), history=history, minutes=round((time.time() - t0) / 60, 2))
+    if args.model == "logic":
+        info.update(wiring=args.wiring, bytes_stored=stored_bytes(net), unused_inputs=unused_inputs(net))
     if args.test:
         xs, ys = data[2]
         info["test_hard"] = accuracy(net, xs, ys, True)

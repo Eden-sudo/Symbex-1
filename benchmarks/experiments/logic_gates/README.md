@@ -235,6 +235,26 @@ its 4-bit gate): 192 000 B for every one of these logic nets. Counted that way, 
 (xnor h256, 304 KB: 43.83) but MNIST and Fashion go to xnor (h256 at 35 KB / 85 KB beats logic at 192 KB). Wiring
 generated on the chip from a seed (0 B) would restore the first reading: to be measured there.
 
+## Wiring that costs fewer bytes (A: from the seed, B: word-aligned)
+
+**Question (Dec 2, 2026):** stored, the random wiring is 87 % of a gate network's bytes (28 of the 32 bits per
+neuron; MNIST 192 000 B). The wiring is never learned. Can a cheaper wiring keep the accuracy?
+
+**What:** `difflogic_repro.py --wiring xorshift|aligned`, everything else as the section above (the paper's small
+nets, 16 gates, 200 epochs, seeds 42 43 44, last epoch's validation), on CIFAR-10, MNIST and Fashion-MNIST.
+- **A, `xorshift`:** each neuron draws its 2 inputs i.i.d. from one xorshift32 stream per layer (start state from
+  the seed and the layer); a C loop regenerates them, so only the 4-bit gates are stored (MNIST 24 000 B, counted).
+  Unlike the official wiring, ~13 % of a hidden layer's inputs are read by no neuron (computed, `unused_inputs`).
+- **B, `aligned`:** neurons in groups of 32; a group reads one input word as is and one rotated by r (neuron j takes
+  bits j and (j + r) % 32), words drawn like the official wiring (all inputs used). Stored per 32 neurons: gates
+  as 4 masks (16 B) + 2 word indices + r = 21 B (MNIST 31 500 B, counted). Meant for a word-at-a-time C engine.
+
+**Rule (written before training):** a wiring keeps the accuracy on a dataset if its mean is lower than the random
+wiring's (the section above) by no more than the larger of the two standard deviations; otherwise it loses. The
+test set is not scored. Speed and bytes on the chip are a later step (exp/logic-chip), only for wirings that keep it.
+
+**Result:** running.
+
 ## Prior work: logic gate networks (read Dec 1, 2026, from the PDFs / arXiv HTML)
 
 Petersen et al., *Deep Differentiable Logic Gate Networks*, NeurIPS 2022 (arXiv:2210.08277), read from the PDF:
