@@ -78,3 +78,29 @@ are monotone (excitatory-only) threshold functions, a neuron that cannot say "th
 feature in both polarities. This is the gap noted when the idea started: a {0, 1} gate needs its negation, and with
 1-bit weights only XNOR / XOR carry it for free. Next test, if wanted: AND / OR on a per-weight negated input
 (2 bits per weight) against ternary weights at the same bytes, and gates between two activations.
+
+## Prior work: logic gate networks (read Dec 1, 2026, from the PDFs / arXiv HTML)
+
+Petersen et al., *Deep Differentiable Logic Gate Networks*, NeurIPS 2022 (arXiv:2210.08277), read from the PDF:
+
+- A neuron has 2 fixed random inputs and learns which of the 16 two-input gates it is (softmax over 16, the most
+  likely gate at test time); no weights. Class score = count of ones in a group of output neurons (a popcount).
+- CIFAR-10 (Table 5 / 9, input at 4 levels per channel = 3 thresholds, or 32 levels = 31 thresholds, no
+  augmentation): small 51.27 ± 0.26 % (4 x 12 000 gates), medium 57.39, large 60.78, large x4 62.14 % (5 x 1 024 000
+  gates). An MLP on the same 4-level input: 50.79 %.
+- Gate set: "in all settings, the more expressive full set of 16 operators performed better" (sec. 4.2, no numbers).
+- Gates per layer (sec. 6.5, 4-layer CIFAR model): first layer more AND / NAND / OR / NOR, middle layers more
+  pass-through (A, B, not A, not B: "a residual / direct connection"), last layer mostly XOR / XNOR; constants and
+  implications rare. Depth: trains up to ~8-10 layers, then vanishing gradients (App. C.1).
+
+Petersen et al., *Convolutional Differentiable Logic Gate Networks*, NeurIPS 2024 oral (arXiv:2411.04732), read from
+the arXiv HTML: kernels are trees of 7 gates over a 3 x 3 window and 2 input channels, logical OR pooling, gates
+initialized as pass-through ("residual initialization"). CIFAR-10 S 60.38 % (0.40 M gates), M 71.01 % (3.08 M),
+L 84.99 % (28.9 M), G 86.29 % (61.0 M); B / L / G use a teacher network and 5-bit inputs from fixed edge filters.
+Ablation on L (Table 5): Gaussian instead of residual initialization 76.18 % (-8.8), no OR pooling 81.45 (-3.5),
+shallower trees -0.9 to -4.0. No seeds on CIFAR-10, no gate-set ablation.
+
+What it means here: neither paper compares gate sets with variance; both keep the negations in the set, and the
+2022 histogram puts XOR / XNOR in the layer that feeds the count, as our ResNet-8 result does. Their speed (9 ns per
+image) is an FPGA where a gate is wiring; on a microcontroller random 2-input connections mean single-bit gathers
+(ESTIMATE: slower per image than XNOR + popcount on words; not measured).
