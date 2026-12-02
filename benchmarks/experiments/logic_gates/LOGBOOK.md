@@ -64,3 +64,16 @@ Short dated notes, newest last. Results go to README.md once a rule is applied; 
     2.9x (M33 flash), but each answer waits for 32 images (7-33 ms). XNOR was NOT run 32 images at a time: an
     XNOR batch engine (weights read once per 32 images) could gain too; needed before calling batch32 a win.
   - One image (latency): XNOR stays 6.5-9x faster than the best logic engine (byte, RAM).
+
+## 2026-12-02
+
+- Size: in the MNIST logic network 28 of the 32 bits per neuron are wiring (87 %). The wiring is NOT learned:
+  `difflogic_repro.py` draws it once from the seed (`randperm`) and keeps it fixed. Plan agreed (Edén: try both,
+  collect data; 3 seeds, validation, rule written in the README before training):
+  - A. wiring regenerated on the chip from the seed: replace `randperm` with a small generator (xorshift) that C
+    repeats bit for bit; ~24 KB for MNIST (count, not measured). Cost to measure: time to regenerate the wiring
+    in every inference.
+  - B. word-aligned wiring: a group of 32 neurons reads word u and word v rotated by r (neuron j takes bit j);
+    gates as 4 masks, out = (~A&~B&T0) | (A&~B&T1) | (~A&B&T2) | (A&B&T3); ~5 bits per neuron, ~30 KB for MNIST
+    (count, not measured). Risk: less random wiring may lose accuracy.
+  - Also pending: XNOR 32 images at a time (fair partner for batch32).
