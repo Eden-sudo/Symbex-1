@@ -377,7 +377,7 @@ total is not the model's): weights A 24 048 B / B 31 500 B; activations (.bss) A
 
 ## ResNet-8: do the OR / AND channels carry less information? (analysis, no training)
 
-**Question (Edén, Dec 2):** do the gate channels get in the way of the network's channels? **What:** `gate_activity.py`
+**Question (Edén, Dec 2):** do the gate channels get in the way of the network's channels (and do dead channels matter)? **What:** `gate_activity.py`
 loads the 9 Bop checkpoints above (validation accuracy reproduced: 72.40 / 70.14 / 63.34 %) and measures, per block
 conv channel and on the seed's validation images: the share of channels whose bit is almost constant (ones < 5 % or
 > 95 %), the balance 4p(1-p) of the bit, and the gate count / window size (mean and spread). Channel-weighted over
@@ -392,12 +392,26 @@ the 6 blocks and 3 seeds (results/gate_activity.json):
 | learn | OR | 254 | 15.0 % | 0.51 | 0.75 | 0.029 |
 | learn | XNOR | 385 | 6.0 % | 0.49 | 0.52 | 0.045 |
 
-**Answer:** partly yes. The OR count saturates (3/4 of the window on average, about 35 % less spread than XNOR) and
-OR channels end constant 6-9x more often than XNOR (10-15 % vs 1.6 %; AND 27 %): those channels carry nothing. BN
-moves the threshold, so the OR channels that stay alive are as balanced as XNOR ones. A dead channel is also
-feeding the next layers, and the XNOR channels of the gated nets are more often constant too (3.6-6 % vs 1.6 %).
-Not measured: whether the loss comes from the dead channels or from the missing negation (a check: retrain with
-AND / OR plus their negations, after the freeze).
+Here "constant" = ones < 5 % or > 95 %: the test below shows most of those channels are sparse, not dead.
+
+**Test (gate_ablation.py, results/gate_ablation.json):** switch channels off (bit fixed to its most frequent value,
+the OR shortcut kept) and measure the validation drop. Switching off every channel of a gate drops the net to
+chance (saturated), so 16 alive channels at random over the 6 block convs, 10 draws, mean drop in points:
+
+| model | stuck channels (< 0.1 % ones) off | sparse (< 5 %) off | 16 OR off | 16 XNOR off |
+|---|---|---|---|---|
+| xnor (3 seeds) | 0-1 ch: 0.00 | 3-4 ch: -0.20 / 1.46 / 0.32 | - | 6.64 / 6.72 / 5.10 |
+| xnor,or | 1-2 ch: 0.00 | 11-22 ch: 3.72 / 3.18 / 4.00 | 4.66 / 6.83 / 6.63 | 9.84 / 11.53 / 11.31 |
+| learn | 5-13 ch: 0.00 / 0.00 / 0.06 | 16-30 ch: 2.96 / 1.56 / 9.60 | 5.35 / 6.65 / 12.91 | 8.16 / 5.05 / 12.39 |
+
+**Answer:** the truly dead channels do not interfere (switching them off costs 0, as in test_math's fragility
+study), and there are few (0-2 per net; learn 5-13 of 336 = wasted width). The sparse channels do carry
+information (1.6-9.6 points). What changes is the value of an OR channel: in xnor,or, 16 OR channels off cost about
+half of 16 XNOR channels (5.0-6.8 vs 9.8-11.5 points, all 3 seeds), and the XNOR channels of that net matter more
+than in the plain xnor net (5.1-6.7). The OR count is saturated (3/4 of the window, ~35 % less spread), so an OR
+channel says less: the gated net has fewer useful channels, which fits the capacity loss of the binary ResNet-8
+(training_gap). learn is mixed (seed 43 and 44 unstable). Not measured: whether AND / OR plus their negations fix it
+(a retraining, after the freeze).
 
 ## What is still open
 
