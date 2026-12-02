@@ -127,6 +127,79 @@ which is better (a hypothesis that fits the per-epoch numbers; not measured apar
 soft-then-hard phase as in DiffLogic was not tried). For this network the gate choice is XNOR, now with a learned
 control and not by habit.
 
+## DiffLogic rebuilt and taken apart (CIFAR-10 small)
+
+**Question (Dec 1, 2026):** DiffLogic says the full set of 16 gates "performed better" than smaller sets, with no
+numbers, and shows which gates each layer prefers (sec. 6.5). Rebuilt with our methodology: which gates does each layer
+learn, does the network need them all, and what does it lose when the set shrinks?
+
+**What:** `difflogic_repro.py`, plain PyTorch, the paper's CIFAR-10 "small" (Table 6, A.1): 3 thresholds per color
+value (9216 input bits), 4 layers x 12 000 neurons with 2 random fixed inputs each, softmax over the gate set, class
+sums / tau (1 / 0.03), Adam 0.01, batch 100, 200 epochs, no augmentation; inference with each neuron's most likely
+gate (hard). Train 45 000 / validation 5 000 (CDT split), seeds 42 43 44, reported = last epoch's hard validation
+accuracy. Per epoch the JSON keeps soft and hard accuracy and the gate histogram per layer.
+
+Sets (fixed before training):
+
+| set | gates | what it tests |
+|---|---|---|
+| all | the 16 | the replication (test scored once, vs the paper's 51.27 ± 0.26 on test) |
+| no_pass | 16 minus a, b, not a, not b | the pass-through gates the middle layers prefer (sec. 6.5) |
+| sym6 | and, or, xor, xnor, nand, nor | the classic symmetric gates only |
+| andor4 | and, or, nand, nor | monotone gates and their negations |
+| andor2 | and, or | monotone only (no negation) |
+| xor2 | xor, xnor | parity only (what a 1-bit-weight neuron counts) |
+| xnor_pass | xnor, a, b, not a, not b | XNOR plus pass-through |
+
+**Rule (written before training):** a set loses against all if its validation mean is lower by more than the larger
+of the two standard deviations; ties otherwise. The test set is scored only for all (the replication). The histograms
+are reported as they come out (3 seeds side by side).
+
+```bash
+for s in 42 43 44; do python difflogic_repro.py --seed $s --test; done        # all 16 (~33 min each, 3 at once)
+for g in no_pass sym6 andor4 andor2 xor2 xnor_pass; do for s in 42 43 44; do python difflogic_repro.py --gates $g --seed $s; done; done
+```
+
+**Result (Dec 2, validation hard, 3 seeds; `results/difflogic/<set>_s<seed>.json`):**
+
+| set | gates | validation (hard) | soft | train | vs all (rule) |
+|---|---|---|---|---|---|
+| all | 16 | **48.67 ± 0.08** | 48.80 ± 0.33 | 63.48 ± 1.09 | test 49.24 ± 0.38 (paper 51.27 ± 0.26) |
+| xnor_pass | 5 | 48.01 ± 0.86 | 48.39 ± 0.87 | 57.71 ± 1.41 | ties |
+| no_pass | 12 | 46.88 ± 0.57 | 47.14 ± 0.44 | 59.65 ± 0.86 | loses (-1.8) |
+| andor4 | 4 | 46.35 ± 0.91 | 46.63 ± 0.91 | 54.21 ± 0.96 | loses (-2.3) |
+| sym6 | 6 | 45.99 ± 0.67 | 46.19 ± 0.59 | 57.46 ± 0.61 | loses (-2.7) |
+| andor2 | 2 | 44.37 ± 0.76 | 44.40 ± 0.70 | 48.69 ± 1.22 | loses (-4.3) |
+| xor2 | 2 | 10.98 ± 0.44 | 10.85 ± 0.30 | 15.82 ± 0.24 | collapses (chance) |
+
+Gates chosen with all 16 (share of the 12 000 neurons per layer, 3 seeds pooled; the rest 4-6 % each):
+
+| gate | layer 1 | layer 2 | layer 3 | layer 4 |
+|---|---|---|---|---|
+| a, b, not a, not b (each) | 8.2-8.6 | 8.6-8.9 | 9.0-9.3 | 9.1-9.4 |
+| xor / xnor | 7.9 / 7.8 | 6.9 / 7.1 | 8.2 / 8.2 | 12.2 / 12.1 |
+| and / or | 5.6 / 6.1 | 6.1 / 6.1 | 5.8 / 5.9 | 5.5 / 4.3 |
+| false / true | 1.7 / 1.7 | 1.2 / 1.2 | 0.6 / 0.6 | 0.0 / 0.0 |
+
+The neurons do settle on one gate (mean top probability 0.98-0.99 at the end for every set but xor2, 0.77-0.94),
+and soft vs hard differ by 0.0-0.4 points: the discretization costs almost nothing.
+
+**Answer.**
+- The replication is close but 2 points short on test (49.24 vs 51.27); not explained, candidates not measured apart:
+  45 000 training images instead of 50 000, the last epoch instead of an unstated one.
+- "The full set performs better" holds against every reduced set but one: **xnor_pass (XNOR + pass-through + their
+  negations, 5 gates) ties the 16** (48.01 ± 0.86 vs 48.67 ± 0.08), and it fits train less (57.7 vs 63.5).
+- The choice is spread, not concentrated: no gate takes more than ~12 % of a layer. Pass-through (and its negation)
+  is the most chosen in every layer, xor / xnor rise in the last layer (as the paper's sec. 6.5 says), and AND / OR
+  do not stand out in the first layer here (~6 %).
+- xor2 collapses to chance: XOR and XNOR are affine over GF(2), so every neuron of layer 4 is the parity of up to 16
+  input bits, a feature that says nothing about an image. xnor_pass is affine too, yet works: pass-through keeps the
+  parities short (single bits and pairs). So this network's 48 % is reached by low-order parities of the threshold
+  bits summed per class; AND / OR / implications add only ~0.7 points (a reading of the numbers, not measured apart).
+- For SYMBEX: a 1-bit-weight neuron is XNOR + pass (weight sign = negation) plus a count and a threshold, which is
+  where its nonlinearity comes from; DiffLogic has no count inside the neuron and gets it from AND / OR. The two
+  results agree: in ResNet-8 XNOR + count + threshold already covers what the extra gates give.
+
 ## Prior work: logic gate networks (read Dec 1, 2026, from the PDFs / arXiv HTML)
 
 Petersen et al., *Deep Differentiable Logic Gate Networks*, NeurIPS 2022 (arXiv:2210.08277), read from the PDF:
