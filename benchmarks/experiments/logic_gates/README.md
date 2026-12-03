@@ -433,6 +433,21 @@ The picture holds for every set: XOR = XNOR (the weight sign mirrors it); stuck 
 channels off cost less than 16 XNOR (about half), and the XNOR channels of mixed nets matter more (11-18 points)
 than in the plain xnor net (6.5-9.5). The more AND / OR channels, the lower the accuracy.
 
+## HAR 1D: does the ResNet-8 gate result hold on a 1D network? (rule written before training, Dec 2)
+
+**Question (Edén):** is what we saw in ResNet-8 (AND / OR channels worth less, the more of them the lower the
+accuracy) also true for a 1D convolution? **What:** `har_gates.py`: UniMiB-SHAR, har_ultracompact's fully binary
+networks max (32 channels) and min (4 channels), the convs after the first one count gate(a, w) per output channel
+(channel j -> gate j mod k), the first conv and the classifier unchanged. Same recipe as har_train.py (Adam, 100
+epochs, checkpoint on the validation subjects), seeds 42 43 44, test subjects NOT scored. Sets: xnor (control; checked
+identical to BinaryHAR's output), xor, and, or, xnor,and, xnor,or, and,or.
+
+**Rule (fixed before the runs):** the ResNet-8 result holds on HAR if, on both networks, (1) xor ties xnor (means
+within the larger sd) and (2) every set with AND or OR is below xnor by more than the larger sd. If (2) fails on a
+network, the answer for that network is "AND / OR do not hurt there".
+
+**Result:** running.
+
 ## What is still open
 
 | next step | possible results |
