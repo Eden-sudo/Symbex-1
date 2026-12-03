@@ -1,0 +1,422 @@
+[
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xnor",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 70.82683307332293,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xnor",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 68.85075403016121,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xnor",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 68.85075403016121,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xor",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 69.11076443057722,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xor",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 69.42277691107644,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xor",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 68.12272490899636,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "and",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 62.92251690067603,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "and",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 63.806552262090484,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "and",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 65.05460218408736,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "or",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 65.15860634425377,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "or",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 63.962558502340094,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "or",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 62.81851274050962,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xnor-and",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 67.70670826833073,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xnor-and",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 67.03068122724909,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xnor-and",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 67.1866874674987,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xnor-or",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 65.88663546541862,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xnor-or",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 68.64274570982839,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "xnor-or",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 65.78263130525221,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "and-or",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 61.93447737909516,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "and-or",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 63.962558502340094,
+  "test": null
+ },
+ {
+  "arch": "max",
+  "first": "binary",
+  "gates": "and-or",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 64.79459178367135,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xnor",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 46.593863754550185,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xnor",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 47.061882475299015,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xnor",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 42.58970358814353,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xor",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 45.44981799271971,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xor",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 46.593863754550185,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xor",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 42.58970358814353,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "and",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 34.477379095163805,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "and",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 35.46541861674467,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "and",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 44.877795111804474,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "or",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 44.77379095163806,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "or",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 34.21736869474779,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "or",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 45.76183047321893,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xnor-and",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 43.10972438897556,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xnor-and",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 36.08944357774311,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xnor-and",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 45.91783671346854,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xnor-or",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 42.48569942797712,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xnor-or",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 48.829953198127924,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "xnor-or",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 45.2938117524701,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "and-or",
+  "seed": 42,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 43.31773270930837,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "and-or",
+  "seed": 43,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 44.82579303172127,
+  "test": null
+ },
+ {
+  "arch": "min",
+  "first": "binary",
+  "gates": "and-or",
+  "seed": 44,
+  "epochs": 100,
+  "lr": 0.005,
+  "validation": 42.2256890275611,
+  "test": null
+ }
+]

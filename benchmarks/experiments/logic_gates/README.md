@@ -446,7 +446,24 @@ identical to BinaryHAR's output), xor, and, or, xnor,and, xnor,or, and,or.
 within the larger sd) and (2) every set with AND or OR is below xnor by more than the larger sd. If (2) fails on a
 network, the answer for that network is "AND / OR do not hurt there".
 
-**Result:** running.
+**Result (validation %, mean ± sd over 3 seeds, results/har_gates.json; gap to xnor in brackets):**
+
+| set | max (32 ch) | min (4 ch) |
+|---|---|---|
+| xnor | 69.51 ± 1.14 | 45.42 ± 2.46 |
+| xor | 68.89 ± 0.68 (-0.62) | 44.88 ± 2.06 (-0.54) |
+| and | 63.93 ± 1.07 (-5.58) | 38.27 ± 5.74 (-7.15) |
+| or | 63.98 ± 1.17 (-5.53) | 41.58 ± 6.40 (-3.84) |
+| xnor,and | 67.31 ± 0.35 (-2.20) | 41.71 ± 5.06 (-3.71) |
+| xnor,or | 66.77 ± 1.62 (-2.74) | 45.54 ± 3.18 (+0.12) |
+| and,or | 63.56 ± 1.47 (-5.95) | 43.46 ± 1.31 (-1.96) |
+
+**Answer (by the rule):** on **max** the ResNet-8 result holds: xor ties xnor, and every set with AND or OR is below
+xnor by more than the larger sd (-2.2 to -6.0), the mixed sets losing less than the pure ones, as in ResNet-8. On
+**min** (4 channels) only xor-ties and AND alone pass; or, xnor,and, xnor,or and and,or do not lose by more than the
+sd, so by the rule the answer for min is "AND / OR do not hurt there". Note: min's seeds spread 1.3-6.4 points, so
+this network cannot resolve gaps of 2-4 points with 3 seeds (all means but xnor,or are still below xnor).
+
 
 ## What is still open
 
