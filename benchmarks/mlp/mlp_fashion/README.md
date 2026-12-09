@@ -129,8 +129,8 @@ measured like for like. 3 seeds.
 |---|---|---|---|---|---|---|
 | ESP32-S3 | 0.410 | **0.293** | **1.40x** | 0.410 | **0.293** | **1.40x** |
 | ESP32 | 2.694 | 2.325 | 1.16x | 2.046 | 1.930 | 1.06x |
-| Pico 2, Cortex-M33 | 4.457 | 3.249 | 1.37x | 1.523 | 1.391 | 1.09x |
-| Pico 2, Hazard3 | 4.292 | 3.129 | 1.37x | 1.339 | 1.266 | 1.06x |
+| Pico 2, Cortex-M33 | 4.456 | 3.249 | 1.37x | 1.523 | 1.391 | 1.09x |
+| Pico 2, Hazard3 | 4.293 | 3.129 | 1.37x | 1.339 | 1.266 | 1.06x |
 
 Memory: the vertical model is smaller (24.1 KB instead of 27.3 KB: one weight bit per neuron and input, thresholds as
 12 bit planes, no weight counts) and needs 6.5 KB more RAM (5 KB of it a lookup table of input lists; counted from the
