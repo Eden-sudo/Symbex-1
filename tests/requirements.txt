@@ -4,3 +4,4 @@
 torch
 numpy
 pytest
+sentencepiece   # tests/test_tiny_llm_prepare.py (the tiny LLM tokenizer)
