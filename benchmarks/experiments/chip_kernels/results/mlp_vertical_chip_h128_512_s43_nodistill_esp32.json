@@ -28,5 +28,20 @@
   "note": "model = the SYMBEX_ROM arrays (flash, or RAM with --weights ram); buffers = static RAM: symbex_mlp_infer's (SYMBEX_MLP_BYTES_BUFFERS) + the vertical kernel's, counted from the code"
  },
  "median_standard_us": 2693.66,
- "median_vertical_us": 2323.78
+ "median_vertical_us": 2323.78,
+ "provenance": {
+  "date": "2026-12-09",
+  "commit": "213632d6f41e",
+  "lib_commit": "432d59fe7ca2",
+  "lib_dirty": false,
+  "cpu_mhz": 240,
+  "platform": [
+   "espressif32 @ 7.1.3",
+   "framework-arduinoespressif32 @ 4.20017.260907+sha.dcc1105b",
+   "framework-espidf @ 4.60100.0",
+   "toolchain-esp32ulp @ 1.23800.240113",
+   "toolchain-riscv32-esp @ 15.2.0+20251204",
+   "toolchain-xtensa-esp-elf @ 15.2.0+20251204"
+  ]
+ }
 }

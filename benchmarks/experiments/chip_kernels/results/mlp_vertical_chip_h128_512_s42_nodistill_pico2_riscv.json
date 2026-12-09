@@ -15,10 +15,10 @@
  "equal_sim_vertical": 200,
  "standard_equals_vertical": 200,
  "correct_vertical": 175,
- "median_standard": 4294,
- "min_standard": 4232,
- "median_vertical": 3100,
- "min_vertical": 2850,
+ "median_standard": 4296,
+ "min_standard": 4243,
+ "median_vertical": 3094,
+ "min_vertical": 2832,
  "ones_share": 35.215,
  "memory": {
   "model_bytes_standard": 27936,
@@ -27,6 +27,18 @@
   "buffers_bytes_vertical": 9832,
   "note": "model = the SYMBEX_ROM arrays (flash, or RAM with --weights ram); buffers = static RAM: symbex_mlp_infer's (SYMBEX_MLP_BYTES_BUFFERS) + the vertical kernel's, counted from the code"
  },
- "median_standard_us": 4294.0,
- "median_vertical_us": 3100.0
+ "median_standard_us": 4296.0,
+ "median_vertical_us": 3094.0,
+ "provenance": {
+  "date": "2026-12-09",
+  "commit": "213632d6f41e",
+  "lib_commit": "432d59fe7ca2",
+  "lib_dirty": false,
+  "cpu_mhz": 150,
+  "platform": [
+   "raspberrypi @ 1.20.0+sha.5d4561a",
+   "framework-arduinopico @ 1.60100.0+sha.fd65f6d4",
+   "toolchain-rp2040-earlephilhower @ 5.160100.260719"
+  ]
+ }
 }

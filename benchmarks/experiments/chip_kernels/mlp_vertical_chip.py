@@ -15,7 +15,8 @@ warm-up pass) and reports the share of the vertical layers' inputs that were 1.
     python mlp_vertical_chip.py <run> --port /dev/ttyACM0 --weights ram
     python mlp_vertical_chip.py <run> --host            # the exactness check on this PC (portable C), every image
 
-Results: results/mlp_vertical_chip_<run name>_<board>[_wram].json
+Results: results/mlp_vertical_chip_<run name>_<board>[_wram].json (with memory: model bytes and static RAM of each
+engine, and provenance: date, commit, PlatformIO packages, clock)
 """
 import argparse
 import json
@@ -295,13 +296,17 @@ def main():
     if a.host:
         print("[*] both equal the simulation on every image (PC)")
         return
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+    from compiler_core.chip.core import BOARD_MHZ
+    from compiler_core.chip.provenance import platformio_packages, provenance
+    prov = provenance(cpu_mhz=BOARD_MHZ.get(a.board), platform=platformio_packages(project))
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
     path = os.path.join(HERE, "results", f"mlp_vertical_chip_{tag}.json")
     with open(path, "w") as f:
         json.dump(dict(run=os.path.basename(os.path.normpath(a.run)), board=a.board, weights=a.weights, unit=unit,
                        vertical_layers=layers, **r, memory=memory,
                        median_standard_us=round(r["median_standard"] / per_us, 2),
-                       median_vertical_us=round(r["median_vertical"] / per_us, 2)), f, indent=1)
+                       median_vertical_us=round(r["median_vertical"] / per_us, 2), provenance=prov), f, indent=1)
     print(f"[*] -> {path}")
 
 
