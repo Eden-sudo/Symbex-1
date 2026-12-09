@@ -174,6 +174,31 @@ MAIN_TFLM = r"""
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
 #include "tensorflow/lite/schema/schema_generated.h"
 #include "model_tflite.h"
+#ifdef PER_OP                                     /* --per-op: CPU cycles of every operator, one "P:" line per image */
+#include "esp_cpu.h"
+#include "tensorflow/lite/micro/micro_profiler_interface.h"
+class OpCycles : public tflite::MicroProfilerInterface {
+  public:
+    static const int MAX = 32;
+    const char* tag[MAX];
+    uint32_t t0[MAX], cyc[MAX];
+    int n = 0;
+    uint32_t BeginEvent(const char* t) override {
+        if (n >= MAX) return MAX;
+        tag[n] = t;
+        t0[n] = esp_cpu_get_cycle_count();
+        return (uint32_t)n++;
+    }
+    void EndEvent(uint32_t h) override {
+        const uint32_t now = esp_cpu_get_cycle_count();
+        if (h < (uint32_t)MAX) cyc[h] = now - t0[h];
+    }
+};
+static OpCycles prof;
+#define PROFILER (&prof)
+#else
+#define PROFILER nullptr
+#endif
 
 static uint8_t arena[ARENA_KB * 1024] __attribute__((aligned(16)));
 static uint8_t x[N_INPUTS];
@@ -222,7 +247,7 @@ extern "C" void app_main(void) {
     const size_t heap0 = esp_get_free_heap_size();   /* heap taken by the interpreter (besides its arena) */
     static tflite::MicroMutableOpResolver<6> ops;
     ops.AddFullyConnected(); ops.AddReshape(); ops.AddQuantize(); ops.AddDequantize(); ops.AddSoftmax(); ops.AddRelu();
-    static tflite::MicroInterpreter it(model, ops, arena, sizeof arena);
+    static tflite::MicroInterpreter it(model, ops, arena, sizeof arena, nullptr, PROFILER);
     if (it.AllocateTensors() != kTfLiteOk) { printf("\nERROR:AllocateTensors failed\n"); fflush(stdout); while (true) vTaskDelay(portMAX_DELAY); }
     const int heap_used = (int)heap0 - (int)esp_get_free_heap_size();
     TfLiteTensor* inp = it.input(0);
@@ -281,11 +306,19 @@ extern "C" void app_main(void) {
         read_exact(x, sizeof x);
         int64_t t0 = esp_timer_get_time();
         for (int i = 0; i < N_INPUTS; i++) SET_IN(i);
+#ifdef PER_OP
+        prof.n = 0;
+#endif
         it.Invoke();
         int c = 0;
         for (int j = 1; j < N_CLASSES; j++) if (OUT_V(j) > OUT_V(c)) c = j;
         int64_t t1 = esp_timer_get_time();
         printf("T:%d,%lld\n", c, (long long)(t1 - t0));
+#ifdef PER_OP
+        printf("P:");
+        for (int k = 0; k < prof.n && k < OpCycles::MAX; k++) printf("%s%s=%u", k ? "|" : "", prof.tag[k], (unsigned)prof.cyc[k]);
+        printf("\n");
+#endif
         fflush(stdout);
     }
 }
@@ -453,9 +486,10 @@ def model_sources(w, tflite):
 
 
 def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False, usb=False,
-                 float_io=False, esp_nn=ESP_NN):
+                 float_io=False, esp_nn=ESP_NN, per_op=False):
     """float_io: the model takes and gives float32 (the FP32 model, --float), not int8; esp_nn: the esp-nn version
-    (ESP32 boards; TFLite Micro's kernels come from it)"""
+    (ESP32 boards; TFLite Micro's kernels come from it); per_op: the firmware times every operator (cycle counter
+    through TFLite Micro's profiler interface) and prints a "P:" line after each image"""
     if board.startswith("pico2"):
         return tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram,
                                  float_io)
@@ -489,11 +523,12 @@ def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_c
     w("src/main.cc", f"#define BAUD_RATE {baud}\n#define ARENA_KB {arena_kb}\n#define N_INPUTS {n_inputs}\n"
                      f"#define N_CLASSES {n_classes}\n" + ("#define MODEL_IN_RAM 1\n" if model_ram else "")
                      + ("#define USB_SERIAL_JTAG 1\n" if usb else "") + ("#define FLOAT_IO 1\n" if float_io else "")
-                     + MAIN_TFLM)
+                     + ("#define PER_OP 1\n" if per_op else "") + MAIN_TFLM)
 
 
-def measure_chip(project_dir, board, port, baud, x_u8, upload, usb=False, memory=None):
-    """memory: a dict filled (ESP32 boards) with the RAM besides the arena, measured as chip_test.py does for SYMBEX:
+def measure_chip(project_dir, board, port, baud, x_u8, upload, usb=False, memory=None, ops=None):
+    """ops: a list filled with one [(operator, cycles), ...] per image (a --per-op firmware's "P:" lines);
+    memory: a dict filled (ESP32 boards) with the RAM besides the arena, measured as chip_test.py does for SYMBEX:
     stack_used (main task's reserve minus the bytes it never touched), objects (interpreter + op resolver),
     input_bytes (input buffer + quantization table), heap (taken while building the interpreter)"""
     import serial
@@ -558,6 +593,10 @@ def measure_chip(project_dir, board, port, baud, x_u8, upload, usb=False, memory
                 c, us = l[2:].split(",")
                 pred.append(int(c))
                 times.append(int(us))
+                if ops is None:
+                    break
+            elif l.startswith("P:") and ops is not None and len(ops) < len(times):
+                ops.append([(e.split("=")[0], int(e.split("=")[1])) for e in l[2:].split("|") if "=" in e])
                 break
             if time.time() > deadline:
                 sys.exit(f"[X] no answer for image {i}")
@@ -649,6 +688,9 @@ def main():
     ap.add_argument("--float", dest="fp32", action="store_true",
                     help="the FP32 rung: convert the FP32 model with no quantization (float32 weights, input and "
                          "output) and run it with TFLite Micro's float kernels; results get _fp32, never overwrite INT8")
+    ap.add_argument("--per-op", action="store_true",
+                    help="ESP32 boards: time every operator (cycle counter, TFLite Micro's profiler interface); "
+                         "own build folder and results file (_ops), never overwrites the plain timing")
     ap.add_argument("--model", help="measure this .tflite as it is, no FP32 model and no conversion (e.g. "
                                     "reference/fashion_int8_h128_512.tflite; --shape only labels it); results get _<file name>")
     args = ap.parse_args()
@@ -656,6 +698,8 @@ def main():
         args.port = "/dev/" + args.port                  # "ttyUSB0" -> "/dev/ttyUSB0"
     if args.usb and args.board != "s3":
         sys.exit("[X] --usb: only the ESP32-S3 (--board s3) has a native USB-Serial-JTAG port")
+    if args.per_op and args.board not in ("esp32", "s3"):
+        sys.exit("[X] --per-op: ESP32 boards only (esp32, s3)")
     h1, h2 = (int(v) for v in args.shape.split("-"))
     tag = "" if (h1, h2) == (256, 128) else f"_h{h1}_{h2}"
     sys.path.insert(0, HERE)
@@ -721,20 +765,33 @@ def main():
         print(f"[*] 4. {kind} on the chip ({args.board}, TensorFlow Lite Micro)")
         n = min(args.samples, len(x_val))
         nn_tag = "" if args.esp_nn == ESP_NN or args.board.startswith("pico2") else f"_espnn{args.esp_nn}"
-        project_dir = f"runs/tflite/chip_{args.board}{tag}{nn_tag}"
+        op_tag = "_ops" if args.per_op else ""
+        project_dir = f"runs/tflite/chip_{args.board}{tag}{nn_tag}{op_tag}"
         tflm_project(project_dir, tflite, args.board, args.port, args.baud, args.arena_kb, 784, 10, args.model_ram,
-                     args.usb, float_io=args.fp32, esp_nn=args.esp_nn)
+                     args.usb, float_io=args.fp32, esp_nn=args.esp_nn, per_op=args.per_op)
+        ops = [] if args.per_op else None
         pred, times, arena = measure_chip(project_dir, args.board, args.port, args.baud, x_val[:n], not args.no_upload,
-                                          args.usb)
+                                          args.usb, ops=ops)
         r = dict(board=args.board, model_ram=args.model_ram, n=n, shape=f"784-{h1}-{h2}-10", precision=kind.lower(),
                  accuracy=100 * float((pred == y_val[:n]).mean()),
                  equal_pc=100 * float((pred == pred_pc[:n]).mean()), median_ms=float(np.median(times)) / 1000,
                  min_ms=float(np.min(times)) / 1000, arena_kb=arena / 1024, flash_kb=len(tflite) / 1024)
+        if args.per_op:
+            if len(ops) != n or any(len(o) != len(ops[0]) for o in ops) or not ops[0]:
+                sys.exit(f"[X] --per-op: {len(ops)} operator lines for {n} images (lost serial lines?): not saved")
+            mhz = MHZ[args.board]
+            cyc = np.array([[c for _, c in o] for o in ops], dtype=np.float64)
+            r["ops"] = [dict(op=name, mean_us=float(cyc[:, k].mean()) / mhz, median_us=float(np.median(cyc[:, k])) / mhz)
+                        for k, (name, _) in enumerate(ops[0])]
+            r["ops_sum_mean_us"] = float(cyc.sum(1).mean()) / mhz
+            print("    per operator (us, mean): " + " | ".join(f"{k}. {o['op']} {o['mean_us']:.1f}"
+                                                         for k, o in enumerate(r["ops"]))
+                  + f" | sum {r['ops_sum_mean_us']:.1f} (whole Invoke + input copy: median {r['median_ms'] * 1000:.1f})")
         r["provenance"] = run_provenance(args.board, project_dir, None if model_path else fp32_path)
         status = "OK" if r["equal_pc"] == 100 else "[!] differs from the PC interpreter"
         print(f"\n    ON THE CHIP: equal to the PC interpreter {r['equal_pc']:.2f}% {status} | accuracy {r['accuracy']:.2f}%"
               f" | latency median {r['median_ms']:.3f} ms | arena {r['arena_kb']:.1f} KB | model {r['flash_kb']:.1f} KB")
-        suffix = tag + nn_tag + ("_ram" if args.model_ram else "")
+        suffix = tag + nn_tag + ("_ram" if args.model_ram else "") + op_tag
         json.dump(r, open(f"results/tflite/tflite_{args.board}{suffix}.json", "w"), indent=1)
         if not tag:                                      # the table compares with the SYMBEX side of 256-128
             final_table(r, args.board)
