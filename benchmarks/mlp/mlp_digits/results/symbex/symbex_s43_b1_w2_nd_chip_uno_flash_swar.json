@@ -4,15 +4,16 @@
  "popcount": "swar",
  "weights": "flash",
  "first_layer": "mask",
+ "engine": "standard",
  "n": 360,
  "equal_simulation": 100.0,
  "accuracy": 95.0,
- "median_ms": 5.326,
+ "median_ms": 5.332,
  "min_ms": 5.084,
  "layers": [
   {
    "step": "layer 0: 64 -> 256 (1-bit input x 1 bit) + thresholds",
-   "median_ms": 4.4
+   "median_ms": 4.404
   },
   {
    "step": "layer 1: 256 -> 10 (1 bit x 1 bit) + argmax",
@@ -25,8 +26,11 @@
   "popcount_table": 0,
   "stack_used": 34,
   "weights_in_ram": 0,
+  "code_in_ram": 0,
   "total": 210
  },
  "model_flash": 3512,
- "arithmetic": "xnor"
+ "arithmetic": "xnor",
+ "code": "flash",
+ "flash_config": "default"
 }
