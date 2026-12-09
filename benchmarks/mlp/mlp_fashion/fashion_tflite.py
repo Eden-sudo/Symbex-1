@@ -8,6 +8,8 @@ fashion_tflite.py -- mlp_fashion benchmark, official INT8 side (TensorFlow Lite)
     python fashion_tflite.py --shape 128-512 --board pico2_arm --port /dev/ttyACM1    # Pico 2 M33, TFLite Micro + CMSIS-NN
     python fashion_tflite.py --shape 128-512 --model reference/fashion_int8_h128_512.tflite --board s3 --port /dev/ttyACM0 --usb
                                                 # a given .tflite as it is (no FP32 model, no conversion)
+    python fashion_tflite.py --shape 128-512 --float --board esp32 --port /dev/ttyUSB0   # the FP32 rung: float32 .tflite,
+                                                # TFLite Micro float kernels (results get _fp32)
 --no-upload assumes the TFLite firmware is still on the board: after running the SYMBEX side (which flashes
 its own firmware), measure without --no-upload, or just print the table with --table-only.
 
@@ -44,6 +46,22 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 MEAN, STD = 0.2860, 0.3530
 BOARDS = {"esp32": "esp32dev", "s3": "esp32-s3-devkitc-1", "pico2_arm": "rpipico2", "pico2_riscv": "rpipico2"}
+
+
+def run_provenance(board=None, project_dir=None, fp32_path=None):
+    """tools/compiler_core/chip/provenance.py: day, commit, and (on a board) the PlatformIO packages, TFLite Micro
+    version, clock; the FP32 model's sha256 so a retrained model shows"""
+    import hashlib
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+    from compiler_core.chip.core import BOARD_MHZ
+    from compiler_core.chip.provenance import platformio_packages, provenance
+    extra = {}
+    if fp32_path:
+        extra["fp32_sha256"] = hashlib.sha256(open(fp32_path, "rb").read()).hexdigest()
+    if board:
+        extra.update(cpu_mhz=BOARD_MHZ[board], platform=platformio_packages(project_dir),
+                     tflm=f"tflite-micro {TFLM_COMMIT}" if board.startswith("pico2") else "esp-tflite-micro 1.4.1")
+    return provenance(**extra)
 MHZ = {"esp32": 240, "s3": 240, "pico2_arm": 150, "pico2_riscv": 150}
 # TensorFlow Lite Micro for the Pico 2: built from the official repository at this commit (Nov 3, 2026)
 TFLM_REPO = "https://github.com/tensorflow/tflite-micro"
@@ -100,12 +118,28 @@ def convert_int8(m, calib):
     return conv.convert()
 
 
+def convert_fp32(m):
+    """The FP32 model as a .tflite with no quantization (float32 weights, input and output): the FP32 rung of the
+    ladder, run by TFLite Micro's float kernels on the chip"""
+    import tensorflow as tf
+    return tf.lite.TFLiteConverter.from_keras_model(m).convert()
+
+
 def evaluate_pc(tflite, x_u8):
-    """Classes predicted by the TFLite interpreter (int8 in / int8 out), input quantized from pixels / 255."""
+    """Classes predicted by the TFLite interpreter (int8 in / int8 out), input quantized from pixels / 255.
+    A float32 model (--float) gets pixels / 255 in float32, as the firmware's FLOAT_IO mode; scale and zero point
+    are then (0.0, 0)."""
     import tensorflow as tf
     it = tf.lite.Interpreter(model_content=tflite)
     it.allocate_tensors()
     inp, out = it.get_input_details()[0], it.get_output_details()[0]
+    if inp["dtype"] == np.float32:
+        pred = []
+        for x in x_u8:
+            it.set_tensor(inp["index"], (x.astype(np.float32) / np.float32(255.0))[None, :])
+            it.invoke()
+            pred.append(int(np.argmax(it.get_tensor(out["index"])[0])))
+        return np.array(pred), (0.0, 0)
     scale, zero_point = inp["quantization"]
     table = np.clip(np.round(np.arange(256) / 255.0 / scale) + zero_point, -128, 127).astype(np.int8)
     pred = []
@@ -142,6 +176,13 @@ MAIN_TFLM = r"""
 static uint8_t arena[ARENA_KB * 1024] __attribute__((aligned(16)));
 static uint8_t x[N_INPUTS];
 static int8_t q8[256];
+#ifdef FLOAT_IO                                   /* FP32 model (--float): float input pixel / 255, float output */
+#define SET_IN(i) (inp->data.f[(i)] = x[(i)] / 255.0f)
+#define OUT_V(j) (out->data.f[(j)])
+#else
+#define SET_IN(i) (inp->data.int8[(i)] = q8[x[(i)]])
+#define OUT_V(j) (out->data.int8[(j)])
+#endif
 
 static void read_exact(uint8_t* d, size_t n) {
     size_t r = 0;
@@ -184,10 +225,12 @@ extern "C" void app_main(void) {
     const int heap_used = (int)heap0 - (int)esp_get_free_heap_size();
     TfLiteTensor* inp = it.input(0);
     TfLiteTensor* out = it.output(0);
+#ifndef FLOAT_IO
     for (int p = 0; p < 256; p++) {
         float q = roundf((p / 255.0f) / inp->params.scale) + inp->params.zero_point;
         q8[p] = (int8_t)(q < -128 ? -128 : (q > 127 ? 127 : q));
     }
+#endif
 #ifdef USB_SERIAL_JTAG
     uint8_t hello = 0;
     while (hello != 0x55) read_exact(&hello, 1);
@@ -221,10 +264,10 @@ extern "C" void app_main(void) {
             unsigned count = 0;
             int c = 0;
             while (now < end) {
-                for (int i = 0; i < N_INPUTS; i++) inp->data.int8[i] = q8[x[i]];
+                for (int i = 0; i < N_INPUTS; i++) SET_IN(i);
                 it.Invoke();
                 c = 0;
-                for (int j = 1; j < N_CLASSES; j++) if (out->data.int8[j] > out->data.int8[c]) c = j;
+                for (int j = 1; j < N_CLASSES; j++) if (OUT_V(j) > OUT_V(c)) c = j;
                 count++;
                 now = esp_timer_get_time();
             }
@@ -235,10 +278,10 @@ extern "C" void app_main(void) {
         if (mark != 0xA5) continue;
         read_exact(x, sizeof x);
         int64_t t0 = esp_timer_get_time();
-        for (int i = 0; i < N_INPUTS; i++) inp->data.int8[i] = q8[x[i]];
+        for (int i = 0; i < N_INPUTS; i++) SET_IN(i);
         it.Invoke();
         int c = 0;
-        for (int j = 1; j < N_CLASSES; j++) if (out->data.int8[j] > out->data.int8[c]) c = j;
+        for (int j = 1; j < N_CLASSES; j++) if (OUT_V(j) > OUT_V(c)) c = j;
         int64_t t1 = esp_timer_get_time();
         printf("T:%d,%lld\n", c, (long long)(t1 - t0));
         fflush(stdout);
@@ -261,6 +304,13 @@ MAIN_TFLM_PICO = r"""
 static uint8_t arena[ARENA_KB * 1024] __attribute__((aligned(16)));
 static uint8_t x[N_INPUTS];
 static int8_t q8[256];
+#ifdef FLOAT_IO                                   /* FP32 model (--float): float input pixel / 255, float output */
+#define SET_IN(i) (inp->data.f[(i)] = x[(i)] / 255.0f)
+#define OUT_V(j) (out->data.f[(j)])
+#else
+#define SET_IN(i) (inp->data.int8[(i)] = q8[x[(i)]])
+#define OUT_V(j) (out->data.int8[(j)])
+#endif
 
 static void read_exact(uint8_t* d, size_t n) {
     size_t r = 0;
@@ -288,10 +338,12 @@ void setup() {
     if (it.AllocateTensors() != kTfLiteOk) halt("AllocateTensors failed");
     TfLiteTensor* inp = it.input(0);
     TfLiteTensor* out = it.output(0);
+#ifndef FLOAT_IO
     for (int p = 0; p < 256; p++) {
         float q = roundf((p / 255.0f) / inp->params.scale) + inp->params.zero_point;
         q8[p] = (int8_t)(q < -128 ? -128 : (q > 127 ? 127 : q));
     }
+#endif
     while (true) {                                    /* the host sends 0x55 when it listens, 0xA5 + image to run */
         uint8_t mark = 0;
         read_exact(&mark, 1);
@@ -302,10 +354,10 @@ void setup() {
         if (mark != 0xA5) continue;
         read_exact(x, sizeof x);
         uint32_t t0 = micros();
-        for (int i = 0; i < N_INPUTS; i++) inp->data.int8[i] = q8[x[i]];
+        for (int i = 0; i < N_INPUTS; i++) SET_IN(i);
         it.Invoke();
         int c = 0;
-        for (int j = 1; j < N_CLASSES; j++) if (out->data.int8[j] > out->data.int8[c]) c = j;
+        for (int j = 1; j < N_CLASSES; j++) if (OUT_V(j) > OUT_V(c)) c = j;
         uint32_t t1 = micros();
         Serial.printf("T:%d,%lu\n", c, (unsigned long)(t1 - t0));
     }
@@ -367,7 +419,8 @@ def pico_tflm_tree(board):
     return tree
 
 
-def tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False):
+def tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False,
+                      float_io=False):
     """PlatformIO project for the Pico 2 (Arduino-Pico core, as compiler_core/chip/core.py builds SYMBEX): the
     TFLite Micro tree of pico_tflm_tree() as a library, src/main.cc = MAIN_TFLM_PICO (the same resolver and
     input-table lines as MAIN_TFLM, which the other benchmarks' scripts replace), -O2, upload with picotool."""
@@ -384,7 +437,7 @@ def tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs
     model_sources(w, tflite)
     w("src/main.cc", f"#define BAUD_RATE {baud}\n#define ARENA_KB {arena_kb}\n#define N_INPUTS {n_inputs}\n"
                      f"#define N_CLASSES {n_classes}\n" + ("#define MODEL_IN_RAM 1\n" if model_ram else "")
-                     + MAIN_TFLM_PICO)
+                     + ("#define FLOAT_IO 1\n" if float_io else "") + MAIN_TFLM_PICO)
 
 
 def model_sources(w, tflite):
@@ -397,9 +450,12 @@ def model_sources(w, tflite):
     w("src/model_tflite.cc", "\n".join(lines) + "\n")
 
 
-def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False, usb=False):
+def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False, usb=False,
+                 float_io=False):
+    """float_io: the model takes and gives float32 (the FP32 model, --float), not int8"""
     if board.startswith("pico2"):
-        return tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram)
+        return tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram,
+                                 float_io)
     src = os.path.join(project_dir, "src")
     os.makedirs(src, exist_ok=True)
     for f in os.listdir(project_dir):
@@ -421,7 +477,8 @@ def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_c
     model_sources(w, tflite)
     w("src/main.cc", f"#define BAUD_RATE {baud}\n#define ARENA_KB {arena_kb}\n#define N_INPUTS {n_inputs}\n"
                      f"#define N_CLASSES {n_classes}\n" + ("#define MODEL_IN_RAM 1\n" if model_ram else "")
-                     + ("#define USB_SERIAL_JTAG 1\n" if usb else "") + MAIN_TFLM)
+                     + ("#define USB_SERIAL_JTAG 1\n" if usb else "") + ("#define FLOAT_IO 1\n" if float_io else "")
+                     + MAIN_TFLM)
 
 
 def measure_chip(project_dir, board, port, baud, x_u8, upload, usb=False, memory=None):
@@ -575,6 +632,9 @@ def main():
                     help="epochs of the FP32 model (default model.EPOCHS); others: models/fashion_mlp[...]_e<N>.pth, "
                          "results get _f<N>")
     ap.add_argument("--usb", action="store_true", help="the ESP32-S3's native USB port (/dev/ttyACM0), not its UART")
+    ap.add_argument("--float", dest="fp32", action="store_true",
+                    help="the FP32 rung: convert the FP32 model with no quantization (float32 weights, input and "
+                         "output) and run it with TFLite Micro's float kernels; results get _fp32, never overwrite INT8")
     ap.add_argument("--model", help="measure this .tflite as it is, no FP32 model and no conversion (e.g. "
                                     "reference/fashion_int8_h128_512.tflite; --shape only labels it); results get _<file name>")
     args = ap.parse_args()
@@ -593,6 +653,9 @@ def main():
         if not os.path.exists(model_path):
             sys.exit(f"[X] {model_path} not found")
         tag = "_" + os.path.splitext(os.path.basename(model_path))[0]   # never overwrites the converted model's results
+    elif args.fp32:
+        tag += "_fp32"
+    kind = "FP32" if args.fp32 else "INT8"
     os.chdir(HERE)
     if args.table_only:
         board = args.board or "esp32"
@@ -610,25 +673,30 @@ def main():
         pred_k = None                                    # no FP32 model to compare with
     else:
         fp32_path = get_fp32(h1, h2, fp32_epochs)        # trained here if missing (models/)
-        print("[*] 1-2. Keras rebuild of the original FP32 model and official INT8 conversion (TFLiteConverter)")
-        calib = calibration_u8(1000).astype(np.float32) / 255.0
+        print(f"[*] 1-2. Keras rebuild of the original FP32 model and official {kind} conversion (TFLiteConverter)")
         layers = folded_weights(fp32_path)
         m = keras_model(layers)
         os.makedirs("runs/tflite", exist_ok=True)
-        tflite = convert_int8(m, calib)
-        open(f"runs/tflite/fashion_int8{tag}.tflite", "wb").write(tflite)
+        if args.fp32:
+            tflite = convert_fp32(m)
+            open(f"runs/tflite/fashion{tag}.tflite", "wb").write(tflite)
+        else:
+            calib = calibration_u8(1000).astype(np.float32) / 255.0
+            tflite = convert_int8(m, calib)
+            open(f"runs/tflite/fashion_int8{tag}.tflite", "wb").write(tflite)
         pred_k = np.argmax(m.predict(x_val.astype(np.float32) / 255.0, verbose=0), axis=1)
         print(f"    Keras FP32 rebuild: {100 * (pred_k == y_val).mean():.2f}% on {len(y_val)} validation images "
               f"(must match the original FP32 model)")
 
-    print("[*] 3. INT8 on the PC (TFLite interpreter)")
+    print(f"[*] 3. {kind} on the PC (TFLite interpreter)")
     pred_pc, (in_scale, zero_point) = evaluate_pc(tflite, x_val)
     r_pc = dict(accuracy=100 * float((pred_pc == y_val).mean()),
                 acuerdo_fp32=None if pred_k is None else 100 * float((pred_pc == pred_k).mean()),
                 tflite_bytes=len(tflite), input_scale=in_scale, input_zero_point=zero_point, n=len(y_val),
-                shape=f"784-{h1}-{h2}-10")
+                shape=f"784-{h1}-{h2}-10", precision=kind.lower())
     if model_path:
         r_pc["model"] = os.path.relpath(model_path, HERE)
+    r_pc["provenance"] = run_provenance(fp32_path=None if model_path else fp32_path)
     same = "not compared" if pred_k is None else f"{r_pc['acuerdo_fp32']:.2f}%"
     print(f"    accuracy {r_pc['accuracy']:.2f}% | same class as FP32 {same} | "
           f".tflite {len(tflite) / 1024:.1f} KB | input scale {in_scale:.6f}, zero point {zero_point}")
@@ -636,17 +704,18 @@ def main():
     json.dump(r_pc, open(f"results/tflite/tflite_pc{tag}.json", "w"), indent=1)
 
     if args.board:
-        print(f"[*] 4. INT8 on the chip ({args.board}, TensorFlow Lite Micro)")
+        print(f"[*] 4. {kind} on the chip ({args.board}, TensorFlow Lite Micro)")
         n = min(args.samples, len(x_val))
         project_dir = f"runs/tflite/chip_{args.board}{tag}"
         tflm_project(project_dir, tflite, args.board, args.port, args.baud, args.arena_kb, 784, 10, args.model_ram,
-                     args.usb)
+                     args.usb, float_io=args.fp32)
         pred, times, arena = measure_chip(project_dir, args.board, args.port, args.baud, x_val[:n], not args.no_upload,
                                           args.usb)
-        r = dict(board=args.board, model_ram=args.model_ram, n=n, shape=f"784-{h1}-{h2}-10",
+        r = dict(board=args.board, model_ram=args.model_ram, n=n, shape=f"784-{h1}-{h2}-10", precision=kind.lower(),
                  accuracy=100 * float((pred == y_val[:n]).mean()),
                  equal_pc=100 * float((pred == pred_pc[:n]).mean()), median_ms=float(np.median(times)) / 1000,
                  min_ms=float(np.min(times)) / 1000, arena_kb=arena / 1024, flash_kb=len(tflite) / 1024)
+        r["provenance"] = run_provenance(args.board, project_dir, None if model_path else fp32_path)
         status = "OK" if r["equal_pc"] == 100 else "[!] differs from the PC interpreter"
         print(f"\n    ON THE CHIP: equal to the PC interpreter {r['equal_pc']:.2f}% {status} | accuracy {r['accuracy']:.2f}%"
               f" | latency median {r['median_ms']:.3f} ms | arena {r['arena_kb']:.1f} KB | model {r['flash_kb']:.1f} KB")

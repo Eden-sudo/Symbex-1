@@ -9,6 +9,11 @@ lib_commit  the last commit that changed lib_symbex (the engine the chip ran)
 lib_dirty   True when lib_symbex had uncommitted changes: the commit alone does not describe that build
 
 Each field is None when git is not available (a copy of the repository without .git).
+
+    platformio_packages(project_dir) -> ["espressif32 @ 7.1.3", "framework-espidf @ 4.60100.0", ...]
+
+the platform, frameworks and compilers PlatformIO resolved for a firmware project (None without pio): pass it as
+provenance(platform=...) so a speed change between two runs can be traced to a toolchain change.
 """
 import datetime
 import os
@@ -32,3 +37,19 @@ def provenance(**extra):
                 lib_commit=_git("log", "-1", "--format=%h", "--abbrev=12", "--", LIB),
                 lib_dirty=None if dirty is None else bool(dirty),
                 **extra)
+
+
+def platformio_packages(project_dir):
+    try:
+        out = subprocess.run(["pio", "pkg", "list", "-d", project_dir], capture_output=True, text=True, check=True,
+                             timeout=120).stdout
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return None
+    keep = []
+    for line in out.splitlines():
+        name = line.lstrip("├└─│ ").split(" (required")[0].strip()
+        if line.startswith("Platform "):
+            keep.append(name[len("Platform "):])
+        elif name.startswith(("framework-", "toolchain-")):
+            keep.append(name)
+    return keep or None
