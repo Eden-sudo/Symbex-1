@@ -63,6 +63,8 @@ def run_provenance(board=None, project_dir=None, fp32_path=None):
                      tflm=f"tflite-micro {TFLM_COMMIT}" if board.startswith("pico2") else "esp-tflite-micro 1.4.1")
     return provenance(**extra)
 MHZ = {"esp32": 240, "s3": 240, "pico2_arm": 150, "pico2_riscv": 150}
+# esp-nn for the ESP32 boards (--esp-nn): the version of the Dec 9, 2026 measurements
+ESP_NN = "1.6.0"
 # TensorFlow Lite Micro for the Pico 2: built from the official repository at this commit (Nov 3, 2026)
 TFLM_REPO = "https://github.com/tensorflow/tflite-micro"
 TFLM_COMMIT = "85c6999a1f0032f64f3b0002431a357b451275c4"
@@ -451,8 +453,9 @@ def model_sources(w, tflite):
 
 
 def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False, usb=False,
-                 float_io=False):
-    """float_io: the model takes and gives float32 (the FP32 model, --float), not int8"""
+                 float_io=False, esp_nn=ESP_NN):
+    """float_io: the model takes and gives float32 (the FP32 model, --float), not int8; esp_nn: the esp-nn version
+    (ESP32 boards; TFLite Micro's kernels come from it)"""
     if board.startswith("pico2"):
         return tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram,
                                  float_io)
@@ -472,8 +475,16 @@ def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_c
     w("CMakeLists.txt", "cmake_minimum_required(VERSION 3.16.0)\ninclude($ENV{IDF_PATH}/tools/cmake/project.cmake)\n"
                         f"project({os.path.basename(os.path.abspath(project_dir))})\n")
     w("src/CMakeLists.txt", 'idf_component_register(SRCS "main.cc" "model_tflite.cc" INCLUDE_DIRS ".")\n')
-    # pinned: every ESP result was measured with 1.4.1 (1.4.2 moved schema_generated.h and does not build here)
-    w("src/idf_component.yml", 'dependencies:\n  espressif/esp-tflite-micro: "==1.4.1"\n')
+    # pinned: every ESP result was measured with 1.4.1 (1.4.2 moved schema_generated.h and does not build here).
+    # esp-nn was NOT pinned before Dec 9, 2026: it came in as a dependency of esp-tflite-micro at its newest version
+    # (1.4.1 in October, 1.5.0 on Nov 15, 1.6.0 on Dec 9); the provenance's idf_components says which one ran.
+    w("src/idf_component.yml", 'dependencies:\n  espressif/esp-tflite-micro: "==1.4.1"\n'
+                               f'  espressif/esp-nn: "=={esp_nn}"\n')
+    sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+    from compiler_core.chip.provenance import idf_components
+    locked = idf_components(project_dir) or {}
+    if locked and locked.get("espressif/esp-nn") != esp_nn:           # a pin change must resolve again
+        os.remove(os.path.join(project_dir, "dependencies.lock"))
     model_sources(w, tflite)
     w("src/main.cc", f"#define BAUD_RATE {baud}\n#define ARENA_KB {arena_kb}\n#define N_INPUTS {n_inputs}\n"
                      f"#define N_CLASSES {n_classes}\n" + ("#define MODEL_IN_RAM 1\n" if model_ram else "")
@@ -631,6 +642,9 @@ def main():
     ap.add_argument("--fp32-epochs", type=int, default=None,
                     help="epochs of the FP32 model (default model.EPOCHS); others: models/fashion_mlp[...]_e<N>.pth, "
                          "results get _f<N>")
+    ap.add_argument("--esp-nn", default=ESP_NN,
+                    help=f"esp-nn version for the ESP32 boards (default {ESP_NN}); another one measures into its own "
+                         "files (_espnn<version>), e.g. 1.4.1 = the October 2026 results")
     ap.add_argument("--usb", action="store_true", help="the ESP32-S3's native USB port (/dev/ttyACM0), not its UART")
     ap.add_argument("--float", dest="fp32", action="store_true",
                     help="the FP32 rung: convert the FP32 model with no quantization (float32 weights, input and "
@@ -706,9 +720,10 @@ def main():
     if args.board:
         print(f"[*] 4. {kind} on the chip ({args.board}, TensorFlow Lite Micro)")
         n = min(args.samples, len(x_val))
-        project_dir = f"runs/tflite/chip_{args.board}{tag}"
+        nn_tag = "" if args.esp_nn == ESP_NN or args.board.startswith("pico2") else f"_espnn{args.esp_nn}"
+        project_dir = f"runs/tflite/chip_{args.board}{tag}{nn_tag}"
         tflm_project(project_dir, tflite, args.board, args.port, args.baud, args.arena_kb, 784, 10, args.model_ram,
-                     args.usb, float_io=args.fp32)
+                     args.usb, float_io=args.fp32, esp_nn=args.esp_nn)
         pred, times, arena = measure_chip(project_dir, args.board, args.port, args.baud, x_val[:n], not args.no_upload,
                                           args.usb)
         r = dict(board=args.board, model_ram=args.model_ram, n=n, shape=f"784-{h1}-{h2}-10", precision=kind.lower(),
@@ -719,7 +734,7 @@ def main():
         status = "OK" if r["equal_pc"] == 100 else "[!] differs from the PC interpreter"
         print(f"\n    ON THE CHIP: equal to the PC interpreter {r['equal_pc']:.2f}% {status} | accuracy {r['accuracy']:.2f}%"
               f" | latency median {r['median_ms']:.3f} ms | arena {r['arena_kb']:.1f} KB | model {r['flash_kb']:.1f} KB")
-        suffix = tag + ("_ram" if args.model_ram else "")
+        suffix = tag + nn_tag + ("_ram" if args.model_ram else "")
         json.dump(r, open(f"results/tflite/tflite_{args.board}{suffix}.json", "w"), indent=1)
         if not tag:                                      # the table compares with the SYMBEX side of 256-128
             final_table(r, args.board)

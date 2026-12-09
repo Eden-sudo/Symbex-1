@@ -69,6 +69,15 @@ Espressif's INT8 kernels, no interpreter; ESP32s only).
 | Pico 2, Cortex-M33 | 31.347 | 2.897 | -- | -- | 187.0 KB | 6.7 / 194 KB |
 | Pico 2, Hazard3 | 37.532 | 9.613 | -- | -- | 187.0 KB | 6.7 / 194 KB |
 
+**Kernel library versions.** TFLite Micro and ESP-NN run Espressif's esp-nn kernels, and esp-nn got faster between
+our measurements: on the ESP32-S3 with the model in RAM, TFLite INT8 runs in **0.893 ms with esp-nn 1.4.1** (the
+version of the October tables) and **0.375 ms with esp-nn 1.6.0** (these tables), same firmware, same model, both
+equal to the PC interpreter on 1,000 images (`results/tflite/tflite_s3_h128_512_espnn1.4.1_ram.json`). esp-nn 1.6.0
+reads each weight row once instead of twice on the S3 (its changelog: "one-pass s8 kernel with the input offset in
+the MAC"); with the weights in flash the gain is small (11.7 -> 11.45 ms), because reading flash sets the time there.
+esp-nn came in loose until December 9, 2026; it is now pinned (1.6.0) and every ESP result records its version
+(`provenance.platform`). `fashion_tflite.py --esp-nn 1.4.1` measures the older one again.
+
 TFLite's RAM is its arena (+ the model copy in the RAM column). The ESP-NN rows are seed 42 (latency depends on the
 shape, not on the weights). On the classic ESP32 neither INT8 model fits in RAM (TFLite: no 191 KB block for the
 copy; ESP-NN: DRAM overflowed by 14 KB).
@@ -387,9 +396,9 @@ seeds 42-44; on the chip, the official TFLite Micro model, 100 % equal to the PC
 
 The binary network costs 2.3 points against INT8 of the same shape, and is 28x faster with the weights in flash,
 2.1x in RAM, with 6.8x less flash. **Measured again on December 9, 2026 (section 0):** TFLite INT8 now runs in 11.453 ms
-in flash and **0.375 ms in RAM** (this table's 0.887 ms was measured in October without the platform version; the
-current one is espressif32 7.1.3 / ESP-IDF 6.1, the likely cause, not verified). With it, the standard engine (0.411 ms)
-is 1.10x slower than TFLite in RAM; the vertical engine (0.293 ms) is 1.28x faster.
+in flash and **0.375 ms in RAM**. The cause is Espressif's kernel library esp-nn, 1.4.1 in October and 1.6.0 now (it
+was not pinned: see "Kernel library versions" in section 0). With it, the standard engine (0.411 ms) is 1.10x slower
+than TFLite in RAM; the vertical engine (0.293 ms) is 1.28x faster.
 - **784-384-512-10 matches the x2 model's accuracy** (88.72 vs. 88.67 %) and is a little faster and smaller.
 - **The flash cost is not linear in the number of weights.** The first layer of 784-128-512 (12 KB of weights) runs
   from flash at the same speed as from RAM (0.273 vs. 0.270 ms); the one of 784-256-512 (25 KB) is 4.4x slower from
