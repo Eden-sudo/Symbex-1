@@ -64,6 +64,9 @@ Every benchmark ticks this list. A box left empty is written in the benchmark's 
 **Model**
 - [ ] The **official architecture** (MLPerf Tiny, Edge Impulse, the paper's) and, if SYMBEX is resized, the **same
       resized shape** for every method.
+- [ ] **One architecture per benchmark** (rule of December 9, 2026): every rung of the ladder (FP32, INT8, INT4, INT2,
+      1 bit) is the **same network** as the base one (the official or original FP32 or INT8 model), preferably all
+      derived from the same FP32 model. A benchmark whose rungs use different shapes says so until it is fixed.
 - [ ] One FP32 starting model per seed, shared by every method; its sha256 recorded.
 - [ ] The same recipe for every method: epochs, optimizer, seeds 42 / 43 / 44, data split. When a recipe favors one
       method (distillation against labels only), both recipes are shown.
@@ -76,7 +79,12 @@ Every benchmark ticks this list. A box left empty is written in the benchmark's 
       data (ECG: 4 folds split by patient inside DS1), and the README says so.
 
 **Methods**
-- [ ] FP32 (the ceiling), INT8 (TFLite Micro), INT4, INT2 (`tools/lowbit`), SYMBEX.
+- [ ] FP32 (the ceiling), INT8 (TFLite Micro), INT4, INT2 (`tools/lowbit`), SYMBEX, **every one measured on the
+      chip**, FP32 included (accuracy on the PC; latency, RAM and flash on each board).
+- [ ] **The chip maker's optimized framework** for FP32 / INT8, so the reference is the strongest available, next to the
+      most used one: ESP-DL and TensorFlow Lite Micro with ESP-NN on the ESP32 / ESP32-S3; TensorFlow Lite Micro with
+      CMSIS-NN on the Pico 2's Cortex-M33; TensorFlow Lite Micro reference kernels on the Hazard3 (no vendor library).
+      INT4 / INT2 run on `tools/lowbit` (our own code: always said).
 - [ ] Hybrids (an int8 first layer or classifier inside a binary network) are labelled as such, with their
       **average bits per weight** (all weight bits / number of weights); "fully binary" means 1 bit everywhere.
 
@@ -154,9 +162,16 @@ project or to measure it on a board without retraining.
 ## What a result file records
 
 Each JSON written to `results/` records the board, the placement of the weights, the counting mode, the engine, the
-image count, accuracy, latency (median and minimum), flash, RAM and whether the board equals the simulation. Still
-to be added to every file, so that results from different dates cannot be mixed again: the library commit, the
-toolchain versions, the clock and the sha256 of the FP32 model.
+image count, accuracy, latency (median and minimum), flash, RAM and whether the board equals the simulation.
+**Rule (December 9, 2026):** every new file also records the date, the SYMBEX-1 commit, the toolchain and library
+versions, the clock and the sha256 of the FP32 model, so that results from different dates cannot be mixed again
+(an older ESP32 result, 3.546 ms, could not be explained when re-measured at 3.404 ms because it recorded none of these).
+
+## Reproduction check
+
+A published result is checked again on the current code with the same recipe and seeds. If the difference of the means
+is larger than the larger standard deviation, the cause is looked for and the README is updated (with the date and the
+old value). New measurements are saved apart (`results/.../reproduce_<date>/`), never over the published files.
 
 ## Limits
 
