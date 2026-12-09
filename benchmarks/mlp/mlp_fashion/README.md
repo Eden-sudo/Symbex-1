@@ -142,7 +142,10 @@ the 64 KB table of the default `lut16` mode gives the same speed here (measured,
 ### The classic ESP32 (no SIMD, no popcount)
 
 The same seed-42 exports on the ESP32 (240 MHz, one core), the current library and `tools/lowbit`; board = simulation,
-100 % on every run. RAM: as measured on the chip (with the weights when they are in RAM).
+100 % on every run. RAM: as measured on the chip (with the weights when they are in RAM). The 784-128-512 row was
+measured again on December 9, 2026 (master `4953550`, 3 seeds, labels only): 3.404 ± 0.000 ms with the weights in flash
+(it was 3.546 ms; the earlier result does not record its platform version, so the cause is not known) and 2.107 ms in
+RAM (same as before).
 
 | Model | Flash | Weights in flash | RAM | Weights in RAM |
 |---|---|---|---|---|
@@ -155,11 +158,11 @@ The same seed-42 exports on the ESP32 (240 MHz, one core), the current library a
 | INT4 QAT x1, ESP-NN | 119.2 KB | 34.610 ms | 11.1 KB | does not start (same) |
 | INT8 QAT x1, ESP-NN | 233.9 KB | 41.377 ms | 3.1 KB | does not fit (DRAM overflowed by 74 KB) |
 | INT8 TFLite x1 | 242.2 KB | 41.966 ms | 4.8 KB (arena) | does not fit |
-| **SYMBEX 784-128-512** (sized for binary) | 27.3 KB | **3.546 ms** | 4.4 KB | **2.105 ms** (31.6 KB) |
+| **SYMBEX 784-128-512** (sized for binary) | 27.3 KB | **3.404 ms** | 4.4 KB | **2.105 ms** (31.6 KB) |
 | INT8 TFLite 784-128-512 (same shape) | 187 KB | 31.108 ms | 6.7 KB (arena) | not measured |
 
 - In flash, SYMBEX x1 is 4.6x faster than the fastest integer model (INT2) and 6.4x faster than TFLite INT8; the
-  binary-sized 784-128-512 is 8.8x faster than TFLite INT8 of the same shape. With the weights in RAM only the
+  binary-sized 784-128-512 is 9.1x faster than TFLite INT8 of the same shape. With the weights in RAM only the
   binary and ternary models run.
 - The ternary kernel is slow here too (20 ms): the next kernel to rewrite.
 
@@ -214,7 +217,7 @@ S3 (seed-42 export, 1,000 test images, 100 % equal to the simulation).
 
 | Shape | Weights KB | Val, labels only | Test, labels only | Test, distillation | ms flash | ms RAM |
 |---|---|---|---|---|---|---|
-| **784-128-512-10** | **20.9** | 87.88 +- 0.31 | **87.47 +- 0.09** | 86.83 +- 0.14 | **0.420** | **0.414** |
+| **784-128-512-10** | **20.9** | 87.88 +- 0.31 | **87.47 +- 0.09** | 86.99 +- 0.09 | **0.420** | **0.414** |
 | 784-256-512-10 | 41.1 | 88.60 +- 0.33 | 88.20 +- 0.29 | 88.15 +- 0.23 | 3.529 | 0.673 |
 | 784-384-512-10 | 61.4 | 88.69 +- 0.44 | 88.72 +- 0.09 | 88.20 +- 0.14 | 5.104 | 0.933 |
 | 784-512-256-10 (the x2 model) | 65.3 | 88.71 +- 0.17 | 88.67 +- 0.13 | 87.16 +- 0.70 | 5.373 | 1.037 |
@@ -229,7 +232,7 @@ seeds 42-44; on the chip, the official TFLite Micro model, 100 % equal to the PC
 |---|---|---|---|---|---|---|
 | INT8 QAT | 89.81 +- 0.11 | 89.06 +- 0.02 | -- | -- | -- | -- |
 | INT8 TFLite Micro | -- (89.60 on the first 2,000) | -- | 187.0 KB | 11.671 | 0.887 | 6.7 KB (arena) |
-| **SYMBEX 1 bit** | 87.47 +- 0.09 | 86.83 +- 0.14 | **27.3 KB** | **0.420 (27.8x)** | **0.413 (2.15x)** | **4.6 KB** |
+| **SYMBEX 1 bit** | 87.47 +- 0.09 | 86.99 +- 0.09 | **27.3 KB** | **0.420 (27.8x)** | **0.413 (2.15x)** | **4.6 KB** |
 
 The binary network costs 2.3 points against INT8 of the same shape, and is 28x faster with the weights in flash,
 2.1x in RAM, with 6.8x less flash.
@@ -267,7 +270,9 @@ results/sizing/init_thresholds.json; every export exact 100 %, C vs integer simu
 - **Distillation: +0.49, larger than the sd** -> passes the rule. It now ties the labels-only recipe instead of
   losing 0.6 points to it.
 - The first layer keeps its 4-8 % constant units: it reads pixels, so the bug never touched it.
-- Test not scored again (the table above keeps the test numbers of the old start).
+- Test scored again on December 9, 2026, as a reproduction check on master `4953550` (same recipe, 3 seeds):
+  labels only 87.51 +- 0.18 (before 87.47 +- 0.09: the same), distillation 86.99 +- 0.09 (before 86.83 +- 0.14, with
+  the old start). The distillation test in the tables above is the new one. Files: `results/sizing/reproduce_2026-12-09/`.
 
 
 ### 3c. The low-bit study with the fixed start (Nov 25, 2026)
@@ -385,6 +390,18 @@ python ../../experiments/other_probes/poplut_probe.py --modelo runs/symbex_local
 
 **Without training:** [`reference/`](reference/README.md) holds seed 42 of the MLP sized for binary (784-128-512-10), ready to compile or
 measure, next to its INT8 model.
+
+**Download the trained models:** the 3 seeds of the MLP sized for binary (784-128-512-10, labels only) are on Hugging
+Face, [symbex-lab/symbex-mlp-fashion](https://huggingface.co/symbex-lab/symbex-mlp-fashion): the FP32 starting model,
+and per seed the binarized model (`.pth`), the C header, the configuration, the training / export summaries and the
+measurement on every board (S3, ESP32, both Pico 2 cores; weights in flash and in RAM; equal to the simulation 100 %),
+with its date (December 9, 2026) and the SYMBEX-1 commit (`4953550`). `SHA256SUMS` checks the files.
+
+```
+pip install -U huggingface_hub
+hf download symbex-lab/symbex-mlp-fashion --local-dir symbex-mlp-fashion
+cd symbex-mlp-fashion && sha256sum -c SHA256SUMS
+```
 
 | Script | What it does |
 |---|---|
