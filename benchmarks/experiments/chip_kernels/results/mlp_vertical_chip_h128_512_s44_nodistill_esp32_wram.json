@@ -1,0 +1,32 @@
+{
+ "run": "h128_512_s44_nodistill",
+ "board": "esp32",
+ "weights": "ram",
+ "unit": "cycles",
+ "vertical_layers": [
+  {
+   "layer": 1,
+   "n_in": 128,
+   "n_out": 512
+  }
+ ],
+ "images": 100,
+ "equal_sim_standard": 100,
+ "equal_sim_vertical": 100,
+ "standard_equals_vertical": 100,
+ "correct_vertical": 91,
+ "median_standard": 490955,
+ "min_standard": 490779,
+ "median_vertical": 463902,
+ "min_vertical": 456744,
+ "ones_share": 40.35,
+ "memory": {
+  "model_bytes_standard": 27936,
+  "model_bytes_vertical": 24672,
+  "buffers_bytes_standard": 3168,
+  "buffers_bytes_vertical": 9832,
+  "note": "model = the SYMBEX_ROM arrays (flash, or RAM with --weights ram); buffers = static RAM: symbex_mlp_infer's (SYMBEX_MLP_BYTES_BUFFERS) + the vertical kernel's, counted from the code"
+ },
+ "median_standard_us": 2045.65,
+ "median_vertical_us": 1932.92
+}

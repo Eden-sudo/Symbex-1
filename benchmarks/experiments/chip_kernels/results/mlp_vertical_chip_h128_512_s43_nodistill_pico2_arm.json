@@ -1,0 +1,32 @@
+{
+ "run": "h128_512_s43_nodistill",
+ "board": "pico2_arm",
+ "weights": "flash",
+ "unit": "us",
+ "vertical_layers": [
+  {
+   "layer": 1,
+   "n_in": 128,
+   "n_out": 512
+  }
+ ],
+ "images": 200,
+ "equal_sim_standard": 200,
+ "equal_sim_vertical": 200,
+ "standard_equals_vertical": 200,
+ "correct_vertical": 180,
+ "median_standard": 4457,
+ "min_standard": 4394,
+ "median_vertical": 3256,
+ "min_vertical": 3000,
+ "ones_share": 37.725,
+ "memory": {
+  "model_bytes_standard": 27936,
+  "model_bytes_vertical": 24672,
+  "buffers_bytes_standard": 3168,
+  "buffers_bytes_vertical": 9832,
+  "note": "model = the SYMBEX_ROM arrays (flash, or RAM with --weights ram); buffers = static RAM: symbex_mlp_infer's (SYMBEX_MLP_BYTES_BUFFERS) + the vertical kernel's, counted from the code"
+ },
+ "median_standard_us": 4457.0,
+ "median_vertical_us": 3256.0
+}

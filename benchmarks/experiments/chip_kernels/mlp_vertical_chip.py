@@ -126,6 +126,25 @@ def header_array(text, name):
     return np.array(vals, np.int64)
 
 
+CTYPE_BYTES = {"uint8_t": 1, "int8_t": 1, "uint16_t": 2, "int16_t": 2, "uint32_t": 4, "int32_t": 4, "int64_t": 8}
+
+
+def rom_bytes(text, names=None):
+    """bytes of the header's SYMBEX_ROM arrays (all of them, or those in names): the model's weights and constants"""
+    total = 0
+    for t, name, n in re.findall(r"static SYMBEX_ROM (\w+) (\w+)\[(\d+)\]", text):
+        if names is None or name in names:
+            total += CTYPE_BYTES[t] * int(n)
+    return total
+
+
+def vertical_kernel_ram(max_in):
+    """static RAM of the vertical kernel (VERTICAL_C's declarations, counted): LT[256] of 10 uint16 (5120 B),
+    list_buf[max_in + 16] uint16, ba[max_in / 8 + 16] / bb[max_in / 64 + 16] / cnt[16] / sc[EP] planes of 16 B,
+    vert_ones / vert_calls"""
+    return 256 * 20 + 2 * (max_in + 16) + 16 * ((max_in // 8 + 16) + (max_in // 64 + 16) + 16 + EP) + 8
+
+
 def vertical_files(run, n_img, min_neurons, weights):
     """the files of the firmware (beyond lib_symbex): model_symbex.h, vert_sizes.h, vert_model.h; returns
     (writer(src) -> banner, the vertical layers)"""
@@ -134,7 +153,7 @@ def vertical_files(run, n_img, min_neurons, weights):
         sys.exit("[X] only headers exported with the AND arithmetic (the S3's) are supported")
     body = re.search(r"static inline int symbex_mlp_infer\(const uint8_t\* x\) \{\n(.*?)\n\}\n", text, re.S).group(1)
     words = int(re.search(r"static uint32_t bits_a\[(\d+)\]", body).group(1))
-    layers, data = [], []
+    layers, data, replaced = [], [], []
 
     def swap(m):
         n_in, k, stride, n_out = (int(g) for g in m.groups())
@@ -156,12 +175,20 @@ def vertical_files(run, n_img, min_neurons, weights):
         data.append((f"symbex_vert_wt{k}", wt))
         data.append((f"symbex_vert_e{k}", ev))
         layers.append(dict(layer=k, n_in=n_in, n_out=n_out))
+        replaced.extend([f"symbex_mlp_w{k}", f"symbex_mlp_t{k}", f"symbex_mlp_cw{k}"])
         return (f"    dense_vertical(in_bits, {n_in}, {groups}, (const vplane_t*)symbex_vert_wt{k}, "
                 f"(const vplane_t*)symbex_vert_e{k}, out_bits);\n")
 
     vbody = LAYER.sub(swap, body + "\n")
     if not layers:
         sys.exit(f"[X] no binary layer with {min_neurons}+ neurons in {run}")
+    model_std = rom_bytes(text)
+    model_vert = model_std - rom_bytes(text, set(replaced)) + 4 * sum(arr.size for _, arr in data)
+    buffers = int(re.search(r"#define SYMBEX_MLP_BYTES_BUFFERS (\d+)", text).group(1))
+    memory = dict(model_bytes_standard=model_std, model_bytes_vertical=model_vert, buffers_bytes_standard=buffers,
+                  buffers_bytes_vertical=buffers + vertical_kernel_ram(max(l["n_in"] for l in layers)),
+                  note="model = the SYMBEX_ROM arrays (flash, or RAM with --weights ram); buffers = static RAM: "
+                       "symbex_mlp_infer's (SYMBEX_MLP_BYTES_BUFFERS) + the vertical kernel's, counted from the code")
     n_inputs = int(re.search(r"#define SYMBEX_MLP_N_INPUTS (\d+)", text).group(1))
     x = np.fromfile(os.path.join(run, "validation_x.u8"), np.uint8).reshape(-1, n_inputs)
     y = np.fromfile(os.path.join(run, "validation_y.u8"), np.uint8)
@@ -184,7 +211,7 @@ def vertical_files(run, n_img, min_neurons, weights):
             f.write("/* symbex_mlp_infer with its wide binary layers vertical (written by mlp_vertical_chip.py) */\n"
                     "static inline int vertical_mlp_infer(const uint8_t* x) {\n" + vbody + "}\n")
         return where
-    return write, layers, where
+    return write, layers, where, memory
 
 
 def parse(line):
@@ -239,8 +266,10 @@ def main():
     ap.add_argument("--no-upload", action="store_true", help="the firmware is already on the board")
     ap.add_argument("--host", action="store_true", help="build and run on this PC (portable C): the exactness check")
     a = ap.parse_args()
-    write, layers, where = vertical_files(a.run, a.images, a.min_neurons, a.weights)
+    write, layers, where, memory = vertical_files(a.run, a.images, a.min_neurons, a.weights)
     print("[*] vertical layers: " + ", ".join(f"{l['layer']} ({l['n_in']} -> {l['n_out']})" for l in layers))
+    print(f"[*] model bytes standard {memory['model_bytes_standard']}, vertical {memory['model_bytes_vertical']}; "
+          f"static RAM standard {memory['buffers_bytes_standard']}, vertical {memory['buffers_bytes_vertical']}")
     if a.host:
         r = host(write, layers)
         unit, per_us = "ns", 1000.0
@@ -270,7 +299,7 @@ def main():
     path = os.path.join(HERE, "results", f"mlp_vertical_chip_{tag}.json")
     with open(path, "w") as f:
         json.dump(dict(run=os.path.basename(os.path.normpath(a.run)), board=a.board, weights=a.weights, unit=unit,
-                       vertical_layers=layers, **r,
+                       vertical_layers=layers, **r, memory=memory,
                        median_standard_us=round(r["median_standard"] / per_us, 2),
                        median_vertical_us=round(r["median_vertical"] / per_us, 2)), f, indent=1)
     print(f"[*] -> {path}")
