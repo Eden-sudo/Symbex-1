@@ -548,7 +548,7 @@ int main(void) { int n_in, n_out, k; static uint32_t w[256 * 160], planes[8 * 25
 
 def test_binary_classifier(hal, n):
     """symbex_binary_classifier_argmax: XNOR raw score per class, then (raw * scale + half) >> (q_mult - q_act)
-    + shift_bn in int64 (round to nearest), and the FIRST class with the largest logit."""
+    + shift_bn in int64 (round to nearest), and the FIRST class with the largest logit; -1 when q_mult - q_act > 62."""
     exe = build("classifier", """
 int main(void) { int a4[4]; static uint32_t inp[64], w[64 * 160]; static int64_t sc[160]; static int32_t sh[160];
   while (fread(a4, 4, 4, stdin) == 4) {
@@ -563,6 +563,10 @@ int main(void) { int a4[4]; static uint32_t inp[64], w[64 * 160]; static int64_t
         n_in, n_out = min(pick(1, 1300, c), 2048), int(RNG.integers(2, 120))
         qa = int(RNG.integers(4, 13))
         qm = int(RNG.integers(qa + 1, 25))
+        if c % 8 == 6:                                       # the largest valid rescale shift
+            qm = qa + 62
+        elif c % 8 == 7:                                     # a shift of 63 is undefined on int64: refused with -1
+            qm = qa + 63
         pal = (n_in + 31) // 32
         abits, wbits = bits_data(n_in, c), bits_data((n_out, n_in), c + 3)
         scale = RNG.integers(-(1 << 20), 1 << 20, n_out)
@@ -572,8 +576,11 @@ int main(void) { int a4[4]; static uint32_t inp[64], w[64 * 160]; static int64_t
             shift[:] = shift[0]
         raw = (2 * wbits - 1) @ (2 * abits - 1)
         sr = qm - qa
-        logit = ((raw * scale + (1 << (sr - 1))) >> sr) + shift
-        exp.append(int(np.argmax(logit)))
+        if sr > 62:
+            exp.append(-1)
+        else:
+            logit = [((int(r) * int(s_) + (1 << (sr - 1))) >> sr) + int(b) for r, s_, b in zip(raw, scale, shift)]
+            exp.append(int(np.argmax(logit)))
         inp = words(abits, pal)
         if n_in % 32:
             inp[-1] |= np.uint32((int(RNG.integers(0, 2 ** 32)) >> (n_in % 32)) << (n_in % 32))
