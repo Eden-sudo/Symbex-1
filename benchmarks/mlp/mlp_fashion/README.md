@@ -75,7 +75,17 @@ version of the October tables) and **0.375 ms with esp-nn 1.6.0** (these tables)
 equal to the PC interpreter on 1,000 images (`results/tflite/tflite_s3_h128_512_espnn1.4.1_ram.json`). esp-nn 1.6.0
 reads each weight row once instead of twice on the S3 (its changelog: "one-pass s8 kernel with the input offset in
 the MAC"); with the weights in flash the gain is small (11.7 -> 11.45 ms), because reading flash sets the time there.
-esp-nn came in loose until December 9, 2026; it is now pinned (1.6.0) and every ESP result records its version
+Measured again with esp-nn 1.4.1 on December 9, the October numbers come back (TFLite INT8, ms, 1,000 images, 100 %
+equal to the PC interpreter; `results/tflite/*_espnn1.4.1*.json`):
+
+| Case | October 2026 | esp-nn 1.4.1 (Dec 9) | esp-nn 1.6.0 (Dec 9) |
+|---|---|---|---|
+| ESP32-S3, model in RAM | 0.887 | 0.893 | **0.375** |
+| ESP32-S3, model in flash | 11.672 | 11.675 | 11.453 |
+| ESP32, model in flash | 31.108 | 31.098 | 31.095 |
+
+So the October results were right for the esp-nn of that day; only the S3 with the model in RAM changed. esp-nn came
+in loose until December 9, 2026; it is now pinned (1.6.0) and every ESP result records its version
 (`provenance.platform`). `fashion_tflite.py --esp-nn 1.4.1` measures the older one again.
 
 TFLite's RAM is its arena (+ the model copy in the RAM column). The ESP-NN rows are seed 42 (latency depends on the
