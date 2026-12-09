@@ -84,6 +84,8 @@ def load_model(run, vocab, dev):
         "--head binary / --int8-blocks runs have no integer model yet"
     assert not a.get("learn_thr") and a.get("w2_acts", "same") == "same" and a.get("ffn_act", "silu") == "silu", \
         "--learn-thr / --w2-acts / --ffn-act relu runs have no integer model yet"
+    assert a.get("emb_scale", 1.0) == 1.0, "--emb-scale runs have no integer model yet"
+    assert not a.get("bin2_units"), "--bin2-units runs have no integer model yet"
     assert a.get("repeat", 1) == 1, "--repeat runs have no integer model yet"
     assert a.get("q_bits", 8) == 8 and not a.get("k_unit"), "--q-bits 1 / --k-unit runs have no integer model yet"
     for group in (("q", "k", "v"), ("w1", "w3")):        # forward() quantizes each group's input once
