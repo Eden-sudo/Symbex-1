@@ -89,6 +89,8 @@ def load_model(run, vocab, dev, float_only=False):
         "--head binary / --int8-blocks runs have no integer model yet"
     assert not a.get("learn_thr") and a.get("w2_acts", "same") == "same" and a.get("ffn_act", "silu") == "silu", \
         "--learn-thr / --w2-acts / --ffn-act relu runs have no integer model yet"
+    assert a.get("emb_scale", 1.0) == 1.0, "--emb-scale runs have no integer model yet"
+    assert not a.get("bin2_units"), "--bin2-units runs have no integer model yet"
     assert a.get("repeat", 1) == 1, "--repeat runs have no integer model yet"
     assert not a.get("int8_linears") and not a.get("k_center"), \
         "--int8-linears / --k-center runs have no integer model yet"
