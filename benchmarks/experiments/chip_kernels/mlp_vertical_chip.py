@@ -14,6 +14,11 @@ warm-up pass) and reports the share of the vertical layers' inputs that were 1.
     python mlp_vertical_chip.py ../../mlp/mlp_fashion/runs/sizing/h128_512_s42 --port /dev/ttyACM0   # S3, flash
     python mlp_vertical_chip.py <run> --port /dev/ttyACM0 --weights ram
     python mlp_vertical_chip.py <run> --host            # the exactness check on this PC (portable C), every image
+    python mlp_vertical_chip.py <run> --port /dev/ttyACM0 --per-layer   # + the time of every layer, both engines
+
+--per-layer reads the cycle counter at the header's SYMBEX_MARK(k) points (before the first layer, after each one;
+the classifier's argmax counts in the last step) and reports the mean time of every step per image, both engines.
+The counter reads add a few cycles each: the per-layer firmware's total is not the latency to report, its shares are.
 
 Results: results/mlp_vertical_chip_<run name>_<board>[_wram].json (with memory: model bytes and static RAM of each
 engine, and provenance: date, commit, PlatformIO packages, clock)
@@ -64,6 +69,11 @@ static uint32_t host_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC
 #include "ops/symbex_and.h"
 #include "vert_sizes.h"
 """ + VERTICAL_C + r"""
+#ifdef PER_LAYER
+static uint32_t marks[N_STEPS + 1];
+static uint64_t step_sum[2][N_STEPS];
+#define SYMBEX_MARK(k) (marks[(k)] = NOW())
+#endif
 #include "model_symbex.h"
 #include "vert_model.h"
 
@@ -78,6 +88,9 @@ static void bench_once(void) {
     /* one method over all the images, then the other (alternating them per image would make their weights evict
        each other from the flash cache); for each, pass 0 warms the caches and pass 1 is timed */
     static uint8_t pred_std[N_IMG];
+#ifdef PER_LAYER
+    memset(step_sum, 0, sizeof step_sum);
+#endif
     for (int m = 0; m < 2; m++)
         for (int pass = 0; pass < 2; pass++) {
             vert_ones = vert_calls = 0;
@@ -87,6 +100,9 @@ static void bench_once(void) {
                 const int p = m == 0 ? symbex_mlp_infer(xbuf) : vertical_mlp_infer(xbuf);
                 const uint32_t t = NOW() - t0;
                 if (pass == 0) continue;
+#ifdef PER_LAYER
+                for (int k = 0; k < N_STEPS; k++) step_sum[m][k] += marks[k + 1] - marks[k];
+#endif
                 if (m == 0) { t_std[i] = t; pred_std[i] = (uint8_t)p; eq_std += p == SIM[i]; }
                 else { t_vert[i] = t; eq_vert += p == SIM[i]; same += p == pred_std[i]; correct += p == LABEL[i]; }
             }
@@ -96,6 +112,13 @@ static void bench_once(void) {
     OUT("M:%d|%d|%d|%d|%d|%lu|%lu|%lu|%lu|%lu|%lu\n", N_IMG, eq_std, eq_vert, same, correct,
         (unsigned long)t_std[N_IMG / 2], (unsigned long)t_std[0], (unsigned long)t_vert[N_IMG / 2], (unsigned long)t_vert[0],
         (unsigned long)vert_ones, (unsigned long)vert_calls);
+#ifdef PER_LAYER
+    for (int m = 0; m < 2; m++) {                      /* L<engine>:<mean ticks of every step per image> */
+        OUT("L%d:", m);
+        for (int k = 0; k < N_STEPS; k++) OUT(k ? "|%lu" : "%lu", (unsigned long)(step_sum[m][k] / N_IMG));
+        OUT("\n");
+    }
+#endif
     OUT("DONE\n");
 }
 
@@ -146,7 +169,7 @@ def vertical_kernel_ram(max_in):
     return 256 * 20 + 2 * (max_in + 16) + 16 * ((max_in // 8 + 16) + (max_in // 64 + 16) + 16 + EP) + 8
 
 
-def vertical_files(run, n_img, min_neurons, weights):
+def vertical_files(run, n_img, min_neurons, weights, per_layer=False):
     """the files of the firmware (beyond lib_symbex): model_symbex.h, vert_sizes.h, vert_model.h; returns
     (writer(src) -> banner, the vertical layers)"""
     text = open(os.path.join(run, "model_symbex.h")).read()
@@ -195,13 +218,15 @@ def vertical_files(run, n_img, min_neurons, weights):
     y = np.fromfile(os.path.join(run, "validation_y.u8"), np.uint8)
     sim = np.fromfile(os.path.join(run, "validation_sim.u8"), np.uint8)
     n_img = min(n_img, len(x))
-    where = f"{os.path.basename(os.path.normpath(run))}, {n_img} images, weights in {weights}"
+    where = (f"{os.path.basename(os.path.normpath(run))}, {n_img} images, weights in {weights}"
+             + (", per layer" if per_layer else ""))
+    n_steps = body.count("SYMBEX_MARK(") - 1
 
     def write(src):
         open(os.path.join(src, "model_symbex.h"), "w").write(text)
         open(os.path.join(src, "vert_sizes.h"), "w").write(
             f"#pragma once\n#define VERT_MAX_IN {max(l['n_in'] for l in layers)}\n#define N_IMG {n_img}\n"
-            f"#define WHERE \"{where}\"\n")
+            f"#define WHERE \"{where}\"\n#define N_STEPS {n_steps}\n")
         with open(os.path.join(src, "vert_model.h"), "w") as f:
             f.write("#pragma once\n")
             for name, arr in data:
@@ -222,7 +247,15 @@ def parse(line):
                 ones_share=ones / max(calls, 1))
 
 
-def host(write, layers):
+def parse_steps(lines, r):
+    """the L0: / L1: lines (standard / vertical mean ticks per step) into r"""
+    for line in lines:
+        if line[:1] == "L" and line[2:3] == ":":
+            r["steps_standard" if line[1] == "0" else "steps_vertical"] = [int(v) for v in line[3:].split("|")]
+    return r
+
+
+def host(write, layers, per_layer=False):
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "src")
         os.makedirs(src)
@@ -232,11 +265,11 @@ def host(write, layers):
         write(src)
         open(os.path.join(src, "main.c"), "w").write(FIRMWARE)
         exe = os.path.join(d, "bench")
-        subprocess.run(["gcc", "-O2", "-DSYMBEX_HOST", "-I", src, "-I", os.path.join(src, "include"), "-o", exe,
+        subprocess.run(["gcc", "-O2", "-DSYMBEX_HOST"] + (["-DPER_LAYER"] if per_layer else []) + ["-I", src, "-I", os.path.join(src, "include"), "-o", exe,
                         os.path.join(src, "main.c")] + [os.path.join(src, n) for n in files], check=True)
         out = subprocess.run([exe], check=True, capture_output=True, text=True).stdout
     r = parse(next(l for l in out.splitlines() if l.startswith("M:")))
-    return r
+    return parse_steps(out.splitlines(), r)
 
 
 def read_results(port, board, where):
@@ -250,8 +283,14 @@ def read_results(port, board, where):
                 sys.exit(f"[X] the board runs another firmware: {line!r}, expected {where}")
             ready = True
         elif ready and line.startswith("M:"):
+            r, rest = parse(line), []
+            while time.time() - t0 < 120:                # the per-layer lines (if any) come before DONE
+                line = s.readline().decode(errors="replace").strip()
+                if line == "DONE":
+                    break
+                rest.append(line)
             s.close()
-            return parse(line)
+            return parse_steps(rest, r)
     s.close()
     sys.exit("[X] no results from the board in 120 s")
 
@@ -266,20 +305,24 @@ def main():
     ap.add_argument("--weights", choices=["flash", "ram"], default="flash", help="ram: -DSYMBEX_ROM= (every layer)")
     ap.add_argument("--no-upload", action="store_true", help="the firmware is already on the board")
     ap.add_argument("--host", action="store_true", help="build and run on this PC (portable C): the exactness check")
+    ap.add_argument("--per-layer", action="store_true",
+                    help="time every layer (both engines) at the header's SYMBEX_MARK points; results file _layers")
     a = ap.parse_args()
-    write, layers, where, memory = vertical_files(a.run, a.images, a.min_neurons, a.weights)
+    write, layers, where, memory = vertical_files(a.run, a.images, a.min_neurons, a.weights, a.per_layer)
     print("[*] vertical layers: " + ", ".join(f"{l['layer']} ({l['n_in']} -> {l['n_out']})" for l in layers))
     print(f"[*] model bytes standard {memory['model_bytes_standard']}, vertical {memory['model_bytes_vertical']}; "
           f"static RAM standard {memory['buffers_bytes_standard']}, vertical {memory['buffers_bytes_vertical']}")
     if a.host:
-        r = host(write, layers)
+        r = host(write, layers, a.per_layer)
         unit, per_us = "ns", 1000.0
     else:
-        tag = f"{os.path.basename(os.path.normpath(a.run))}_{a.board}" + ("_wram" if a.weights == "ram" else "")
+        tag = (f"{os.path.basename(os.path.normpath(a.run))}_{a.board}" + ("_wram" if a.weights == "ram" else "")
+               + ("_layers" if a.per_layer else ""))
         project = os.path.join(HERE, "runs", f"mlp_vertical_chip_{tag}")
         if not a.no_upload:
             write_project(project, a.port, a.board, a.weights, FIRMWARE, write, "mlp_vertical_chip",
-                          "-DSYMBEX_ROM=" if a.weights == "ram" else "")
+                          " ".join(f for f in ("-DSYMBEX_ROM=" if a.weights == "ram" else "",
+                                               "-DPER_LAYER" if a.per_layer else "") if f))
             flash(project, verbose=False, what=where)
         r = read_results(a.port, a.board, where)
         # Arduino's micros() on the Pico 2 (the kernel bench counts ns with its own timer)
@@ -291,6 +334,11 @@ def main():
     print(f"  median per image: standard {r['median_standard'] / per_us:.1f} us, vertical {r['median_vertical'] / per_us:.1f} us "
           f"({r['median_standard'] / r['median_vertical']:.2f}x); inputs of the vertical layers that were 1: "
           f"{100 * r['ones_share'] / sum(l['n_in'] for l in layers) * len(layers):.1f} % (mean)")
+    for eng in ("standard", "vertical"):
+        if f"steps_{eng}" in r:
+            st = r[f"steps_{eng}"]
+            print(f"  per layer, {eng:<8} (us, mean): " + " | ".join(
+                f"step {k}: {v / per_us:.1f} ({100 * v / sum(st):.0f} %)" for k, v in enumerate(st)))
     if r["equal_sim_standard"] != n or r["equal_sim_vertical"] != n:
         sys.exit("[X] not exact: the times are not trusted")
     if a.host:
@@ -306,7 +354,10 @@ def main():
         json.dump(dict(run=os.path.basename(os.path.normpath(a.run)), board=a.board, weights=a.weights, unit=unit,
                        vertical_layers=layers, **r, memory=memory,
                        median_standard_us=round(r["median_standard"] / per_us, 2),
-                       median_vertical_us=round(r["median_vertical"] / per_us, 2), provenance=prov), f, indent=1)
+                       median_vertical_us=round(r["median_vertical"] / per_us, 2),
+                       **({f"steps_{e}_us": [round(v / per_us, 2) for v in r[f"steps_{e}"]]
+                           for e in ("standard", "vertical") if f"steps_{e}" in r}),
+                       provenance=prov), f, indent=1)
     print(f"[*] -> {path}")
 
 
