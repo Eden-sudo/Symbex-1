@@ -96,3 +96,37 @@ chip). Exact: 200 / 200 both engines in all 9 builds (3 seeds x 3 widths).
 
 (us per image.) On the PC the generic C is also row-bound (rows 85-96 % of the first layer). This build does NOT
 run the S3 code (PIE needs the chip): it checks the generic HAL and the exported model on two vector widths.
+
+### Step 2-3 results (Dec 10, 2026): S3 and Hazard3 changed in lib_symbex, 3 seeds, exact
+
+Per-part, seed 42, flash, `--per-layer --first lib` (marks add a little):
+
+| chip | prepare + total | rows | threshold | first layer | note |
+|---|---|---|---|---|---|
+| S3 before | 66.9 | 191.9 | 10.2 | 269.0 | Dec 9 |
+| S3 after | 12.2 | 115.6 | 10.2 | 138.0 | PIE zip + pipelined rows |
+| M33 | 95 | 2249 | 84 | 2428 | rows 93 %: not changed |
+| Hazard3 before | 321 | 1857 | 72 | 2250 | bit planes split ~61 cycles / input |
+| Hazard3 after | 198 | 1866 | 68 | 2132 | 8 x 8 transpose (Hacker's Delight) |
+| ESP32 | 70.8 | 1889.8 | 15.3 | 1976.0 | rows 96 %: not changed |
+
+Whole network, 3 seeds (mean ± sd, us per image, median of 200 validation images; before = Dec 9 files
+mlp_vertical_chip_h128_512_s4*[_nodistill]_<board>[_wram].json, after = the same names + `_firstlib`):
+
+| chip | model | weights | standard before -> after | vertical before -> after |
+|---|---|---|---|---|
+| S3 | distilled | flash | 411.3 ± 0.0 -> 278.6 ± 0.1 (1.48x) | 292.5 ± 0.5 -> 174.8 ± 0.1 (1.67x) |
+| S3 | labels only | flash | 409.5 ± 0.1 -> 278.7 ± 0.1 (1.47x) | 293.0 ± 0.4 -> 174.8 ± 0.0 (1.68x) |
+| S3 | labels only | RAM | 409.5 ± 0.1 -> 278.7 ± 0.1 (1.47x) | 292.8 ± 0.0 -> 174.8 ± 0.0 (1.67x) |
+| Hazard3 | labels only | flash | 4292.7 ± 4.2 -> 4202.3 ± 0.6 (1.02x) | 3128.7 ± 34.0 -> 3004.0 ± 36.6 (1.04x) |
+| Hazard3 | labels only | RAM | 1338.7 ± 0.6 -> 1224.7 ± 0.6 (1.09x) | 1265.7 ± 3.5 -> 1158.0 ± 3.0 (1.09x) |
+
+All 15 new runs exact 200 / 200 (both engines). Rule: every gain > the larger sd -> both changes adopted.
+M33 and classic ESP32: not changed (their prepare + threshold are 4-7 % of the first layer; the rows are their own
+SWAR / usada8 arithmetic). PC tests (6 HALs) ALL OK after both changes; the Hazard3 transpose also checked against
+the definition on 20000 random sizes (scratch test).
+
+Open: (1) the S3 vertical net is 174.8 us without marks but 161.1 us with them (seed 42; the Dec 9 library gave the
+same time both ways): not understood, the loop addresses are the same mod 16; the reported number is the one
+without marks. (2) The S3 is still ~25 us from pipe2 (149.7): the total (C loop in ops/symbex_and.c) and the
+threshold not fused. (3) The old S3 RAM files for seeds 43 / 44 (distilled) do not exist: not compared.
