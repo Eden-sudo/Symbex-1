@@ -100,7 +100,7 @@ int8 in a small scratch buffer before each kernel call (flash) or once, at the f
 | Chip | Flash | RAM | Model | RAM (flash / RAM) |
 |---|---|---|---|---|
 | ESP32-S3 | 6.836 | 0.251 | 91.1 KB | 11.1 / 178.1 KB |
-| ESP32 | 24.722 | not measured | 91.1 KB | 10.8 KB |
+| ESP32 | 24.722 | --¹ | 91.1 KB | 10.8 KB |
 
 ### 4. INT2
 
@@ -113,6 +113,10 @@ The same as INT4, with 2-bit codes (levels -1, 0, +1).
 
 With the weights in RAM, INT4 and INT2 run exactly as INT8 (they are unpacked to int8): fewer bits save flash, not
 time or RAM.
+
+¹ Measurement rule (December 10, 2026): every rung is measured with the weights in flash, on every chip; the RAM
+variant is measured for the main comparison only (INT8 TFLite and SYMBEX). In RAM, INT4 and INT2 run as INT8, so the
+rows above that exist (S3, INT2 on the ESP32) were measured earlier and are kept; no new INT4 / INT2 RAM runs.
 
 ### 5. Binary, SYMBEX: two engines
 
@@ -197,16 +201,17 @@ ms; flash / RAM. Every row is 100 % equal to its PC reference.
 | Chip | FP32 | INT8 TFLite | INT8 ESP-NN | INT4 | INT2 | **SYMBEX** (engine) |
 |---|---|---|---|---|---|---|
 | ESP32-S3 | 45.363 / -- | 11.453 / 0.375 | 11.289 / 0.255 | 6.836 / 0.251 | 9.577 / 0.251 | **0.293 / 0.293** (vertical) |
-| ESP32 | 90.230 / -- | 31.095 / -- | 30.506 / -- | 24.722 / n.m. | 21.946 / 8.148 | **2.325 / 1.930** (vertical) |
+| ESP32 | 90.230 / -- | 31.095 / -- | 30.506 / -- | 24.722 / n.r. | 21.946 / 8.148 | **2.325 / 1.930** (vertical) |
 | Pico 2, Cortex-M33 | 69.681 / -- | 31.347 / 2.897 | -- | -- | -- | **3.249 / 1.391** (vertical) |
 | Pico 2, Hazard3 | 182.571 / -- | 37.532 / 9.613 | -- | -- | -- | **3.129 / 1.266** (vertical) |
 
-(-- does not fit or does not exist for that chip; n.m. not measured.)
+(-- does not fit or does not exist for that chip; n.r. not run: INT4 in RAM runs as INT8, see the measurement rule
+in section 4.)
 
 - **Weights in flash: SYMBEX is the fastest on every chip**, 39x faster than TFLite INT8 on the S3, 13x on the ESP32,
   9.6x on the M33, 12x on Hazard3, and 23x faster than the fastest low-bit integer model (INT4) on the S3.
 - **Weights in RAM:** SYMBEX is faster than TFLite INT8 on every chip (S3 1.28x, M33 2.1x, Hazard3 7.6x) and is the
-  fastest that fits on the classic ESP32 (4.2x faster than INT2; INT8 does not fit, INT4 not measured). **On the S3,
+  fastest that fits on the classic ESP32 (4.2x faster than INT2; INT8 does not fit, INT4 in RAM not run, it would run as INT8). **On the S3,
   ESP-NN called directly is faster** (0.251 vs 0.293 ms), with about 5x more RAM (178 KB vs about 35 KB).
 - **Accuracy is the cost:** binary is 2.5 points below INT8 QAT on test (87.51 vs 89.97 %), 1.3 below INT2.
 - Speed across tables mixes two firmwares (TFLite and low-bit: 1,000 images; vertical: 200 / 100 images). Within each
