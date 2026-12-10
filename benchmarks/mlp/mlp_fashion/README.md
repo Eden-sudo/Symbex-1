@@ -42,7 +42,8 @@ and the model itself in the RAM column).
 
 INT8 TFLite (the official converter, post-training, no seeds): 88.60 % on the 1,000 validation images the chips run
 (FP32 TFLite: 88.50 % on the same images). Post-training quantization without retraining (test): INT8 88.83, INT4
-88.50, INT2 57.39 % (INT2 needs QAT). Files: `results/lowbit/lowbit_h128_512_nodistill.json`,
+88.50, INT2 57.39 % (INT2 needs QAT). INT8 ESP-DL (esp-ppq post-training, calibrated on 1,000 training images,
+section 2): validation 88.68, test 88.93 %. Files: `results/lowbit/lowbit_h128_512_nodistill.json`,
 `results/sizing/reproduce_2026-12-09/`, `results/tflite/`.
 
 ### 1. FP32 (the reference)
@@ -91,6 +92,20 @@ in loose until December 9, 2026; it is now pinned (1.6.0) and every ESP result r
 TFLite's RAM is its arena (+ the model copy in the RAM column). The ESP-NN rows are seed 42 (latency depends on the
 shape, not on the weights). On the classic ESP32 neither INT8 model fits in RAM (TFLite: no 191 KB block for the
 copy; ESP-NN: DRAM overflowed by 14 KB).
+
+**ESP-DL, Espressif's own framework** (`fashion_espdl.py`, December 10, 2026). The same FP32 model, quantized after
+training by esp-ppq 1.3.16 (Espressif's quantizer, default setting, nothing tuned, calibrated on 1,000 training
+images), run by ESP-DL 3.3.16. Every output (all 10 int8 values) on the chip equals esp-ppq's simulation on the PC,
+1,000 / 1,000 images. Following the measurement rule, the classic ESP32 runs it in flash only; the S3 RAM case is kept
+because it is where SYMBEX loses.
+
+| Chip | Flash | RAM | Model | RAM (flash / RAM) |
+|---|---|---|---|---|
+| ESP32-S3 | 11.333 | 0.251 | 172.2 KB | 8.4 / 173.3 KB |
+| ESP32 | 26.277 | not run | 172.1 KB | 8.3 KB |
+
+RAM here is the internal memory ESP-DL takes when it builds the model (buffers, plus the weights in the RAM column) +
+about 1 KB of stack. Files: `results/espdl/`.
 
 ### 3. INT4
 
@@ -198,21 +213,23 @@ SYMBEX times are the same with the weights in flash and in RAM (±0.5 µs). ¹ W
 
 ms; flash / RAM. Every row is 100 % equal to its PC reference.
 
-| Chip | FP32 | INT8 TFLite | INT8 ESP-NN | INT4 | INT2 | **SYMBEX** (engine) |
-|---|---|---|---|---|---|---|
-| ESP32-S3 | 45.363 / -- | 11.453 / 0.375 | 11.289 / 0.255 | 6.836 / 0.251 | 9.577 / 0.251 | **0.293 / 0.293** (vertical) |
-| ESP32 | 90.230 / -- | 31.095 / -- | 30.506 / -- | 24.722 / n.r. | 21.946 / 8.148 | **2.325 / 1.930** (vertical) |
-| Pico 2, Cortex-M33 | 69.681 / -- | 31.347 / 2.897 | -- | -- | -- | **3.249 / 1.391** (vertical) |
-| Pico 2, Hazard3 | 182.571 / -- | 37.532 / 9.613 | -- | -- | -- | **3.129 / 1.266** (vertical) |
+| Chip | FP32 | INT8 TFLite | INT8 ESP-NN | INT8 ESP-DL | INT4 | INT2 | **SYMBEX** (engine) |
+|---|---|---|---|---|---|---|---|
+| ESP32-S3 | 45.363 / -- | 11.453 / 0.375 | 11.289 / 0.255 | 11.333 / 0.251 | 6.836 / 0.251 | 9.577 / 0.251 | **0.293 / 0.293** (vertical) |
+| ESP32 | 90.230 / -- | 31.095 / -- | 30.506 / -- | 26.277 / n.r. | 24.722 / n.r. | 21.946 / 8.148 | **2.325 / 1.930** (vertical) |
+| Pico 2, Cortex-M33 | 69.681 / -- | 31.347 / 2.897 | -- | -- | -- | -- | **3.249 / 1.391** (vertical) |
+| Pico 2, Hazard3 | 182.571 / -- | 37.532 / 9.613 | -- | -- | -- | -- | **3.129 / 1.266** (vertical) |
 
-(-- does not fit or does not exist for that chip; n.r. not run: INT4 in RAM runs as INT8, see the measurement rule
-in section 4.)
+(-- does not fit or does not exist for that chip; n.r. not run, by the measurement rule in section 4: INT4 in RAM
+runs as INT8, and ESP-DL is measured in RAM only on the S3.)
 
 - **Weights in flash: SYMBEX is the fastest on every chip**, 39x faster than TFLite INT8 on the S3, 13x on the ESP32,
-  9.6x on the M33, 12x on Hazard3, and 23x faster than the fastest low-bit integer model (INT4) on the S3.
+  9.6x on the M33, 12x on Hazard3, and 23x faster than the fastest low-bit integer model (INT4) on the S3. Against
+  ESP-DL, Espressif's own framework: 39x on the S3, 11x on the ESP32.
 - **Weights in RAM:** SYMBEX is faster than TFLite INT8 on every chip (S3 1.28x, M33 2.1x, Hazard3 7.6x) and is the
   fastest that fits on the classic ESP32 (4.2x faster than INT2; INT8 does not fit, INT4 in RAM not run, it would run as INT8). **On the S3,
-  ESP-NN called directly is faster** (0.251 vs 0.293 ms), with about 5x more RAM (178 KB vs about 35 KB).
+  ESP-NN called directly and ESP-DL are faster** (both 0.251 vs 0.293 ms, 1.17x), with about 5x more RAM (178 /
+  173 KB vs about 35 KB).
 - **Accuracy is the cost:** binary is 2.5 points below INT8 QAT on test (87.51 vs 89.97 %), 1.3 below INT2.
 - Speed across tables mixes two firmwares (TFLite and low-bit: 1,000 images; vertical: 200 / 100 images). Within each
   table the comparison is like for like.
@@ -652,6 +669,11 @@ python fashion_tflite.py --shape 128-512 --board s3 --port /dev/ttyACM0 --usb --
 
 # INT8 / INT4 / INT2 on ESP-NN called directly (ESP32s, seed 42)
 python fashion_lowbit.py --shape 128-512 --no-distill --chip-only --board s3 --port /dev/ttyACM0 --usb --weights ram
+
+# INT8 ESP-DL (esp-ppq in its own environment, see the docstring of fashion_espdl.py; PC, then each chip)
+python fashion_espdl.py --shape 128-512 --ppq-python /path/to/env_espdl/bin/python
+python fashion_espdl.py --shape 128-512 --ppq-python /path/to/env_espdl/bin/python --board s3 --port /dev/ttyACM0 --usb --weights both
+python fashion_espdl.py --shape 128-512 --ppq-python /path/to/env_espdl/bin/python --board esp32 --port /dev/ttyUSB0
 
 # SYMBEX standard engine (each seed; --weights flash | ram; --popcount lut16 on the Pico 2)
 python ../../../tools/chip_test.py runs/sizing/h128_512_s42_nodistill --board s3 --port /dev/ttyACM0 --usb --popcount swar --weights ram

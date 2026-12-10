@@ -21,6 +21,7 @@ weights copied into internal RAM). Measurement rule (Dec 10, 2026): flash on eve
 Environment (once):
   python3.12 -m venv /data/agent_work/env_espdl   # any folder
   /data/agent_work/env_espdl/bin/pip install "esp-ppq[cpu]==1.3.16" --extra-index-url https://download.pytorch.org/whl/cpu
+  ~/.platformio/penv/.espidf-6.1.0/bin/python -m pip install pyyaml   # ESP-DL's build step needs it (first build)
 Run (from env_bench):
   python fashion_espdl.py --shape 128-512 --ppq-python /data/agent_work/env_espdl/bin/python            # PC only
   python fashion_espdl.py --shape 128-512 --ppq-python ... --board s3 --port /dev/ttyACM0 --usb --weights both
