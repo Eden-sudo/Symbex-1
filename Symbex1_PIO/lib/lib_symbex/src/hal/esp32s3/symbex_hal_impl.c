@@ -391,6 +391,29 @@ void symbex_u8_prepare(const uint8_t* x, int n_inputs, uint8_t* workspace, int n
     }
 }
 
+/* After symbex_u8_prepare, inputs 16 g .. 16 g + 15 sit in workspace bytes 16 g .. 16 g + 15 in both layouts, and the
+   rest is 0: with PIE, ceil(n_inputs / 16) vectors times a vector of ones into ACCX (2 instructions per 16 inputs). */
+int32_t symbex_u8_total(const uint8_t* x, int n_inputs, const uint8_t* workspace, int n_words) {
+#if !defined(SYMBEX_HAL_TEST_NO_PIE)
+    const int groups = (n_inputs + 15) >> 4;
+    if (is_aligned16(workspace) && groups <= n_words * 2) {
+        const uint8_t* pw = workspace;
+        const uint8_t* po = and_ones;
+        uint32_t acc;
+        __asm__ __volatile__ ("ee.zero.accx \n\t ee.vld.128.ip q7, %[po], 0 \n\t"
+                              "loopgtz %[n], 1f \n\t"
+                              "ee.vld.128.ip q0, %[pw], 16 \n\t ee.vmulas.u8.accx q0, q7 \n\t"
+                              "1: \n\t rur.accx_0 %[acc] \n\t"
+                              : [pw] "+r"(pw), [po] "+r"(po), [acc] "=r"(acc) : [n] "r"(groups) : "memory");
+        return (int32_t)acc;
+    }
+#endif
+    (void)workspace; (void)n_words;
+    int32_t s = 0;
+    for (int i = 0; i < n_inputs; i++) s += x[i];
+    return s;
+}
+
 #if !defined(SYMBEX_HAL_TEST_NO_PIE)
 /* PIE sum of one row (interleaved workspace, aligned row): q6 = selector, q7 = ones must already be loaded */
 static inline int32_t u8_pie(const uint8_t* workspace, const uint32_t* w, int n_words) {

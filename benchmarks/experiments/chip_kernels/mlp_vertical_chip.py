@@ -105,9 +105,8 @@ SYMBEX_FAST_CODE static void pipe_rows(const uint8_t* work, const uint32_t* w, i
 #endif
 static void first_layer(const uint8_t* x, uint32_t* out_bits) {
     FIRST_MARK(0);
-    int32_t total = 0;
-    for (int i = 0; i < FIRST_N; i++) total += x[i];
     symbex_u8_prepare(x, FIRST_N, first_work, FIRST_STRIDE);
+    const int32_t total = symbex_u8_total(x, FIRST_N, first_work, FIRST_STRIDE);   /* the library's (PIE on the S3) */
     FIRST_MARK(1);
 #if FIRST_METHOD == 2 && defined(VERT_PIE)
     pipe_rows(first_work, symbex_mlp_w0, FIRST_STRIDE, FIRST_M, first_raw);
@@ -769,6 +768,9 @@ def main():
     ap.add_argument("--first", choices=sorted(FIRST_METHODS),
                     help="the second function's uint8 first layer: lib (the library's, in parts), pipe (idea 1), "
                          "vert (idea 2); results file _first<method>")
+    ap.add_argument("--tag", default="",
+                    help="suffix added to the results file (and the firmware folder), e.g. after a library change: "
+                         "the earlier files are never overwritten")
     a = ap.parse_args()
     write, layers, where, memory = vertical_files(a.run, a.images, a.min_neurons, a.weights, a.per_layer, a.first)
     print("[*] vertical layers: " + ", ".join(f"{l['layer']} ({l['n_in']} -> {l['n_out']})" for l in layers))
@@ -779,8 +781,11 @@ def main():
         unit, per_us = "ns", 1000.0
     else:
         tag = (f"{os.path.basename(os.path.normpath(a.run))}_{a.board}" + ("_wram" if a.weights == "ram" else "")
-               + ("_layers" if a.per_layer else "") + (f"_first{a.first}" if a.first else ""))
+               + ("_layers" if a.per_layer else "") + (f"_first{a.first}" if a.first else "")
+               + (f"_{a.tag}" if a.tag else ""))
         project = os.path.join(HERE, "runs", f"mlp_vertical_chip_{tag}")
+        if os.path.exists(os.path.join(HERE, "results", f"mlp_vertical_chip_{tag}.json")):
+            sys.exit(f"[X] results/mlp_vertical_chip_{tag}.json exists: give another --tag (never overwritten)")
         if not a.no_upload:
             write_project(project, a.port, a.board, a.weights, FIRMWARE, write, "mlp_vertical_chip",
                           " ".join(f for f in ("-DSYMBEX_ROM=" if a.weights == "ram" else "",
@@ -816,6 +821,8 @@ def main():
     prov = provenance(cpu_mhz=BOARD_MHZ.get(a.board), platform=platformio_packages(project))
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
     path = os.path.join(HERE, "results", f"mlp_vertical_chip_{tag}.json")
+    if os.path.exists(path):
+        sys.exit(f"[X] {path} exists: give another --tag (results are never overwritten)")
     with open(path, "w") as f:
         json.dump(dict(run=os.path.basename(os.path.normpath(a.run)), board=a.board, weights=a.weights, unit=unit,
                        vertical_layers=layers, first_layer=a.first, **r, memory=memory,

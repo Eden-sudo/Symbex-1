@@ -151,3 +151,28 @@ engine is unchanged (66.85 k cycles both ways): the library's own `symbex_and_in
 So the vertical numbers in the `_firstlib` files are real for that C, but ~13 us depend on how GCC compiles a
 plain C sum: a fragile result. The fix is the open item (2): the total with PIE (asm, layout-proof). ESTIMATE: 784
 bytes at 16 per instruction ~0.3 us instead of ~10-13 us, both engines; to be measured with the rule.
+
+### Open item (2), first half: the input total with PIE in lib_symbex (Dec 10, 2026)
+
+New HAL function `symbex_u8_total(x, n_inputs, workspace, n_words)` (hal/symbex_hal.h), called after
+symbex_u8_prepare: portable C over x on every chip but the S3 (hal/generic, also built for the RP2350); on the S3,
+`ee.vld.128.ip` + `ee.vmulas.u8.accx` with a vector of ones over the prepared workspace (a `loopgtz`, 2 instructions per
+16 inputs; any layout works: inputs 16 g .. 16 g + 15 stay in bytes 16 g .. 16 g + 15, the rest is 0).
+`symbex_and_input_u8` (ops/symbex_and.c) and the harness's `--first lib` use it. symbex_bool1d keeps its running sum
+(not changed). run_tests.py checks the total in the u8 HAL test: 6 HALs ALL OK; pytest 1304 passed; PC --host exact.
+mlp_vertical_chip.py: new `--tag` (results file suffix) and it refuses to overwrite an existing results file.
+
+S3, 3 seeds, median of 200 validation images, us (before = `_firstlib`, after = `_firstlib_total`), all exact 200 / 200:
+
+| model | weights | standard before -> after | vertical before -> after |
+|---|---|---|---|
+| distilled | flash | 278.6 ± 0.09 -> 270.1 ± 0.09 | 174.8 ± 0.09 -> 153.2 ± 0.08 (1.14x) |
+| distilled | RAM | 278.6 ± 0.09 -> 270.1 ± 0.09 | 174.5 ± 0.48 -> 153.0 ± 0.48 |
+| labels only | flash | 278.7 ± 0.11 -> 270.1 ± 0.11 | 174.8 ± 0.04 -> 153.3 ± 0.03 |
+| labels only | RAM | 278.7 ± 0.10 -> 270.1 ± 0.11 | 174.8 ± 0.03 -> 153.3 ± 0.03 |
+
+Rule passed (gain >> larger sd): adopted. The vertical gain (21.5 us) is larger than the standard one (8.5 us) because
+the harness's C sum was the slow branch loop (item 1). With marks (seed 42, `_layers_firstlib_total`): 152.6 us vs
+153.2 without: the marks difference is gone. Parts: prepare + total 3.1 us (was 12.2), rows 116.1, threshold 10.2.
+pipe2 (149.7 us) is now 3.5 us away (the threshold not fused). Other chips: same C as before, moved into a HAL
+function: not re-measured here (the Conv1D runs on Hazard3 come next).

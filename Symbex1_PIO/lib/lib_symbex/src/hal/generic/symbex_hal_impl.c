@@ -378,6 +378,14 @@ void symbex_and_planes_rows(const uint32_t* planes, int k, int low, const uint32
 #endif
 }
 
+/* every chip but the ESP32-S3 (the RP2350 and SYMBEX_U8_EXTERNAL builds too): the plain sum over x */
+int32_t symbex_u8_total(const uint8_t* x, int n_inputs, const uint8_t* workspace, int n_words) {
+    (void)workspace; (void)n_words;
+    int32_t s = 0;
+    for (int i = 0; i < n_inputs; i++) s += x[i];
+    return s;
+}
+
 #if !defined(SYMBEX_HAL_RP2350) && !defined(SYMBEX_U8_EXTERNAL)   /* the RP2350 has its own: hal/rp2350/ */
 void symbex_u8_prepare(const uint8_t* x, int n_inputs, uint8_t* workspace, int n_words) {
     const int bytes = n_words * 32;                      /* natural order, zero padding */

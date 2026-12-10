@@ -26,9 +26,8 @@ void symbex_and_raw(const uint32_t* a, uint16_t n_in, const uint32_t* w, uint16_
 
 void symbex_and_input_u8(const uint8_t* x, uint16_t n_in, const uint32_t* w, uint16_t stride, uint16_t n_out,
                          uint8_t* work, int32_t* raw) {
-    int32_t total = 0;
-    for (uint16_t i = 0; i < n_in; i++) total += x[i];
     symbex_u8_prepare(x, n_in, work, stride);
+    const int32_t total = symbex_u8_total(x, n_in, work, stride);
     symbex_u8_sum_bits_rows(work, n_in, w, stride, n_out, raw);
     for (uint16_t j = 0; j < n_out; j++) raw[j] = 2 * raw[j] - total;
 }
