@@ -130,3 +130,24 @@ Open: (1) the S3 vertical net is 174.8 us without marks but 161.1 us with them (
 same time both ways): not understood, the loop addresses are the same mod 16; the reported number is the one
 without marks. (2) The S3 is still ~25 us from pipe2 (149.7): the total (C loop in ops/symbex_and.c) and the
 threshold not fused. (3) The old S3 RAM files for seeds 43 / 44 (distilled) do not exist: not compared.
+
+### Open item (1) solved: the 13.6 us "marks" difference on the S3 (Dec 10, 2026, seed 42, flash)
+
+Not the marks and not the cache. Tests on a copy of the no-marks firmware (runs/align_test, gitignored), each one
+change only, vertical median of 200 images:
+
+| firmware | vertical (cycles) | us |
+|---|---|---|
+| no marks (the reported file) | 41921 | 174.7 |
+| + every flash weight array aligned to 64 B (was 16 mod 32, marks build 0 mod 32) | 41921 | 174.7 |
+| + SYMBEX_MARK = empty `asm volatile("" ::: "memory")`, all 4 marks, no counter read | 38796 | 161.7 |
+| + that barrier at mark 0 only (before the first layer) | 38796 | 161.7 |
+| + at mark 1, 2 or 3 only | 41919 | 174.7 |
+
+Cause, from the disassembly of app_main: the harness's `first_layer` (mlp_vertical_chip.py, FIRST_METHOD lib) sums
+the 784 inputs in a C loop. Without the barrier GCC emits it as `l8ui / addi / add / addi / bnez` (a branch loop);
+with it, as a zero-overhead `loop` of 3 instructions. ~4 cycles x 784 = 3136 cycles, the measured 3125. The standard
+engine is unchanged (66.85 k cycles both ways): the library's own `symbex_and_input_u8` already gets a `loop`.
+So the vertical numbers in the `_firstlib` files are real for that C, but ~13 us depend on how GCC compiles a
+plain C sum: a fragile result. The fix is the open item (2): the total with PIE (asm, layout-proof). ESTIMATE: 784
+bytes at 16 per instruction ~0.3 us instead of ~10-13 us, both engines; to be measured with the rule.
