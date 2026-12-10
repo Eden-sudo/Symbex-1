@@ -154,6 +154,11 @@ def main():
                                      + ("_coderam" if args.code == "ram" else "")
                                      + ("_fastflash" if args.flash_config == "fast" else "")
                                      + ("_energy" if args.energy else "") + ".json")
+    # where the measurement came from: day, commits, toolchain, clock (tools/compiler_core/chip/provenance.py)
+    from compiler_core.chip.core import BOARD_MHZ
+    from compiler_core.chip.provenance import platformio_packages, provenance
+    res["provenance"] = provenance(cpu_mhz=BOARD_MHZ.get(args.board),
+                                   platform=platformio_packages(os.path.join(args.folder, f"chip_{args.board}")))
     with open(path, "w") as f:
         json.dump(res, f, indent=1)
     print(f"\n[*] -> {path}")

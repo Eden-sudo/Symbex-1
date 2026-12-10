@@ -1,0 +1,26 @@
+{
+ "seed": 42,
+ "seeds": 3,
+ "epochs": 15,
+ "distill": true,
+ "costs": {},
+ "rows": [
+  {
+   "shape": "784-128-512-10",
+   "h1": 128,
+   "h2": 512,
+   "seeds": 3,
+   "val": 87.76666666666667,
+   "val_sd": 0.24551533104427062,
+   "test": 86.98666666666666,
+   "test_sd": 0.08736894948054237,
+   "weight_kb": 20.875,
+   "flash_kb": 27.28125,
+   "ms_predicted": {},
+   "ms_measured": {},
+   "fp32_sha256": "86a2c40513ed4f7f530b72aac9ac8dff12acc9ca9f7142615a26ba98e04ad41a",
+   "ms": {},
+   "pareto": false
+  }
+ ]
+}

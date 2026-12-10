@@ -1,0 +1,39 @@
+{
+ "board": "esp32",
+ "hal": "generic: SWAR fallback in software",
+ "popcount": "swar",
+ "weights": "flash",
+ "first_layer": "mask",
+ "engine": "standard",
+ "n": 1000,
+ "equal_simulation": 100.0,
+ "accuracy": 88.3,
+ "median_ms": 3.404,
+ "min_ms": 3.402,
+ "layers": [
+  {
+   "step": "layer 0: 784 -> 128 (uint8 x 1 bit, AND) + thresholds",
+   "median_ms": 2.453
+  },
+  {
+   "step": "layer 1: 128 -> 512 (1 bit x 1 bit, AND) + thresholds",
+   "median_ms": 0.92
+  },
+  {
+   "step": "layer 2: 512 -> 10 (1 bit x 1 bit, AND) + argmax",
+   "median_ms": 0.0405
+  }
+ ],
+ "ram": {
+  "buffers": 3168,
+  "input_bytes": 784,
+  "popcount_table": 0,
+  "stack_used": 536,
+  "weights_in_ram": 0,
+  "code_in_ram": 0,
+  "total": 4488
+ },
+ "model_flash": 27936,
+ "code": "flash",
+ "flash_config": "default"
+}

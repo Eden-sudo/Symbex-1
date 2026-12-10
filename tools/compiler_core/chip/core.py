@@ -18,6 +18,9 @@ AVR_BOARDS = {"uno"}                       # Arduino framework, ATmega328P: no E
 PICO_BOARDS = {"pico2_arm", "pico2_riscv"}  # Raspberry Pi Pico 2 (RP2350), Arduino-Pico core: Cortex-M33 or Hazard3
 BOARD_MHZ = {"esp32": 240, "s3": 240, "uno": 16, "pico2_arm": 150, "pico2_riscv": 150}
 FIRMWARE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "firmware")
+# ESP-IDF managed components pinned to the version of the measurements: a loose "*" takes the newest one at build
+# time (esp-nn 1.4.1 -> 1.6.0 between Oct and Dec 2026 made TFLite Micro INT8 2.4x faster on the S3, weights in RAM)
+COMPONENT_VERSIONS = {"espressif/esp-nn": "==1.6.0"}
 
 # lib_symbex sources by short name: name in the project -> path inside lib_symbex
 LIB_SOURCES = {
@@ -78,7 +81,11 @@ def write_project(project_dir, board, port, sources, firmware, defines=None, ext
                 + ' INCLUDE_DIRS "." "include")\n')
     if components:
         with open(os.path.join(src, "idf_component.yml"), "w") as f:
-            f.write("dependencies:\n" + "".join(f'  {c}: "*"\n' for c in components))
+            f.write("dependencies:\n" + "".join(f'  {c}: "{COMPONENT_VERSIONS.get(c, "*")}"\n' for c in components))
+        lock = os.path.join(project_dir, "dependencies.lock")
+        if os.path.exists(lock) and any(f"version: {v.lstrip('=')}" not in open(lock).read()
+                                        for c, v in COMPONENT_VERSIONS.items() if c in components):
+            os.remove(lock)                                # a pin change must resolve again
     with open(os.path.join(project_dir, "platformio.ini"), "w") as f:
         f.write(f"[env:{BOARDS[board]}]\nplatform = espressif32\nboard = {BOARDS[board]}\nframework = espidf\n"
                 f"monitor_speed = 115200\nupload_port = {port}\n"

@@ -1,0 +1,50 @@
+{
+ "board": "s3",
+ "model_ram": false,
+ "n": 1000,
+ "shape": "784-128-512-10",
+ "precision": "int8",
+ "accuracy": 88.6,
+ "equal_pc": 100.0,
+ "median_ms": 11.4965,
+ "min_ms": 11.485,
+ "arena_kb": 6.65234375,
+ "flash_kb": 186.9765625,
+ "ops": [
+  {
+   "op": "FULLY_CONNECTED",
+   "mean_us": 6614.438541666666,
+   "median_us": 6613.833333333333
+  },
+  {
+   "op": "FULLY_CONNECTED",
+   "mean_us": 4470.651429166667,
+   "median_us": 4470.291666666667
+  },
+  {
+   "op": "FULLY_CONNECTED",
+   "mean_us": 350.4398791666666,
+   "median_us": 350.28333333333336
+  }
+ ],
+ "ops_sum_mean_us": 11435.529849999999,
+ "provenance": {
+  "date": "2026-12-09",
+  "commit": "fec45dad6bbd",
+  "lib_commit": "432d59fe7ca2",
+  "lib_dirty": false,
+  "fp32_sha256": "86a2c40513ed4f7f530b72aac9ac8dff12acc9ca9f7142615a26ba98e04ad41a",
+  "cpu_mhz": 240,
+  "platform": [
+   "espressif/esp-nn @ 1.6.0",
+   "espressif/esp-tflite-micro @ 1.4.1",
+   "espressif32 @ 7.1.3",
+   "framework-arduinoespressif32 @ 4.20017.260907+sha.dcc1105b",
+   "framework-espidf @ 4.60100.0",
+   "toolchain-esp32ulp @ 1.23800.240113",
+   "toolchain-riscv32-esp @ 15.2.0+20251204",
+   "toolchain-xtensa-esp-elf @ 15.2.0+20251204"
+  ],
+  "tflm": "esp-tflite-micro 1.4.1"
+ }
+}

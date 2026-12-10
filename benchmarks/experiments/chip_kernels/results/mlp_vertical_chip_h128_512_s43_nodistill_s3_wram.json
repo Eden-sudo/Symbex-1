@@ -1,0 +1,47 @@
+{
+ "run": "h128_512_s43_nodistill",
+ "board": "s3",
+ "weights": "ram",
+ "unit": "cycles",
+ "vertical_layers": [
+  {
+   "layer": 1,
+   "n_in": 128,
+   "n_out": 512
+  }
+ ],
+ "images": 200,
+ "equal_sim_standard": 200,
+ "equal_sim_vertical": 200,
+ "standard_equals_vertical": 200,
+ "correct_vertical": 180,
+ "median_standard": 98302,
+ "min_standard": 98149,
+ "median_vertical": 70268,
+ "min_vertical": 69631,
+ "ones_share": 37.725,
+ "memory": {
+  "model_bytes_standard": 27936,
+  "model_bytes_vertical": 24672,
+  "buffers_bytes_standard": 3168,
+  "buffers_bytes_vertical": 9832,
+  "note": "model = the SYMBEX_ROM arrays (flash, or RAM with --weights ram); buffers = static RAM: symbex_mlp_infer's (SYMBEX_MLP_BYTES_BUFFERS) + the vertical kernel's, counted from the code"
+ },
+ "median_standard_us": 409.59,
+ "median_vertical_us": 292.78,
+ "provenance": {
+  "date": "2026-12-09",
+  "commit": "213632d6f41e",
+  "lib_commit": "432d59fe7ca2",
+  "lib_dirty": false,
+  "cpu_mhz": 240,
+  "platform": [
+   "espressif32 @ 7.1.3",
+   "framework-arduinoespressif32 @ 4.20017.260907+sha.dcc1105b",
+   "framework-espidf @ 4.60100.0",
+   "toolchain-esp32ulp @ 1.23800.240113",
+   "toolchain-riscv32-esp @ 15.2.0+20251204",
+   "toolchain-xtensa-esp-elf @ 15.2.0+20251204"
+  ]
+ }
+}

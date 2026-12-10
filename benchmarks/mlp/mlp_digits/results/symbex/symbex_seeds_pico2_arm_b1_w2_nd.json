@@ -16,7 +16,7 @@
    "latency_ms": 0.396,
    "equal": 100.0,
    "ram_kb": 2.0546875,
-   "other_latency_ms": 0.475
+   "other_latency_ms": 0.473
   },
   {
    "seed": 43,
@@ -26,10 +26,10 @@
    "flash_kb": 5.46875,
    "arithmetic": "and",
    "chip_accuracy": 95.0,
-   "latency_ms": 0.3965,
+   "latency_ms": 0.397,
    "equal": 100.0,
    "ram_kb": 2.0546875,
-   "other_latency_ms": 0.4765
+   "other_latency_ms": 0.476
   },
   {
    "seed": 44,
@@ -39,14 +39,14 @@
    "flash_kb": 5.46875,
    "arithmetic": "and",
    "chip_accuracy": 93.05555555555556,
-   "latency_ms": 0.395,
+   "latency_ms": 0.3945,
    "equal": 100.0,
    "ram_kb": 2.0546875,
-   "other_latency_ms": 0.474
+   "other_latency_ms": 0.476
   }
  ],
  "val_accuracy": "92.25 +- 0.20",
  "test_accuracy": "94.54 +- 1.31",
- "latency_ms": "0.396 +- 0.001",
+ "latency_ms": "0.40 +- 0.00",
  "chip_accuracy": "94.54 +- 1.31"
 }
