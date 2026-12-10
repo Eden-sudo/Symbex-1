@@ -1,0 +1,82 @@
+# Logbook: the uint8 first layer (pipe2 into lib_symbex)
+
+Branch `perf/first-layer` (from bench/fashion-close f8cf86e). Newest entry last.
+
+## Goal (December 10, 2026)
+
+The S3 experiment `pipe2` (mlp_vertical_chip.py, commit fec45da) runs Fashion's first layer (784 -> 128, uint8 x
+1-bit) in 126.0 us instead of the library's 269.0 us; the whole vertical MLP 149.7 ± 0.4 vs 292.7 us (1.96x, 3
+seeds, exact). The Fashion tables compare the current Espressif kernels (esp-nn 1.6.0, ESP-DL 3.3.16) with this
+older SYMBEX kernel. Before any table is final:
+
+1. find which parts of pipe2 make it fast;
+2. try those parts on the other chips (ESP32, Pico 2 M33, Pico 2 Hazard3);
+3. put the winners into lib_symbex;
+4. measure Fashion again with the library (both engines, every chip, 3 seeds, new files: old results stay);
+5. update the Fashion tables, then Digits.
+
+## Rule (written before measuring)
+
+- Exact: 100 % of the images equal to the integer simulation, on the PC and on every chip.
+- A chip adopts a change only if the whole network is faster by more than the larger standard deviation, 3 seeds,
+  weights in flash. A change that does not win on a chip is reported too, with the numbers.
+- No header format change unless it is needed; if it is, new fields last, 0 = old behavior (format rule of Nov 3).
+
+## Step 1: why pipe2 is fast (S3, seed 42, flash, from the Dec 9 runs; no new measurement)
+
+The --per-layer runs already split the first layer into parts (results/mlp_vertical_chip_h128_512_s42_s3_layers_first*.json):
+
+| method | prepare + total | rows | threshold | first layer | whole net (vertical) |
+|---|---|---|---|---|---|
+| lib (library) | 66.86 | 191.88 | 10.19 | 268.97 | 292.62 |
+| pipe (pipelined loop only) | 66.86 | 131.95 | 10.22 | 209.07 | 232.09 |
+| pipe2 (all three) | 0.46 | 120.13 (+ bits) | 5.38 | 126.00 | 149.20 |
+
+Times in us. Reading:
+
+- (b) pipelined loop (`ee.vmulas.u8.accx.ld.ip`, loads fused into the multiplies, zero-overhead loop): rows
+  191.9 -> 132.0, **-60 us**.
+- (a) no input interleaving: the library's `symbex_u8_prepare` (zero the workspace byte by byte, then copy with the
+  interleave, in C) plus the total (C loop) cost 66.9 us; pipe2 reads x as it is and sums it with PIE: **-66 us**.
+  pipe2 gets there by permuting the weight bits at export.
+- padding: the library's rows run over the padded stride (784 inputs -> 28 words = 56 groups of 16); pipe2 runs
+  over 49 groups: 132 x 49 / 56 = 115.5 us expected, 120.1 measured (with the fused bits): **~-12 us**.
+- (c) fused threshold: 10.2 -> 5.4 us, **-5 us** (small).
+
+Design consequence (to check in step 3): permuting the weight bits at export would make the header chip-specific
+(the other HALs read the bits in natural order). The same effect without a format change: interleave x with PIE
+(`ee.vzip.8` of the low and high 8 bytes of each 16, a few instructions per 16 inputs, ESTIMATE ~1-2 us instead of
+67) and sum the total with PIE in the same pass. Then the pipelined loop over ceil(n / 16) groups only.
+
+## Step 2: the other chips
+
+Their kernels are different (ESP32: SWAR in C; M33: usada8; Hazard3: 8 bit planes + cpop), so pipe2's PIE parts
+do not carry over as they are. What can carry over: a cheaper prepare / total, no padding, the fused threshold.
+First measure the library's parts on each chip (`--first lib --per-layer`): if prepare + total + threshold is a
+small share, nothing to gain there.
+
+### ESP32 (classic), seed 42, flash, library kernel (Dec 10, 2026)
+
+`mlp_vertical_chip.py ... --board esp32 --per-layer --first lib --images 150` (200 images do not fit its DRAM:
+5.5 KB over). Exact 150 / 150 both engines.
+
+| part | us | share of the first layer |
+|---|---|---|
+| prepare + total | 70.8 | 3.6 % |
+| rows (SWAR in C) | 1889.8 | 95.6 % |
+| threshold | 15.3 | 0.8 % |
+| first layer | 1976.0 | 84 % of the vertical net (2348.1) |
+
+Reading: pipe2's non-PIE parts (cheaper prepare, fused threshold) can save at most ~4 % here: below what is worth
+a change. On the classic ESP32 the time is the row arithmetic itself (~4.5 cycles per input x weight). A different
+method would be needed (e.g. the bit planes + lut16 count, as Hazard3's PLANES; not measured, idea only).
+
+## Step 3 (started Dec 10): S3 HAL, no header format change
+
+`hal/esp32s3/symbex_hal_impl.c`:
+- `symbex_u8_prepare`: PIE interleave (`ee.vld.l.64` x2 + `ee.vzip.8` + store per 16 inputs) when x is 8-byte
+  aligned; the C path stays for the rest.
+- `symbex_u8_sum_bits_rows`: the pipelined loop (as pipe) over ceil(n / 16) groups only, odd last group apart.
+- Not done (yet): the total with PIE (it lives in ops/symbex_and.c, generic C) and the fused threshold (-5 us,
+  would change the op's API).
+PC tests (6 HALs) ALL OK; they do not run PIE: the chip check is the real test (needs the S3 connected).
