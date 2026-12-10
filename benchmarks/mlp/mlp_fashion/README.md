@@ -163,6 +163,33 @@ and stack; the stack measured with the standard engine). Files: `benchmarks/expe
 - The standard engine is the general one: it runs every network SYMBEX exports. The vertical engine for dense layers is
   an experiment, not yet in `lib_symbex` (the convolutional vertical engine is: `docs/en/vertical.md`).
 
+#### 5c. Time per layer on the ESP32-S3, against TFLite INT8
+
+Where does the time go? Every layer timed with the cycle counter (December 9, 2026): SYMBEX with
+`mlp_vertical_chip.py --per-layer` (3 seeds, 200 images, models of the distillation recipe: the time depends on the
+shape, not on the weights), TFLite with `fashion_tflite.py --per-op` (one INT8 model, 1,000 images, esp-nn 1.6.0).
+Every run equal to its PC reference 100 %. µs per image, mean.
+
+| Layer | TFLite INT8, RAM | TFLite INT8, flash | SYMBEX standard | SYMBEX vertical | SYMBEX vertical + `pipe2` first layer |
+|---|---|---|---|---|---|
+| 784 -> 128 (uint8 input) | **118.8** | 6614 | 268.9 | 269.0 | 126.0 |
+| 128 -> 512 (binary input) | 233.5 | 4471 | 130.7 | **13.6** | **13.6** |
+| 512 -> 10 | 10.6 | 350 | 10.3 | 10.3 | 10.2 |
+| Whole network | 375 ¹ | 11 453 | 409.6 | 292.7 | **149.7** |
+
+SYMBEX times are the same with the weights in flash and in RAM (±0.5 µs). ¹ Without the profiler; with it, 400.5 µs
+(the per-layer TFLite RAM numbers may be ~7 % high).
+
+- **The binary layer is where SYMBEX wins:** 128 -> 512 takes 13.6 µs against 233.5 µs (17x).
+- **The first layer gets 8-bit pixels**, so it is an 8-bit x 1-bit product. INT8 does it with one SIMD instruction
+  per 16 products (its weights are already bytes); SYMBEX first turns each weight bit into a byte mask. The library's
+  first layer takes 269 µs. `pipe2`, an experimental kernel (`--first pipe2`: the weight bits reordered at export,
+  pipelined PIE loop, threshold fused), brings it to 126.0 µs, close to INT8, and the whole network to **0.150 ms**
+  (2.5x faster than TFLite INT8 in RAM, 77x in flash). It is not in `lib_symbex` yet. Two other variants that put
+  neurons in the accumulator lanes (`--first vert` / `vert2`) were slower (187.1 / 178.4 µs). Files:
+  `benchmarks/experiments/chip_kernels/results/mlp_vertical_chip_h128_512_s4*_layers_first*.json`,
+  `results/tflite/tflite_s3_h128_512*_ops.json`.
+
 ### Summary: the fastest of each precision, per chip
 
 ms; flash / RAM. Every row is 100 % equal to its PC reference.
@@ -602,6 +629,34 @@ model it started from (`fp32_sha256`).
 **Option B -- everything from scratch.** Delete `models/`: the scripts retrain each FP32 model (30 epochs, about a
 minute each). GPU training is not bit-identical across machines, so the FP32 sha256 will differ and the results are
 expected to move within the seed noise.
+
+Section 0 (784-128-512-10, labels only, December 9, 2026). Ports: S3 native USB `/dev/ttyACM0` (`--usb`), ESP32
+`/dev/ttyUSB0`, Pico 2 `/dev/ttyACM1` (check yours with `ls -l /dev/serial/by-id/`).
+
+```
+# PC: binary (3 seeds), INT8 / INT4 / INT2 QAT (3 seeds), TFLite INT8 and FP32
+python fashion_sizing.py --shapes 128-512 --seeds 3 --no-distill
+python fashion_lowbit.py --shape 128-512 --no-distill
+python fashion_tflite.py --shape 128-512
+python fashion_tflite.py --shape 128-512 --float
+
+# FP32 and INT8 TFLite on a chip (--board s3 | esp32 | pico2_arm | pico2_riscv; --model-ram: model in RAM)
+python fashion_tflite.py --shape 128-512 --float --board s3 --port /dev/ttyACM0 --usb
+python fashion_tflite.py --shape 128-512 --board s3 --port /dev/ttyACM0 --usb --model-ram
+python fashion_tflite.py --shape 128-512 --board s3 --port /dev/ttyACM0 --usb --model-ram --per-op   # time per layer
+
+# INT8 / INT4 / INT2 on ESP-NN called directly (ESP32s, seed 42)
+python fashion_lowbit.py --shape 128-512 --no-distill --chip-only --board s3 --port /dev/ttyACM0 --usb --weights ram
+
+# SYMBEX standard engine (each seed; --weights flash | ram; --popcount lut16 on the Pico 2)
+python ../../../tools/chip_test.py runs/sizing/h128_512_s42_nodistill --board s3 --port /dev/ttyACM0 --usb --popcount swar --weights ram
+
+# SYMBEX vertical engine (each seed; --weights ram; --per-layer: time per layer; --first pipe2: the experimental first layer)
+python ../../experiments/chip_kernels/mlp_vertical_chip.py runs/sizing/h128_512_s42_nodistill --board s3 --port /dev/ttyACM0
+python ../../experiments/chip_kernels/mlp_vertical_chip.py runs/sizing/h128_512_s42 --board s3 --port /dev/ttyACM0 --per-layer --first pipe2
+```
+
+Earlier sections:
 
 ```
 sha256sum models/fashion_mlp*.pth                    # option A: compare with the table
