@@ -708,7 +708,10 @@ def parse_steps(lines, r):
     return r
 
 
-def host(write, layers, per_layer=False):
+HOST_SIMD = {"none": ["-O2"], "128": ["-O3", "-march=x86-64-v2"], "256": ["-O3", "-march=x86-64-v3"]}
+
+
+def host(write, layers, per_layer=False, simd="none"):
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "src")
         os.makedirs(src)
@@ -718,7 +721,7 @@ def host(write, layers, per_layer=False):
         write(src)
         open(os.path.join(src, "main.c"), "w").write(FIRMWARE)
         exe = os.path.join(d, "bench")
-        subprocess.run(["gcc", "-O2", "-DSYMBEX_HOST"] + (["-DPER_LAYER"] if per_layer else []) + ["-I", src, "-I", os.path.join(src, "include"), "-o", exe,
+        subprocess.run(["gcc"] + HOST_SIMD[simd] + ["-DSYMBEX_HOST"] + (["-DPER_LAYER"] if per_layer else []) + ["-I", src, "-I", os.path.join(src, "include"), "-o", exe,
                         os.path.join(src, "main.c")] + [os.path.join(src, n) for n in files], check=True)
         out = subprocess.run([exe], check=True, capture_output=True, text=True).stdout
     r = parse(next(l for l in out.splitlines() if l.startswith("M:")))
@@ -758,6 +761,9 @@ def main():
     ap.add_argument("--weights", choices=["flash", "ram"], default="flash", help="ram: -DSYMBEX_ROM= (every layer)")
     ap.add_argument("--no-upload", action="store_true", help="the firmware is already on the board")
     ap.add_argument("--host", action="store_true", help="build and run on this PC (portable C): the exactness check")
+    ap.add_argument("--host-simd", choices=sorted(HOST_SIMD), default="none",
+                    help="with --host: none = gcc -O2 (as before); 128 = -O3 -march=x86-64-v2 (SSE4.2, 128-bit "
+                         "vectors); 256 = -O3 -march=x86-64-v3 (AVX2, 256-bit): the compiler vectorizes the portable C")
     ap.add_argument("--per-layer", action="store_true",
                     help="time every layer (both engines) at the header's SYMBEX_MARK points; results file _layers")
     ap.add_argument("--first", choices=sorted(FIRST_METHODS),
@@ -769,7 +775,7 @@ def main():
     print(f"[*] model bytes standard {memory['model_bytes_standard']}, vertical {memory['model_bytes_vertical']}; "
           f"static RAM standard {memory['buffers_bytes_standard']}, vertical {memory['buffers_bytes_vertical']}")
     if a.host:
-        r = host(write, layers, a.per_layer)
+        r = host(write, layers, a.per_layer, a.host_simd)
         unit, per_us = "ns", 1000.0
     else:
         tag = (f"{os.path.basename(os.path.normpath(a.run))}_{a.board}" + ("_wram" if a.weights == "ram" else "")

@@ -80,3 +80,19 @@ method would be needed (e.g. the bit planes + lut16 count, as Hazard3's PLANES; 
 - Not done (yet): the total with PIE (it lives in ops/symbex_and.c, generic C) and the fused threshold (-5 us,
   would change the op's API).
 PC tests (6 HALs) ALL OK; they do not run PIE: the chip check is the real test (needs the S3 connected).
+
+### PC, generic library at two vector widths (Dec 10, 2026, Edén's request)
+
+`mlp_vertical_chip.py <run> --host --host-simd none|128|256 --per-layer --first lib` (new option: none = gcc -O2 as
+before; 128 = -O3 -march=x86-64-v2, SSE4.2; 256 = -O3 -march=x86-64-v3, AVX2; the compiler vectorizes the portable
+C, no intrinsics). Laptop CPU, 200 validation images, one pass: times are indicative (a busy laptop, not a quiet
+chip). Exact: 200 / 200 both engines in all 9 builds (3 seeds x 3 widths).
+
+| seed | first layer -O2 | 128-bit | 256-bit | whole net vertical -O2 / 128 / 256 |
+|---|---|---|---|---|
+| 42 | 16.0 | 9.3 | 8.4 | 16.3 / 8.9 / 8.7 |
+| 43 | 18.0 | 9.5 | 8.0 | 20.3 / 9.1 / 8.1 |
+| 44 | 14.0 | 12.0 | 8.1 | 14.4 / 12.5 / 8.4 |
+
+(us per image.) On the PC the generic C is also row-bound (rows 85-96 % of the first layer). This build does NOT
+run the S3 code (PIE needs the chip): it checks the generic HAL and the exported model on two vector widths.
