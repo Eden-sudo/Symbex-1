@@ -184,6 +184,7 @@ input (`weights != NULL`); the int8 first layers (`weights_i8`) use other kernel
 with both libraries, as expected). Nets: HAR max binary (UniMiB-SHAR) and ECG m binary (MIT-BIH, 1 channel, kernel 9),
 seeds 42-44, existing exports copied out of the main folder, 1000 validation inputs, weights in flash, `chip_test.py
 --no-int8`; before = lib_symbex at 432d59f (`--lib-path`), after = this branch. All runs exact 100 % (1000 / 1000).
+Per-run medians: results/conv1d_first_layer_check.json.
 
 | net | chip | before (ms) | after (ms) | |
 |---|---|---|---|---|
