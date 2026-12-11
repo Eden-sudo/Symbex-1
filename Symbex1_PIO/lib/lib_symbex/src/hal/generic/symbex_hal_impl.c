@@ -378,11 +378,16 @@ void symbex_and_planes_rows(const uint32_t* planes, int k, int low, const uint32
 #endif
 }
 
-/* every chip but the ESP32-S3 (the RP2350 and SYMBEX_U8_EXTERNAL builds too): the plain sum over x */
+/* every chip but the ESP32-S3 (the RP2350 and SYMBEX_U8_EXTERNAL builds too): the plain sum over x, 4 bytes per turn
+   in 4 sums. Unrolled on purpose (Dec 11, 2026): GCC builds the one-byte loop as a branch loop on Xtensa (5
+   instructions per byte; ESP32 Fashion +4.4 k cycles per image), the unrolled one as a zero-overhead `loop`. */
 int32_t symbex_u8_total(const uint8_t* x, int n_inputs, const uint8_t* workspace, int n_words) {
     (void)workspace; (void)n_words;
-    int32_t s = 0;
-    for (int i = 0; i < n_inputs; i++) s += x[i];
+    int32_t s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+    int i = 0;
+    for (; i + 4 <= n_inputs; i += 4) { s0 += x[i]; s1 += x[i + 1]; s2 += x[i + 2]; s3 += x[i + 3]; }
+    int32_t s = s0 + s1 + s2 + s3;
+    for (; i < n_inputs; i++) s += x[i];
     return s;
 }
 
