@@ -176,3 +176,27 @@ the harness's C sum was the slow branch loop (item 1). With marks (seed 42, `_la
 153.2 without: the marks difference is gone. Parts: prepare + total 3.1 us (was 12.2), rows 116.1, threshold 10.2.
 pipe2 (149.7 us) is now 3.5 us away (the threshold not fused). Other chips: same C as before, moved into a HAL
 function: not re-measured here (the Conv1D runs on Hazard3 come next).
+
+### Conv1D check, and one group of 16 on the S3 (Dec 11, 2026)
+
+symbex_bool1d calls `symbex_u8_prepare` + `symbex_u8_sum_bits_rows` when its first layer is binary with a uint8
+input (`weights != NULL`); the int8 first layers (`weights_i8`) use other kernels (HAR max int8 s42 on the S3: 3.835 ms
+with both libraries, as expected). Nets: HAR max binary (UniMiB-SHAR) and ECG m binary (MIT-BIH, 1 channel, kernel 9),
+seeds 42-44, existing exports copied out of the main folder, 1000 validation inputs, weights in flash, `chip_test.py
+--no-int8`; before = lib_symbex at 432d59f (`--lib-path`), after = this branch. All runs exact 100 % (1000 / 1000).
+
+| net | chip | before (ms) | after (ms) | |
+|---|---|---|---|---|
+| HAR max binary | S3 (swar) | 4.825 ± 0.001 | 4.134 ± 0.002 | 1.17x |
+| HAR max binary | Hazard3 (lut16) | 10.886 ± 0.007 | 10.886 ± 0.007 | same |
+| ECG m binary | S3, c1c3167 | 5.565 ± 0.002 | 5.575 ± 0.001 | 0.18 % slower |
+| ECG m binary | S3, one-group path | 5.565 ± 0.002 | 4.733 ± 0.001 | 1.18x |
+| ECG m binary | Hazard3 (lut16) | 7.717 ± 0.005 | 7.717 ± 0.005 | same |
+
+The ECG first layer has 9 inputs per output (one group of 16): the pipelined rows need G >= 2, so c1c3167 fell back to
+`u8_pie`, which walks every group of the row stride (8 groups of 16, 7 of them padding). First guess (the PIE prepare
+branch, skip it below 16 inputs) measured worse (5.593 ms), and code in RAM still showed +7 us: neither was the cause.
+Fix: a G == 1 path in `symbex_u8_sum_bits_rows` (S3 HAL), one group per row. run_tests.py 6 HALs ALL OK; after it,
+Fashion s42 S3 flash 269.4 / 152.6 us (standard / vertical, 200 / 200, was 270.1 / 153.2) and HAR max s42 4.132 ms:
+unchanged within layout noise. Rule passed on both Conv1D nets on the S3 (gain >> larger sd); Hazard3 unchanged
+(its bool1d first layer time is not in the changed part). Kernel work closed; Fashion is re-measured on the final library.

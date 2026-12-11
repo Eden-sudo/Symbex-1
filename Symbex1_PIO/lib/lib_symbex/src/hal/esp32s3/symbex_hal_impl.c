@@ -510,6 +510,21 @@ void symbex_u8_sum_bits_rows(const uint8_t* workspace, int n_inputs, const uint3
             }
             return;
         }
+        if (G == 1) {                           /* at most 16 inputs (e.g. a 1-channel conv1d, kernel 9): one group */
+            for (int r = 0; r < n_rows; r++, w += stride) {
+                const uint16_t* pw = (const uint16_t*)w;
+                const uint8_t* px = workspace;
+                uint32_t acc;
+                __asm__ __volatile__ (
+                    "ee.zero.accx \n\t"
+                    "ee.vldbc.16.ip q0, %[pw], 2 \n\t ee.vld.128.ip q1, %[px], 16 \n\t"
+                    "ee.andq q0, q0, q6 \n\t ee.vcmp.eq.s8 q0, q0, q6 \n\t ee.vmulas.u8.accx q1, q0 \n\t"
+                    "rur.accx_0 %[acc] \n\t"
+                    : [pw] "+r"(pw), [px] "+r"(px), [acc] "=r"(acc) : : "memory");
+                out[r] = (int32_t)(acc / 255U);
+            }
+            return;
+        }
         for (int r = 0; r < n_rows; r++, w += stride) out[r] = u8_pie(workspace, w, stride);
         return;
     }
