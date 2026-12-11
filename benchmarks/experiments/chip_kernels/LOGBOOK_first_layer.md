@@ -201,3 +201,27 @@ Fix: a G == 1 path in `symbex_u8_sum_bits_rows` (S3 HAL), one group per row. run
 Fashion s42 S3 flash 269.4 / 152.6 us (standard / vertical, 200 / 200, was 270.1 / 153.2) and HAR max s42 4.132 ms:
 unchanged within layout noise. Rule passed on both Conv1D nets on the S3 (gain >> larger sd); Hazard3 unchanged
 (its bool1d first layer time is not in the changed part). Kernel work closed; Fashion is re-measured on the final library.
+
+### Fashion on the final library, every chip (Dec 11, 2026)
+
+784-128-512-10, 3 seeds x 2 recipes, flash and RAM, `mlp_vertical_chip.py` with the library's own first layer (no
+`--first`): S3 `--tag final` (f3a74d6), ESP32 / Pico 2 `--tag final2` (ce41f18). All 96 runs exact (S3 / Pico 200 /
+200, ESP32 100 / 100). The first ESP32 pass (`_final`, f3a74d6) was +0.7 % slower than Dec 9 (2713.6 vs 2695.0 us
+flash): the generic `symbex_u8_total` byte loop compiled as a branch loop (5 instructions per byte, read from the
+disassembly; the old inline sum in symbex_and.c was faster in its place). Unrolled by 4 (zero-overhead `loop`):
+2699.6 us. us, mean ± sd, standard / vertical, distilled recipe (labels only within 0.3 % of it):
+
+| chip | weights | Dec 9 (master 4953550) | final library |
+|---|---|---|---|
+| S3 | flash | 411.3 / 292.5 | 269.5 ± 0.1 / 152.5 ± 0.5 (1.53x / 1.92x) |
+| S3 | RAM | 409.5 / 292.8 (labels only) | 269.5 ± 0.1 / 152.5 ± 0.5 |
+| ESP32 | flash | 2695.0 / 2319.2 | 2699.6 ± 0.1 / 2345.3 ± 1.9 |
+| ESP32 | RAM | 2045.6 / 1929.5 (labels only) | 2047.6 ± 0.1 / 1927.3 ± 4.0 |
+| M33 | flash | 4464.3 / 3190.3 | 4456.0 ± 2.6 / 3210.0 ± 26.5 |
+| M33 | RAM | 1523.0 / 1391.3 (labels only) | 1507.0 ± 0.0 / 1372.0 ± 3.5 |
+| Hazard3 | flash | 4297.7 / 3071.0 | 4210.7 ± 2.5 / 2991.7 ± 21.0 (1.02x / 1.03x) |
+| Hazard3 | RAM | 1338.7 / 1265.7 (labels only) | 1216.0 ± 0.0 / 1146.0 ± 3.6 (1.10x) |
+
+Gains where the kernels changed (S3, Hazard3); ESP32 and M33 equal within ~1 % (ESP32 vertical flash +26 us, RAM
+the same: flash-cache layout, not the arithmetic; M33 RAM 1 % faster). These `_final` / `_final2` files are the
+SYMBEX rows for the mlp_fashion README tables.
