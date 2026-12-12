@@ -1,0 +1,230 @@
+{
+ "date": "2026-12-11",
+ "what": "Conv1D first-layer check: lib_symbex 432d59f (before) vs perf/first-layer (after c1c3167, g1 = abe0972 one-group path); chip_test.py --no-int8, 1000 validation inputs, weights in flash",
+ "runs": [
+  {
+   "library": "before",
+   "net": "m_binary_e100_s42",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 7.718,
+   "min_ms": 7.661,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "m_binary_e100_s42",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 5.564,
+   "min_ms": 5.554,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "m_binary_e100_s43",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 7.712,
+   "min_ms": 7.655,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "m_binary_e100_s43",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 5.564,
+   "min_ms": 5.555,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "m_binary_e100_s44",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 7.722,
+   "min_ms": 7.663,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "m_binary_e100_s44",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 5.567,
+   "min_ms": 5.556,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "max_binary_e100_s42",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 10.893,
+   "min_ms": 10.825,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "max_binary_e100_s42",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.826,
+   "min_ms": 4.81,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "max_binary_e100_s43",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 10.879,
+   "min_ms": 10.819,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "max_binary_e100_s43",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.825,
+   "min_ms": 4.814,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "max_binary_e100_s44",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 10.886,
+   "min_ms": 10.832,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "before",
+   "net": "max_binary_e100_s44",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.824,
+   "min_ms": 4.812,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "m_binary_e100_s42",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 7.717,
+   "min_ms": 7.66,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "m_binary_e100_s42",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 5.575,
+   "min_ms": 5.563,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "m_binary_e100_s43",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 7.713,
+   "min_ms": 7.661,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "m_binary_e100_s43",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 5.574,
+   "min_ms": 5.566,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "m_binary_e100_s44",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 7.722,
+   "min_ms": 7.666,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "m_binary_e100_s44",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 5.576,
+   "min_ms": 5.564,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "max_binary_e100_s42",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 10.893,
+   "min_ms": 10.833,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "max_binary_e100_s42",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.136,
+   "min_ms": 4.122,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "max_binary_e100_s43",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 10.879,
+   "min_ms": 10.805,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "max_binary_e100_s43",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.134,
+   "min_ms": 4.123,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "max_binary_e100_s44",
+   "file": "chip_pico2_riscv_lut16_flash_mask.json",
+   "median_ms": 10.8855,
+   "min_ms": 10.827,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "after",
+   "net": "max_binary_e100_s44",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.133,
+   "min_ms": 4.12,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "g1",
+   "net": "m_binary_e100_s42",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.732,
+   "min_ms": 4.722,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "g1",
+   "net": "m_binary_e100_s43",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.732,
+   "min_ms": 4.725,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "g1",
+   "net": "m_binary_e100_s44",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.734,
+   "min_ms": 4.726,
+   "equal_simulation": 100.0
+  },
+  {
+   "library": "g1",
+   "net": "max_binary_e100_s42",
+   "file": "chip_s3_swar_flash_mask.json",
+   "median_ms": 4.132,
+   "min_ms": 4.121,
+   "equal_simulation": 100.0
+  }
+ ]
+}

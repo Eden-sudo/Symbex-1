@@ -104,6 +104,12 @@ void symbex_xor_popcount_rows_n(const uint32_t* a, const uint32_t* w, int n_word
    symbex_u8_sum_bits needs, zero padded */
 void symbex_u8_prepare(const uint8_t* x, int n_inputs, uint8_t* workspace, int n_words);
 
+/* sum of the n_inputs inputs x[0..n_inputs-1]; call it AFTER symbex_u8_prepare(x, n_inputs, workspace, n_words) with
+   the same arguments. Portable C over x; on the ESP32-S3 (PIE, workspace 16-byte aligned) it sums the prepared
+   workspace, 16 bytes per instruction (Dec 10, 2026: the C loop over 784 inputs cost 10-13 us, and how much depended on
+   how GCC compiled it at each call site). */
+int32_t symbex_u8_total(const uint8_t* x, int n_inputs, const uint8_t* workspace, int n_words);
+
 /* sum of the prepared inputs whose weight bit (in w, n_words words) is 1 */
 int32_t symbex_u8_sum_bits(const uint8_t* workspace, const uint32_t* w, int n_words);
 

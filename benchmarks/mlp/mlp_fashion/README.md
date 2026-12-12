@@ -1,10 +1,14 @@
 # mlp_fashion -- binary MLP vs. INT8, INT4 and INT2 on the ESP32-S3 (Fashion-MNIST)
 
-**Sized for binary, a SYMBEX MLP (784-128-512-10) runs in 0.42 ms on the ESP32-S3 with its weights in flash: 28x
-faster than the official INT8 model of the same network (TensorFlow Lite Micro, 11.7 ms), with 27 KB of flash
-instead of 187 KB and 4.6 KB of RAM instead of 6.7 KB.** With the weights in RAM it is 2.1x faster (0.41 vs. 0.89 ms).
-It classifies Fashion-MNIST at 87.5 %; INT8 of the same network, at 89.8 %. Every result on the chip is identical,
-image by image, to the integer simulation of its method.
+**Sized for binary, a SYMBEX MLP (784-128-512-10) runs in 0.15 ms on the ESP32-S3 with its weights in flash: 75x
+faster than the official INT8 model of the same network (TensorFlow Lite Micro, 11.45 ms), with 24 KB of flash
+instead of 187 KB.** That is the vertical engine, built for the S3; the standard engine runs it in 0.28 ms (41x) with
+4.7 KB of RAM. With the weights in RAM SYMBEX is also the fastest on the S3: 0.15 ms, 2.5x faster than TFLite (0.375
+ms) and 1.6x faster than Espressif's own kernels, ESP-DL (0.251 ms) and ESP-NN called directly (0.255 ms), which
+need about 5x more RAM. It classifies Fashion-MNIST at 87.5 %; INT8 QAT of the same network, at 90.0 %. Every result
+on the chip is identical, image by image, to the integer simulation of its method. Section 0 has every precision, FP32
+to binary, on four chips (December 9, 2026; SYMBEX measured again on December 11-12 with the faster uint8 first layer
+of `lib_symbex`).
 
 What this benchmark shows, in short:
 
@@ -14,6 +18,244 @@ What this benchmark shows, in short:
   the same size. INT8 QAT is 1.7-2.4 points above the binary ones (labels only).
 - **Where the width goes matters more than how much there is.** A narrow first layer and wide binary layers give almost
   the accuracy of the benchmark's x2 model, 13x faster.
+
+## 0. From FP32 to binary, one step at a time (December 9, 2026)
+
+One network, **784-128-512-10**, at every precision: FP32, INT8, INT4, INT2 and binary (SYMBEX). Every model starts
+from the same FP32 file (sha256 `86a2c405...`) and uses the same recipe (15 epochs, seeds 42, 43, 44, labels only, the
+same 54,000 / 6,000 training / validation split). Every precision runs on the chips, and every chip result is
+identical, image by image, to the PC's (TFLite interpreter, or the integer simulation of the method).
+
+All chip runs on December 9, 2026: espressif32 7.1.3 (ESP-IDF 6.1, gcc 15.2.0) and raspberrypi 1.20.0; each result
+file records its date, commit, PlatformIO packages and clock. Times are medians per image, in ms. *Flash* = the model
+read from flash (how a model is usually deployed); *RAM* = the model copied into RAM (the fastest case, when it fits).
+Memory: *model* = the weights and constants; *RAM* = what the chip uses while it runs (buffers, input, stack, tables,
+and the model itself in the RAM column).
+
+### Accuracy (PC, 3 seeds, mean +- sd)
+
+| Precision | Tool | Validation | Test |
+|---|---|---|---|
+| FP32 | PyTorch (one model: the starting point) | 88.75 | 88.92 |
+| INT8 QAT | Brevitas (`tools/lowbit`) | 90.17 +- 0.20 | 89.97 +- 0.04 |
+| INT4 QAT | Brevitas | 90.18 +- 0.27 | 89.84 +- 0.08 |
+| INT2 QAT | Brevitas | 89.31 +- 0.24 | 88.77 +- 0.23 |
+| Binary, SYMBEX | the CDT | 87.91 +- 0.38 | 87.51 +- 0.18 |
+
+INT8 TFLite (the official converter, post-training, no seeds): 88.60 % on the 1,000 validation images the chips run
+(FP32 TFLite: 88.50 % on the same images). Post-training quantization without retraining (test): INT8 88.83, INT4
+88.50, INT2 57.39 % (INT2 needs QAT). INT8 ESP-DL (esp-ppq post-training, calibrated on 1,000 training images,
+section 2): validation 88.68, test 88.93 %. Files: `results/lowbit/lowbit_h128_512_nodistill.json`,
+`results/sizing/reproduce_2026-12-09/`, `results/tflite/`.
+
+### 1. FP32 (the reference)
+
+TensorFlow Lite Micro, float kernels (`fashion_tflite.py --float`). The model does not fit in RAM on any of these chips.
+
+| Chip | Flash | Model | RAM |
+|---|---|---|---|
+| ESP32-S3 | 45.363 | 672.5 KB | 4.2 KB |
+| ESP32 | 90.230 | 672.5 KB | 4.2 KB |
+| Pico 2, Cortex-M33 | 69.681 | 672.5 KB | 4.3 KB |
+| Pico 2, Hazard3 | 182.571 | 672.5 KB | 4.2 KB |
+
+### 2. INT8
+
+Two implementations. **TFLite Micro**, the official toolchain (`fashion_tflite.py`; ESP-NN kernels on the ESP32s,
+CMSIS-NN on the M33, reference kernels on Hazard3), and **ESP-NN called directly** (`tools/lowbit`: our C on
+Espressif's INT8 kernels, no interpreter; ESP32s only).
+
+| Chip | TFLite flash | TFLite RAM | ESP-NN flash | ESP-NN RAM | Model | RAM (flash / RAM) |
+|---|---|---|---|---|---|---|
+| ESP32-S3 | 11.453 | 0.375 | 11.289 | 0.255 | 187.0 / 174.6 KB | 6.7 / 194 KB; 3.1 / 177.7 KB |
+| ESP32 | 31.095 | does not fit | 30.506 | does not fit | 187.0 / 174.6 KB | 6.7 KB; 2.8 KB |
+| Pico 2, Cortex-M33 | 31.347 | 2.897 | -- | -- | 187.0 KB | 6.7 / 194 KB |
+| Pico 2, Hazard3 | 37.532 | 9.613 | -- | -- | 187.0 KB | 6.7 / 194 KB |
+
+**Kernel library versions.** TFLite Micro and ESP-NN run Espressif's esp-nn kernels, and esp-nn got faster between
+our measurements: on the ESP32-S3 with the model in RAM, TFLite INT8 runs in **0.893 ms with esp-nn 1.4.1** (the
+version of the October tables) and **0.375 ms with esp-nn 1.6.0** (these tables), same firmware, same model, both
+equal to the PC interpreter on 1,000 images (`results/tflite/tflite_s3_h128_512_espnn1.4.1_ram.json`). esp-nn 1.6.0
+reads each weight row once instead of twice on the S3 (its changelog: "one-pass s8 kernel with the input offset in
+the MAC"); with the weights in flash the gain is small (11.7 -> 11.45 ms), because reading flash sets the time there.
+Measured again with esp-nn 1.4.1 on December 9, the October numbers come back (TFLite INT8, ms, 1,000 images, 100 %
+equal to the PC interpreter; `results/tflite/*_espnn1.4.1*.json`):
+
+| Case | October 2026 | esp-nn 1.4.1 (Dec 9) | esp-nn 1.6.0 (Dec 9) |
+|---|---|---|---|
+| ESP32-S3, model in RAM | 0.887 | 0.893 | **0.375** |
+| ESP32-S3, model in flash | 11.672 | 11.675 | 11.453 |
+| ESP32, model in flash | 31.108 | 31.098 | 31.095 |
+
+So the October results were right for the esp-nn of that day; only the S3 with the model in RAM changed. esp-nn came
+in loose until December 9, 2026; it is now pinned (1.6.0) and every ESP result records its version
+(`provenance.platform`). `fashion_tflite.py --esp-nn 1.4.1` measures the older one again.
+
+TFLite's RAM is its arena (+ the model copy in the RAM column). The ESP-NN rows are seed 42 (latency depends on the
+shape, not on the weights). On the classic ESP32 neither INT8 model fits in RAM (TFLite: no 191 KB block for the
+copy; ESP-NN: DRAM overflowed by 14 KB).
+
+**ESP-DL, Espressif's own framework** (`fashion_espdl.py`, December 10, 2026). The same FP32 model, quantized after
+training by esp-ppq 1.3.16 (Espressif's quantizer, default setting, nothing tuned, calibrated on 1,000 training
+images), run by ESP-DL 3.3.16. Every output (all 10 int8 values) on the chip equals esp-ppq's simulation on the PC,
+1,000 / 1,000 images. Following the measurement rule, the classic ESP32 runs it in flash only; the S3 RAM case is kept
+because it is where SYMBEX loses.
+
+| Chip | Flash | RAM | Model | RAM (flash / RAM) |
+|---|---|---|---|---|
+| ESP32-S3 | 11.333 | 0.251 | 172.2 KB | 8.4 / 173.3 KB |
+| ESP32 | 26.277 | not run | 172.1 KB | 8.3 KB |
+
+RAM here is the internal memory ESP-DL takes when it builds the model (buffers, plus the weights in the RAM column) +
+about 1 KB of stack. Files: `results/espdl/`.
+
+### 3. INT4
+
+ESP-NN called directly (`tools/lowbit`, ESP32s only, seed 42). The 4-bit codes stay in flash; they are unpacked to
+int8 in a small scratch buffer before each kernel call (flash) or once, at the first call, into RAM (RAM).
+
+| Chip | Flash | RAM | Model | RAM (flash / RAM) |
+|---|---|---|---|---|
+| ESP32-S3 | 6.836 | 0.251 | 91.1 KB | 11.1 / 178.1 KB |
+| ESP32 | 24.722 | --¹ | 91.1 KB | 10.8 KB |
+
+### 4. INT2
+
+The same as INT4, with 2-bit codes (levels -1, 0, +1).
+
+| Chip | Flash | RAM | Model | RAM (flash / RAM) |
+|---|---|---|---|---|
+| ESP32-S3 | 9.577 | 0.251 | 49.4 KB | 11.1 / 178.1 KB |
+| ESP32 | 21.946 | 8.148 | 49.4 KB | 10.8 / 177.8 KB |
+
+With the weights in RAM, INT4 and INT2 run exactly as INT8 (they are unpacked to int8): fewer bits save flash, not
+time or RAM.
+
+¹ Measurement rule (December 10, 2026): every rung is measured with the weights in flash, on every chip; the RAM
+variant is measured for the main comparison only (INT8 TFLite and SYMBEX). In RAM, INT4 and INT2 run as INT8, so the
+rows above that exist (S3, INT2 on the ESP32) were measured earlier and are kept; no new INT4 / INT2 RAM runs.
+
+### 5. Binary, SYMBEX: two engines
+
+SYMBEX has two engines. Both run on every chip, give the same bits (100 % equal to each other and to the simulation)
+and so the same accuracy; each was designed for one kind of chip:
+
+- **Standard** (`symbex_and_raw` + `symbex_dense_threshold`): one neuron at a time, counting the ones of 32-bit words. It is the fastest where the
+  chip counts bits in one instruction (native popcount, like the Hazard3 core of the Pico 2).
+- **Vertical** (`dense_vertical`, `benchmarks/experiments/chip_kernels`): 128 neurons at a time, one per bit of a
+  128-bit register, counted with logic operations. It was designed for chips with wide SIMD and no popcount, like the
+  ESP32-S3 (PIE, 128 bits).
+
+#### 5a. Standard engine
+
+`tools/chip_test.py`, 1,000 validation images, 3 seeds (mean +- sd), the library of December 12, 2026 (faster uint8
+first layer: PIE on the S3, a bit transpose on Hazard3). Counting mode `swar` on the ESP32s, `lut16` (a 64 KB table)
+on the M33, the native instruction on Hazard3. Every run 100 % equal to the simulation.
+
+| Chip | Flash | RAM | Model | RAM (flash / RAM) | Dec 9 (flash / RAM) |
+|---|---|---|---|---|---|
+| ESP32-S3 | **0.279 +- 0.001** | **0.273 +- 0.000** | 27.3 KB | 4.7 / 32.0 KB | 0.418 / 0.411 (1.50x faster now) |
+| ESP32 | 3.413 +- 0.000 | 2.110 +- 0.001 | 27.3 KB | 4.4 / 31.7 KB | 3.404 / 2.107 (same) |
+| Pico 2, Cortex-M33 | 4.562 +- 0.001 | 1.521 +- 0.001 | 27.3 KB | 68.7 / 96.0 KB | 4.560 / 1.527 (same) |
+| Pico 2, Hazard3 | **4.318 +- 0.002** | **1.315 +- 0.000** | 27.3 KB | 4.8 / 32.1 KB | 4.410 / 1.400 (1.02x / 1.06x) |
+
+Files: `results/sizing/final_2026-12-12/` (the Dec 9 files stay in `results/sizing/`).
+
+#### 5b. Vertical engine
+
+`benchmarks/experiments/chip_kernels/mlp_vertical_chip.py`: the 128 -> 512 layer runs vertical (the first layer, uint8
+pixels, and the classifier stay standard). The firmware runs both engines on the same 200 validation images (100 on
+the ESP32) and checks both against the simulation; the *standard* column here is that firmware's, so the gain is
+measured like for like. 3 seeds, labels-only models, the final library (December 11, 2026); every run 100 % equal
+to the simulation, both engines.
+
+| Chip | Standard flash | Vertical flash | Gain | Standard RAM | Vertical RAM | Gain |
+|---|---|---|---|---|---|---|
+| ESP32-S3 | 0.270 | **0.153** | **1.76x** | 0.270 | **0.153** | **1.76x** |
+| ESP32 | 2.700 | 2.349 | 1.15x | 2.047 | 1.929 | 1.06x |
+| Pico 2, Cortex-M33 | 4.458 | 3.248 | 1.37x | 1.507 | 1.376 | 1.10x |
+| Pico 2, Hazard3 | 4.207 | 3.024 | 1.39x | 1.216 | 1.147 | 1.06x |
+
+Memory: the vertical model is smaller (24.1 KB instead of 27.3 KB: one weight bit per neuron and input, thresholds as
+12 bit planes, no weight counts) and needs 6.5 KB more RAM (5 KB of it a lookup table of input lists; counted from the
+code). With the weights in RAM that is about 35 KB in all on the S3 (24.1 KB model + 9.6 KB static buffers + input
+and stack; the stack measured with the standard engine). Files: `benchmarks/experiments/chip_kernels/results/mlp_vertical_chip_h128_512_s4*_nodistill_*_final.json`
+(S3) and `*_final2.json` (the other chips); the Dec 9 files (no suffix) stay.
+
+- **With the weights in RAM the gain follows the design:** 1.76x on the S3, which the engine was built for, and
+  1.06-1.10x on the other chips.
+- **With the weights in flash the vertical engine also gains 1.37x on both Pico 2 cores**, where reading flash is
+  slow. Its model is 12 % smaller and read in another order; which of the two explains the gain is not measured.
+- The standard engine is the general one: it runs every network SYMBEX exports. The vertical engine for dense layers is
+  an experiment, not yet in `lib_symbex` (the convolutional vertical engine is: `docs/en/vertical.md`).
+
+#### 5c. Time per layer on the ESP32-S3, against TFLite INT8
+
+Where does the time go? **With the current library (December 12, 2026)** the S3 first layer in `lib_symbex` is rewritten
+with the ideas of `pipe2` below (PIE interleave, pipelined rows, the input total on PIE), for both engines. SYMBEX timed per layer with `mlp_vertical_chip.py --per-layer --tag final_layers` (the 3 seeds of
+section 0, labels only, 200 images, 200 / 200 equal to the simulation in every run), µs per image, mean of 3 seeds:
+
+| Layer | TFLite INT8, RAM | TFLite INT8, flash | SYMBEX standard | SYMBEX vertical |
+|---|---|---|---|---|
+| 784 -> 128 (uint8 input) | **118.8** | 6614 | 128.9 | 129.0 |
+| 128 -> 512 (binary input) | 233.5 | 4471 | 130.6 | **14.0** |
+| 512 -> 10 | 10.6 | 350 | 10.3 | 10.2 |
+| Whole network (median) | 375 ¹ | 11 453 | 269.7 | **152.9** |
+
+The first layer now takes 129 µs in the library (269 µs on December 9), 1.09x the INT8 time; the binary layer is
+where SYMBEX wins (17x in the vertical engine). TFLite columns: the December 9 runs below. Files:
+`benchmarks/experiments/chip_kernels/results/mlp_vertical_chip_h128_512_s4*_nodistill_s3_layers_final_layers.json`.
+
+The December 9 table (library before the first-layer change; `pipe2` was the experimental kernel). Every layer timed with the cycle counter: SYMBEX with
+`mlp_vertical_chip.py --per-layer` (3 seeds, 200 images, models of the distillation recipe: the time depends on the
+shape, not on the weights), TFLite with `fashion_tflite.py --per-op` (one INT8 model, 1,000 images, esp-nn 1.6.0).
+Every run equal to its PC reference 100 %. µs per image, mean.
+
+| Layer | TFLite INT8, RAM | TFLite INT8, flash | SYMBEX standard | SYMBEX vertical | SYMBEX vertical + `pipe2` first layer |
+|---|---|---|---|---|---|
+| 784 -> 128 (uint8 input) | **118.8** | 6614 | 268.9 | 269.0 | 126.0 |
+| 128 -> 512 (binary input) | 233.5 | 4471 | 130.7 | **13.6** | **13.6** |
+| 512 -> 10 | 10.6 | 350 | 10.3 | 10.3 | 10.2 |
+| Whole network | 375 ¹ | 11 453 | 409.6 | 292.7 | **149.7** |
+
+SYMBEX times are the same with the weights in flash and in RAM (±0.5 µs). ¹ Without the profiler; with it, 400.5 µs
+(the per-layer TFLite RAM numbers may be ~7 % high).
+
+- **The binary layer is where SYMBEX wins:** 128 -> 512 takes 13.6 µs against 233.5 µs (17x).
+- **The first layer gets 8-bit pixels**, so it is an 8-bit x 1-bit product. INT8 does it with one SIMD instruction
+  per 16 products (its weights are already bytes); SYMBEX first turns each weight bit into a byte mask. The library's
+  first layer takes 269 µs. `pipe2`, an experimental kernel (`--first pipe2`: the weight bits reordered at export,
+  pipelined PIE loop, threshold fused), brings it to 126.0 µs, close to INT8, and the whole network to **0.150 ms**
+  (2.5x faster than TFLite INT8 in RAM, 77x in flash). It is not in `lib_symbex` yet. Two other variants that put
+  neurons in the accumulator lanes (`--first vert` / `vert2`) were slower (187.1 / 178.4 µs). Files:
+  `benchmarks/experiments/chip_kernels/results/mlp_vertical_chip_h128_512_s4*_layers_first*.json`,
+  `results/tflite/tflite_s3_h128_512*_ops.json`.
+
+### Summary: the fastest of each precision, per chip
+
+ms; flash / RAM. Every row is 100 % equal to its PC reference.
+
+| Chip | FP32 | INT8 TFLite | INT8 ESP-NN | INT8 ESP-DL | INT4 | INT2 | **SYMBEX** (engine) |
+|---|---|---|---|---|---|---|---|
+| ESP32-S3 | 45.363 / -- | 11.453 / 0.375 | 11.289 / 0.255 | 11.333 / 0.251 | 6.836 / 0.251 | 9.577 / 0.251 | **0.153 / 0.153** (vertical) |
+| ESP32 | 90.230 / -- | 31.095 / -- | 30.506 / -- | 26.277 / n.r. | 24.722 / n.r. | 21.946 / 8.148 | **2.349 / 1.929** (vertical) |
+| Pico 2, Cortex-M33 | 69.681 / -- | 31.347 / 2.897 | -- | -- | -- | -- | **3.248 / 1.376** (vertical) |
+| Pico 2, Hazard3 | 182.571 / -- | 37.532 / 9.613 | -- | -- | -- | -- | **3.024 / 1.147** (vertical) |
+
+(-- does not fit or does not exist for that chip; n.r. not run, by the measurement rule in section 4: INT4 in RAM
+runs as INT8, and ESP-DL is measured in RAM only on the S3.)
+
+- **Weights in flash: SYMBEX is the fastest on every chip**, 75x faster than TFLite INT8 on the S3, 13x on the ESP32,
+  9.7x on the M33, 12x on Hazard3, and 45x faster than the fastest low-bit integer model (INT4) on the S3. Against
+  ESP-DL, Espressif's own framework: 74x on the S3, 11x on the ESP32.
+- **Weights in RAM: SYMBEX is the fastest on every chip.** Against TFLite INT8: S3 2.5x, M33 2.1x, Hazard3 8.4x; on
+  the classic ESP32 it is the fastest that fits (4.2x faster than INT2; INT8 does not fit, INT4 in RAM not run, it
+  would run as INT8). On the S3 it is also 1.6x faster than ESP-DL and ESP-NN called directly (0.153 vs 0.251 /
+  0.255 ms), with about 5x less RAM (about 35 KB vs 173 / 178 KB). Until the faster uint8 first layer (December 11),
+  those two were 1.17x faster than SYMBEX here (0.251 vs 0.293 ms).
+- **Accuracy is the cost:** binary is 2.5 points below INT8 QAT on test (87.51 vs 89.97 %), 1.3 below INT2.
+- Speed across tables mixes two firmwares (TFLite and low-bit: 1,000 images; vertical: 200 / 100 images). Within each
+  table the comparison is like for like.
 
 ## Setup
 
@@ -142,7 +384,10 @@ the 64 KB table of the default `lut16` mode gives the same speed here (measured,
 ### The classic ESP32 (no SIMD, no popcount)
 
 The same seed-42 exports on the ESP32 (240 MHz, one core), the current library and `tools/lowbit`; board = simulation,
-100 % on every run. RAM: as measured on the chip (with the weights when they are in RAM).
+100 % on every run. RAM: as measured on the chip (with the weights when they are in RAM). The 784-128-512 row was
+measured again on December 9, 2026 (master `4953550`, 3 seeds, labels only): 3.404 ± 0.000 ms with the weights in flash
+(it was 3.546 ms; the earlier result does not record its platform version, so the cause is not known) and 2.107 ms in
+RAM (same as before).
 
 | Model | Flash | Weights in flash | RAM | Weights in RAM |
 |---|---|---|---|---|
@@ -155,11 +400,11 @@ The same seed-42 exports on the ESP32 (240 MHz, one core), the current library a
 | INT4 QAT x1, ESP-NN | 119.2 KB | 34.610 ms | 11.1 KB | does not start (same) |
 | INT8 QAT x1, ESP-NN | 233.9 KB | 41.377 ms | 3.1 KB | does not fit (DRAM overflowed by 74 KB) |
 | INT8 TFLite x1 | 242.2 KB | 41.966 ms | 4.8 KB (arena) | does not fit |
-| **SYMBEX 784-128-512** (sized for binary) | 27.3 KB | **3.546 ms** | 4.4 KB | **2.105 ms** (31.6 KB) |
+| **SYMBEX 784-128-512** (sized for binary) | 27.3 KB | **3.404 ms** | 4.4 KB | **2.105 ms** (31.6 KB) |
 | INT8 TFLite 784-128-512 (same shape) | 187 KB | 31.108 ms | 6.7 KB (arena) | not measured |
 
 - In flash, SYMBEX x1 is 4.6x faster than the fastest integer model (INT2) and 6.4x faster than TFLite INT8; the
-  binary-sized 784-128-512 is 8.8x faster than TFLite INT8 of the same shape. With the weights in RAM only the
+  binary-sized 784-128-512 is 9.1x faster than TFLite INT8 of the same shape. With the weights in RAM only the
   binary and ternary models run.
 - The ternary kernel is slow here too (20 ms): the next kernel to rewrite.
 
@@ -178,7 +423,7 @@ run. The Hazard3 RISC-V cores count bits with their native instruction; the Cort
 | TFLite INT8 784-256-128 | -- | 42.33 ms (4.9 KB) | -- | 3.71 ms |
 
 - **On the Pico 2 the flash costs 3x:** 784-128-512 runs in 4.4 ms with the weights in flash and 1.4 ms in RAM (on the
-  S3: 0.42 / 0.41 ms). The weights (21 KB) fit in the RP2350's RAM (520 KB), so RAM is the natural choice there.
+  S3: 0.42 / 0.41 ms; 0.28 / 0.27 ms with the December 12 library, section 5a). The weights (21 KB) fit in the RP2350's RAM (520 KB), so RAM is the natural choice there.
 - **The two cores are close:** the Hazard3 is 3-8 % faster and needs no table (4.8 KB of RAM against 69 KB).
 - On the M33, the `usada8` first layer beats bit planes (4.565 against 7.202 ms in flash, 1.529 against 5.883 in RAM).
 - **TFLite INT8 on the Pico 2:** TensorFlow Lite Micro built from source at a pinned commit (`fashion_tflite.py
@@ -214,7 +459,7 @@ S3 (seed-42 export, 1,000 test images, 100 % equal to the simulation).
 
 | Shape | Weights KB | Val, labels only | Test, labels only | Test, distillation | ms flash | ms RAM |
 |---|---|---|---|---|---|---|
-| **784-128-512-10** | **20.9** | 87.88 +- 0.31 | **87.47 +- 0.09** | 86.83 +- 0.14 | **0.420** | **0.414** |
+| **784-128-512-10** | **20.9** | 87.88 +- 0.31 | **87.47 +- 0.09** | 86.99 +- 0.09 | **0.420** | **0.414** |
 | 784-256-512-10 | 41.1 | 88.60 +- 0.33 | 88.20 +- 0.29 | 88.15 +- 0.23 | 3.529 | 0.673 |
 | 784-384-512-10 | 61.4 | 88.69 +- 0.44 | 88.72 +- 0.09 | 88.20 +- 0.14 | 5.104 | 0.933 |
 | 784-512-256-10 (the x2 model) | 65.3 | 88.71 +- 0.17 | 88.67 +- 0.13 | 87.16 +- 0.70 | 5.373 | 1.037 |
@@ -229,10 +474,14 @@ seeds 42-44; on the chip, the official TFLite Micro model, 100 % equal to the PC
 |---|---|---|---|---|---|---|
 | INT8 QAT | 89.81 +- 0.11 | 89.06 +- 0.02 | -- | -- | -- | -- |
 | INT8 TFLite Micro | -- (89.60 on the first 2,000) | -- | 187.0 KB | 11.671 | 0.887 | 6.7 KB (arena) |
-| **SYMBEX 1 bit** | 87.47 +- 0.09 | 86.83 +- 0.14 | **27.3 KB** | **0.420 (27.8x)** | **0.413 (2.15x)** | **4.6 KB** |
+| **SYMBEX 1 bit** | 87.47 +- 0.09 | 86.99 +- 0.09 | **27.3 KB** | **0.420 (27.8x)** | **0.413 (2.15x)** | **4.6 KB** |
 
 The binary network costs 2.3 points against INT8 of the same shape, and is 28x faster with the weights in flash,
-2.1x in RAM, with 6.8x less flash.
+2.1x in RAM, with 6.8x less flash. **Measured again on December 9, 2026 (section 0):** TFLite INT8 now runs in 11.453 ms
+in flash and **0.375 ms in RAM**. The cause is Espressif's kernel library esp-nn, 1.4.1 in October and 1.6.0 now (it
+was not pinned: see "Kernel library versions" in section 0). With it, the standard engine (0.411 ms) is 1.10x slower
+than TFLite in RAM; the vertical engine (0.293 ms) is 1.28x faster. With the faster uint8 first layer of December
+11-12 (section 5): standard 0.273 ms (1.37x faster than TFLite in RAM), vertical 0.153 ms (2.5x).
 - **784-384-512-10 matches the x2 model's accuracy** (88.72 vs. 88.67 %) and is a little faster and smaller.
 - **The flash cost is not linear in the number of weights.** The first layer of 784-128-512 (12 KB of weights) runs
   from flash at the same speed as from RAM (0.273 vs. 0.270 ms); the one of 784-256-512 (25 KB) is 4.4x slower from
@@ -267,7 +516,9 @@ results/sizing/init_thresholds.json; every export exact 100 %, C vs integer simu
 - **Distillation: +0.49, larger than the sd** -> passes the rule. It now ties the labels-only recipe instead of
   losing 0.6 points to it.
 - The first layer keeps its 4-8 % constant units: it reads pixels, so the bug never touched it.
-- Test not scored again (the table above keeps the test numbers of the old start).
+- Test scored again on December 9, 2026, as a reproduction check on master `4953550` (same recipe, 3 seeds):
+  labels only 87.51 +- 0.18 (before 87.47 +- 0.09: the same), distillation 86.99 +- 0.09 (before 86.83 +- 0.14, with
+  the old start). The distillation test in the tables above is the new one. Files: `results/sizing/reproduce_2026-12-09/`.
 
 
 ### 3c. The low-bit study with the fixed start (Nov 25, 2026)
@@ -386,6 +637,20 @@ python ../../experiments/other_probes/poplut_probe.py --modelo runs/symbex_local
 **Without training:** [`reference/`](reference/README.md) holds seed 42 of the MLP sized for binary (784-128-512-10), ready to compile or
 measure, next to its INT8 model.
 
+**Download the trained models:** the 3 seeds of the MLP sized for binary (784-128-512-10, labels only) are on Hugging
+Face, [symbex-lab/symbex-mlp-fashion](https://huggingface.co/symbex-lab/symbex-mlp-fashion): the FP32 starting model,
+and per seed the binarized model (`.pth`), the C header, the configuration, the training / export summaries and the
+measurement on every board (S3, ESP32, both Pico 2 cores; weights in flash and in RAM; equal to the simulation 100 %),
+with its date (December 9, 2026) and the SYMBEX-1 commit (`4953550`). `SHA256SUMS` checks the files. Those
+measurements are the December 9 library; the export code has not changed since, so the same headers run faster with
+the December 11-12 library on the S3 and Hazard3 (section 5).
+
+```
+pip install -U huggingface_hub
+hf download symbex-lab/symbex-mlp-fashion --local-dir symbex-mlp-fashion
+cd symbex-mlp-fashion && sha256sum -c SHA256SUMS
+```
+
 | Script | What it does |
 |---|---|
 | `model.py` | the FP32 model and the data both sides share |
@@ -412,6 +677,39 @@ model it started from (`fp32_sha256`).
 **Option B -- everything from scratch.** Delete `models/`: the scripts retrain each FP32 model (30 epochs, about a
 minute each). GPU training is not bit-identical across machines, so the FP32 sha256 will differ and the results are
 expected to move within the seed noise.
+
+Section 0 (784-128-512-10, labels only, December 9, 2026). Ports: S3 native USB `/dev/ttyACM0` (`--usb`), ESP32
+`/dev/ttyUSB0`, Pico 2 `/dev/ttyACM1` (check yours with `ls -l /dev/serial/by-id/`).
+
+```
+# PC: binary (3 seeds), INT8 / INT4 / INT2 QAT (3 seeds), TFLite INT8 and FP32
+python fashion_sizing.py --shapes 128-512 --seeds 3 --no-distill
+python fashion_lowbit.py --shape 128-512 --no-distill
+python fashion_tflite.py --shape 128-512
+python fashion_tflite.py --shape 128-512 --float
+
+# FP32 and INT8 TFLite on a chip (--board s3 | esp32 | pico2_arm | pico2_riscv; --model-ram: model in RAM)
+python fashion_tflite.py --shape 128-512 --float --board s3 --port /dev/ttyACM0 --usb
+python fashion_tflite.py --shape 128-512 --board s3 --port /dev/ttyACM0 --usb --model-ram
+python fashion_tflite.py --shape 128-512 --board s3 --port /dev/ttyACM0 --usb --model-ram --per-op   # time per layer
+
+# INT8 / INT4 / INT2 on ESP-NN called directly (ESP32s, seed 42)
+python fashion_lowbit.py --shape 128-512 --no-distill --chip-only --board s3 --port /dev/ttyACM0 --usb --weights ram
+
+# INT8 ESP-DL (esp-ppq in its own environment, see the docstring of fashion_espdl.py; PC, then each chip)
+python fashion_espdl.py --shape 128-512 --ppq-python /path/to/env_espdl/bin/python
+python fashion_espdl.py --shape 128-512 --ppq-python /path/to/env_espdl/bin/python --board s3 --port /dev/ttyACM0 --usb --weights both
+python fashion_espdl.py --shape 128-512 --ppq-python /path/to/env_espdl/bin/python --board esp32 --port /dev/ttyUSB0
+
+# SYMBEX standard engine (each seed; --weights flash | ram; --popcount lut16 on the Pico 2)
+python ../../../tools/chip_test.py runs/sizing/h128_512_s42_nodistill --board s3 --port /dev/ttyACM0 --usb --popcount swar --weights ram
+
+# SYMBEX vertical engine (each seed; --weights ram; --per-layer: time per layer; --first pipe2: the experimental first layer)
+python ../../experiments/chip_kernels/mlp_vertical_chip.py runs/sizing/h128_512_s42_nodistill --board s3 --port /dev/ttyACM0
+python ../../experiments/chip_kernels/mlp_vertical_chip.py runs/sizing/h128_512_s42 --board s3 --port /dev/ttyACM0 --per-layer --first pipe2
+```
+
+Earlier sections:
 
 ```
 sha256sum models/fashion_mlp*.pth                    # option A: compare with the table

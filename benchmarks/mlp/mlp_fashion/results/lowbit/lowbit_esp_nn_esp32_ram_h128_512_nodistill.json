@@ -1,0 +1,13 @@
+[
+ {
+  "model": "INT2 QAT s42",
+  "bits": 2,
+  "weight_kb": 49.3671875,
+  "acc_integer": 89.2,
+  "c_exact": 100.0,
+  "folder": "runs/lowbit_chip_h128_512/int2_qat_nodistill_s42",
+  "latency_ms": 8.148,
+  "equal": 100.0,
+  "file": "runs/lowbit_chip_h128_512/int2_qat_nodistill_s42/chip_esp32_lut16_ram_mask.json"
+ }
+]

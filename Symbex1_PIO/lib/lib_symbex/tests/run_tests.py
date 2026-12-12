@@ -22,7 +22,7 @@ can only be checked on the
 chip (chip_test.py, and the checksums of chip_test.py --kernels).
 
 Covered:
-    hal        popcount32, xnor_popcount, and_popcount, u8_prepare + u8_sum_bits, the whole-layer *_rows forms
+    hal        popcount32, xnor_popcount, and_popcount, u8_prepare + u8_sum_bits + u8_total, the whole-layer *_rows forms
                (xnor, and, u8 with padded and unpadded rows, and_planes), hal_name
     ops        symbex_and (raw, input_u8), symbex_bitops, symbex_bitpack, symbex_mac_1bit (the DSP fixed point)
     dense      forward, argmax, input_u8 + planes + mask (SWAR), threshold, forward_bits, input_u8_bits,
@@ -252,7 +252,8 @@ int main(void) { int nw, ni; static uint8_t x[8192]; static uint8_t ws[8192] __a
   static uint32_t w[256] __attribute__((aligned(16)));
   while (fread(&nw, 4, 1, stdin) == 1 && fread(&ni, 4, 1, stdin) == 1 && fread(x, 1, ni, stdin) == (size_t)ni
          && fread(w, 4, nw, stdin) == (size_t)nw) {
-    symbex_u8_prepare(x, ni, ws, nw); printf("%d\\n", symbex_u8_sum_bits(ws, w, nw)); }
+    symbex_u8_prepare(x, ni, ws, nw);
+    printf("%d\\n%d\\n", symbex_u8_sum_bits(ws, w, nw), symbex_u8_total(x, ni, ws, nw)); }
   return 0; }""", hal)
     data, exp = Chunks(), []
     for _ in range(n):
@@ -262,6 +263,7 @@ int main(void) { int nw, ni; static uint8_t x[8192]; static uint8_t ws[8192] __a
         wbits = RNG.integers(0, 2, nw * 32)
         wbits[ni:] = 0                                       # weight padding is 0 (the exporter guarantees it)
         exp.append(int((x.astype(np.int64) * wbits[:ni]).sum()))
+        exp.append(int(x.astype(np.int64).sum()))           # symbex_u8_total
         data += i32(nw, ni) + x.tobytes() + words(wbits, nw).tobytes()
     got = run(exe, data)
     bad = np.nonzero(got != np.array(exp))[0]
@@ -1920,7 +1922,7 @@ int main(void) { int n_in, n_out; static uint32_t inp[72], s[72 * 48], m[72 * 48
 
 TESTS = [("hal: popcount32", test_hal_popcount32), ("hal: name", test_hal_name),
          ("hal: xnor_popcount (real bits only)", test_hal_xnor_popcount),
-         ("hal: and_popcount", test_hal_and_popcount), ("hal: u8_prepare + u8_sum_bits", test_hal_u8_sum_bits),
+         ("hal: and_popcount", test_hal_and_popcount), ("hal: u8_prepare + u8_sum_bits + u8_total", test_hal_u8_sum_bits),
          ("hal: *_rows (xnor, and, u8 padded / unpadded, and_planes)", test_hal_rows),
          ("ops: and_raw + and_input_u8", test_ops_and), ("ops: extract / insert / popcount_and", test_ops_bitops),
          ("ops: load_line_buffer", test_ops_load_line_buffer), ("ops: bitpack_from_scores", test_ops_bitpack),

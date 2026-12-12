@@ -359,6 +359,27 @@ static inline int u8_is_interleaved(const uint8_t* workspace, int n_words) {
 
 void symbex_u8_prepare(const uint8_t* x, int n_inputs, uint8_t* workspace, int n_words) {
     const int bytes = n_words * 32;
+#if !defined(SYMBEX_HAL_TEST_NO_PIE)
+    /* PIE (x 8-byte aligned): per 16 inputs, the two halves into the low halves of q0 / q1, ee.vzip.8 interleaves
+       them (q0 = x0, x8, x1, x9, ... x7, x15): 4 instructions per 16 inputs instead of a byte loop (Dec 10, 2026:
+       the C loops cost ~67 us of the 269 of Fashion's 784 -> 128 layer). The last partial group and the padding
+       are written in C. */
+    if (u8_is_interleaved(workspace, n_words) && ((uintptr_t)x & 7U) == 0) {
+        const int full = n_inputs >> 4;
+        const uint8_t* px = x;
+        uint8_t* pw = workspace;
+        for (int g = 0; g < full; g++)
+            __asm__ __volatile__ ("ee.vld.l.64.ip q0, %0, 8 \n\t ee.vld.l.64.ip q1, %0, 8 \n\t"
+                                  "ee.vzip.8 q0, q1 \n\t ee.vst.128.ip q0, %1, 16 \n\t"
+                                  : "+r"(px), "+r"(pw) : : "memory");
+        for (int i = full * 16; i < bytes; i++) workspace[i] = 0;
+        for (int i = full * 16; i < n_inputs; i++) {
+            const int m = i & 15;
+            workspace[full * 16 + (m < 8 ? 2 * m : 2 * (m - 8) + 1)] = x[i];
+        }
+        return;
+    }
+#endif
     for (int i = 0; i < bytes; i++) workspace[i] = 0;
     if (u8_is_interleaved(workspace, n_words)) {
         for (int i = 0; i < n_inputs; i++) {
@@ -368,6 +389,29 @@ void symbex_u8_prepare(const uint8_t* x, int n_inputs, uint8_t* workspace, int n
     } else {
         for (int i = 0; i < n_inputs; i++) workspace[i] = x[i];
     }
+}
+
+/* After symbex_u8_prepare, inputs 16 g .. 16 g + 15 sit in workspace bytes 16 g .. 16 g + 15 in both layouts, and the
+   rest is 0: with PIE, ceil(n_inputs / 16) vectors times a vector of ones into ACCX (2 instructions per 16 inputs). */
+int32_t symbex_u8_total(const uint8_t* x, int n_inputs, const uint8_t* workspace, int n_words) {
+#if !defined(SYMBEX_HAL_TEST_NO_PIE)
+    const int groups = (n_inputs + 15) >> 4;
+    if (is_aligned16(workspace) && groups <= n_words * 2) {
+        const uint8_t* pw = workspace;
+        const uint8_t* po = and_ones;
+        uint32_t acc;
+        __asm__ __volatile__ ("ee.zero.accx \n\t ee.vld.128.ip q7, %[po], 0 \n\t"
+                              "loopgtz %[n], 1f \n\t"
+                              "ee.vld.128.ip q0, %[pw], 16 \n\t ee.vmulas.u8.accx q0, q7 \n\t"
+                              "1: \n\t rur.accx_0 %[acc] \n\t"
+                              : [pw] "+r"(pw), [po] "+r"(po), [acc] "=r"(acc) : [n] "r"(groups) : "memory");
+        return (int32_t)acc;
+    }
+#endif
+    (void)workspace; (void)n_words;
+    int32_t s = 0;
+    for (int i = 0; i < n_inputs; i++) s += x[i];
+    return s;
 }
 
 #if !defined(SYMBEX_HAL_TEST_NO_PIE)
@@ -428,6 +472,59 @@ void symbex_u8_sum_bits_rows(const uint8_t* workspace, int n_inputs, const uint3
 #if !defined(SYMBEX_HAL_TEST_NO_PIE)
     if (interleaved && is_aligned16(w)) {                                /* stride % 4 == 0: every row aligned */
         load_q6_q7(and_selector, and_ones);                              /* once per layer */
+        /* only the groups of 16 that hold inputs (the padding is 0 in both); every multiply loads the next input
+           group (ee.vmulas.u8.accx.ld.ip, as esp-nn 1.6.0's FC kernel), 2 groups per turn of a zero-overhead loop.
+           Loads: exactly the G groups (no read past them). (Dec 10, 2026: rows 192 -> ~115 us on Fashion, from
+           benchmarks/experiments/chip_kernels/mlp_vertical_chip.py --first pipe / pipe2.) */
+        const int G = (n_inputs + 15) >> 4;
+        if (G >= 2) {
+            const int n = (G >> 1) - 1;
+            for (int r = 0; r < n_rows; r++, w += stride) {
+                const uint16_t* pw = (const uint16_t*)w;
+                const uint8_t* px = workspace;
+                uint32_t acc;
+                __asm__ __volatile__ (
+                    "ee.zero.accx \n\t"
+                    "ee.vld.128.ip q1, %[px], 16 \n\t"
+                    "ee.vldbc.16.ip q0, %[pw], 2 \n\t ee.vldbc.16.ip q2, %[pw], 2 \n\t"
+                    "ee.andq q0, q0, q6 \n\t ee.andq q2, q2, q6 \n\t"
+                    "ee.vcmp.eq.s8 q0, q0, q6 \n\t ee.vcmp.eq.s8 q2, q2, q6 \n\t"
+                    "loopgtz %[n], 1f \n\t"
+                    "ee.vmulas.u8.accx.ld.ip q3, %[px], 16, q1, q0 \n\t"
+                    "ee.vldbc.16.ip q0, %[pw], 2 \n\t"
+                    "ee.vmulas.u8.accx.ld.ip q1, %[px], 16, q3, q2 \n\t"
+                    "ee.vldbc.16.ip q2, %[pw], 2 \n\t"
+                    "ee.andq q0, q0, q6 \n\t ee.andq q2, q2, q6 \n\t"
+                    "ee.vcmp.eq.s8 q0, q0, q6 \n\t ee.vcmp.eq.s8 q2, q2, q6 \n\t"
+                    "1: \n\t"
+                    "ee.vmulas.u8.accx.ld.ip q3, %[px], 16, q1, q0 \n\t"
+                    "ee.vmulas.u8.accx q3, q2 \n\t"
+                    : [pw] "+r"(pw), [px] "+r"(px) : [n] "r"(n) : "memory");
+                if (G & 1)                                               /* the odd last group */
+                    __asm__ __volatile__ (
+                        "ee.vldbc.16.ip q0, %[pw], 2 \n\t ee.vld.128.ip q1, %[px], 16 \n\t"
+                        "ee.andq q0, q0, q6 \n\t ee.vcmp.eq.s8 q0, q0, q6 \n\t ee.vmulas.u8.accx q1, q0 \n\t"
+                        : [pw] "+r"(pw), [px] "+r"(px) : : "memory");
+                __asm__ __volatile__ ("rur.accx_0 %0" : "=r"(acc));
+                out[r] = (int32_t)(acc / 255U);                          /* exact: ACCX = 255 * sum */
+            }
+            return;
+        }
+        if (G == 1) {                           /* at most 16 inputs (e.g. a 1-channel conv1d, kernel 9): one group */
+            for (int r = 0; r < n_rows; r++, w += stride) {
+                const uint16_t* pw = (const uint16_t*)w;
+                const uint8_t* px = workspace;
+                uint32_t acc;
+                __asm__ __volatile__ (
+                    "ee.zero.accx \n\t"
+                    "ee.vldbc.16.ip q0, %[pw], 2 \n\t ee.vld.128.ip q1, %[px], 16 \n\t"
+                    "ee.andq q0, q0, q6 \n\t ee.vcmp.eq.s8 q0, q0, q6 \n\t ee.vmulas.u8.accx q1, q0 \n\t"
+                    "rur.accx_0 %[acc] \n\t"
+                    : [pw] "+r"(pw), [px] "+r"(px), [acc] "=r"(acc) : : "memory");
+                out[r] = (int32_t)(acc / 255U);
+            }
+            return;
+        }
         for (int r = 0; r < n_rows; r++, w += stride) out[r] = u8_pie(workspace, w, stride);
         return;
     }
