@@ -343,3 +343,16 @@ threshold planes replace the int32 thresholds); static RAM 3.2 -> 14.3 KB (the c
 784-wide list / count buffers). Not compared yet: the ESP32's XNOR header in the current library (the kernel bench
 puts its first layer 2.5 % faster than AND's; the old chip_test runs of these folders, 3.41 / 2.11 ms, used an
 older library). Results: results/mlp_vertical_chip_h128_512_s4*_nodistill_esp32[_wram]_firstvert8.json.
+
+### Where the hypotheses stand (Dec 12, 2026)
+
+| hypothesis | chip | whole network | applies to | status |
+|---|---|---|---|---|
+| H2 k = 1 path | ESP32 (Pico 2 not measured) | Digits 1.82x (3 seeds, exact) | 1-bit input nets | in lib_symbex |
+| H4 u8 vertical | ESP32 | Fashion 1.88x flash / 1.74x RAM (3 seeds, exact), +11 KB RAM | any u8 input net | experiment |
+| H4 u8 vertical | S3 | not run: the kernel loses to and_u8 (PIE) 2x | - | rejected on the S3 |
+| H1 / H3 1-bit vertical | S3 | NOT measured (kernel 5-10x; ESTIMATE 0.109 -> 0.05-0.06 ms) | 1-bit input nets (Digits main) | experiment |
+
+Next (agreed with Edén): (1) whole Digits main net (b1_w2_nd, 1-bit input) on the S3 with the 1-bit vertical first
+layer, 3 seeds, flash then RAM (mlp_vertical_chip.py needs a 1-bit first-layer path); (2) then move the winner into
+lib_symbex (likely H4 for the ESP32); (3) the ESP32 XNOR-header baseline with the current library for H4.
