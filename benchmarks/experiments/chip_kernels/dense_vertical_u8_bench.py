@@ -48,6 +48,9 @@ EPU = 20                                  # accumulator / threshold planes: 2 P 
 U8_C = r"""
 /* ================= the 8-bit input: packing and the shifted accumulation ================= */
 #define EPU 20
+#ifndef U8_MARK
+#define U8_MARK(k) ((void)0)                   /* part marks: after the packing (1), after the counts (2) */
+#endif
 static uint32_t xpl[8][VERT_MAX_IN / 32 + 1] __attribute__((aligned(16)));   /* plane b: bit b of every input */
 static vplane_t acc[VERT_MAX_GROUPS][EPU], c8[16], scu[EPU];
 
@@ -108,13 +111,16 @@ SYMBEX_FAST_CODE static void epilogue_n(const vplane_t* a, const vplane_t* b, co
 SYMBEX_FAST_CODE static void dense_vertical_u8(const uint8_t* x, int n_in, int groups, const vplane_t* wt,
                                                const vplane_t* e, uint32_t* out) {
     pack_u8(x, n_in);
+    U8_MARK(1);
     memset(acc, 0, (size_t)groups * sizeof acc[0]);
     struct VCount S; S.ba = ba; S.bb = bb;
     uint32_t total = 0;
     for (int b = 0; b < 8; b++) {
         uint32_t start;
         const int n = make_list(xpl[b], n_in, LT, list_buf + 1, &start), g8 = (n + 7) >> 3;
+#ifdef U8_COUNT_ONES
         vert_ones += (uint32_t)n;
+#endif
         if (!n) continue;
         total += (uint32_t)n << b;
         int nc = 0;
@@ -126,7 +132,10 @@ SYMBEX_FAST_CODE static void dense_vertical_u8(const uint8_t* x, int n_in, int g
             add_shift(acc[g], c8, nc, b + 1);                       /* 2 P: one place up */
         }
     }
+#ifdef U8_COUNT_ONES
     vert_calls++;
+#endif
+    U8_MARK(2);
     const uint32_t t = (1u << (EPU - 1)) - total;                   /* 2^19 - T: the same in every lane */
     for (int i = 0; i < EPU; i++) { const uint32_t v = ((t >> i) & 1u) ? 0xFFFFFFFFu : 0u; scu[i].w[0] = scu[i].w[1] = scu[i].w[2] = scu[i].w[3] = v; }
     for (int g = 0; g < groups; g++) epilogue_n(scu, e + g * EPU, acc[g], (vplane_t*)(out + 4 * g), EPU);
@@ -167,6 +176,7 @@ static uint32_t host_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC
 #include "bench_data.h"
 #define VERT_MAX_IN MAX_IN
 #define VERT_MAX_GROUPS MAX_GROUPS
+#define U8_COUNT_ONES
 """ + VERTICAL_C + U8_C + r"""
 /* ================= timing and checks ================= */
 #define REPS 7

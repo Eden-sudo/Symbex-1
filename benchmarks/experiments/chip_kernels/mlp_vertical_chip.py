@@ -55,14 +55,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from dense_vertical_bench import (EP, RESET, TICKS, VERTICAL_C, c_array, copy_lib, flash,  # noqa: E402
                                   open_port, pack_rows, planes_of, write_project)
+from dense_vertical_u8_bench import EPU, U8_C  # noqa: E402
 
 FIRST = re.compile(r"    symbex_and_input_u8\(x, (\d+), symbex_mlp_w0, (\d+), (\d+), work, raw\);\n"
                    r"    symbex_dense_threshold\(raw, symbex_mlp_t0, out_bits, \3\);\n")
-FIRST_METHODS = {"lib": 1, "pipe": 2, "vert": 3, "pipe2": 4, "vert2": 5}
+FIRST_METHODS = {"lib": 1, "pipe": 2, "vert": 3, "pipe2": 4, "vert2": 5, "vert8": 6}
 FIRST_PARTS = {"lib": ["prepare + sum", "rows", "threshold"], "pipe": ["prepare + sum", "rows", "threshold"],
                "vert": ["nonzero list + sum", "thresholds -> QACC start", "rows + bits"],
                "pipe2": ["sum (PIE)", "thresholds", "rows + bits"],
-               "vert2": ["nonzero list + sum", "QACC start (packed)", "rows + bits"]}
+               "vert2": ["nonzero list + sum", "QACC start (packed)", "rows + bits"],
+               "vert8": ["pack u8 -> 8 planes", "8 plane counts + shifted adds", "threshold"]}
 LAYER = re.compile(r"    symbex_and_raw\(in_bits, (\d+), symbex_mlp_w(\d+), (\d+), (\d+), symbex_mlp_cw\2, raw\);\n"
                    r"    symbex_dense_threshold\(raw, symbex_mlp_t\2, out_bits, \4\);\n")
 
@@ -411,8 +413,21 @@ static void first_layer(const uint8_t* x, uint32_t* out_bits) {
 #endif
     FIRST_MARK(3);
 }
+#elif FIRST_METHOD == 6
+/* H4 (LOGBOOK_first_layer.md, dense_vertical_u8_bench.py): 128 neurons per register, the 8 input planes counted
+   vertically, the counts added shifted into EPU planes, one 3-operand add for the threshold. Portable C (+ the
+   conv engine's PIE counting on the S3). */
+#define U8_MARK(k) FIRST_MARK(k)
+#define VERT_MAX_GROUPS FIRST_GROUPS
+@U8_C@
+static void first_layer(const uint8_t* x, uint32_t* out_bits) {
+    FIRST_MARK(0);
+    dense_vertical_u8(x, FIRST_N, FIRST_GROUPS, (const vplane_t*)first_wt, (const vplane_t*)first_ev, out_bits);
+    FIRST_MARK(3);
+}
 #endif
 '''
+FIRST_C = FIRST_C.replace("@U8_C@", U8_C)
 
 FIRMWARE = r"""
 #include <stdio.h>
@@ -576,6 +591,26 @@ def first_files(text, first):
            f"#define FIRST_STRIDE {stride}\n#define FIRST_M {n_out}\n")
     if first in ("lib", "pipe"):
         return cfg, n_out, 0, 0, 4 * n_out + 32 * stride        # first_raw + first_work
+    if first == "vert8":
+        bias, lim = 1 << (EPU - 1), 255 * n_in + 1
+        if n_in % 8 or lim >= bias:
+            sys.exit(f"[X] vert8 needs inputs in multiples of 8 and 255 * inputs + 1 below 2^19 ({n_in})")
+        groups = (n_out + 127) // 128
+        w = header_array(text, "symbex_mlp_w0").reshape(n_out, stride).astype(np.uint64)
+        b = ((w[:, :, None] >> np.arange(32, dtype=np.uint64)) & 1).reshape(n_out, stride * 32)[:, :n_in].astype(np.int64)
+        lanes = np.zeros((groups * 128, n_in + 1), np.int64)
+        lanes[:n_out, :n_in] = b
+        wt = np.concatenate([planes_of(lanes[g * 128:(g + 1) * 128]) for g in range(groups)])
+        e = np.full(groups * 128, lim, np.int64)                        # padding lanes: never 1
+        e[:n_out] = np.clip(header_array(text, "symbex_mlp_t0"), -lim, lim)   # same bits
+        v = bias - e
+        ep = np.stack([(v >> i) & 1 for i in range(EPU)])
+        ev = np.concatenate([planes_of(ep[:, g * 128:(g + 1) * 128].T) for g in range(groups)])
+        cfg += f"#define FIRST_GROUPS {groups}\n"
+        for name, arr in (("first_wt", wt), ("first_ev", ev)):
+            cfg += c_array("uint32_t", name, arr, False, 8).replace("static uint32_t", "static SYMBEX_ROM uint32_t", 1)
+        ram = 4 * 8 * (n_in // 32 + 1) + 16 * (groups * EPU + 16 + EPU)          # xpl, acc, c8, scu
+        return cfg, n_out, 4 * (wt.size + ev.size), 4 * n_out * (stride + 1), ram   # w0 and t0 no longer read
     if n_out % 32 or n_in % 16 or n_in < 32 or 255 * n_in + 1 >= 2 ** 19:
         sys.exit(f"[X] {first} needs inputs in multiples of 16 (32+), neurons of 32 and 255 * inputs + 1 below 2^19 "
                  f"({n_in}, {n_out})")
@@ -652,14 +687,17 @@ def vertical_files(run, n_img, min_neurons, weights, per_layer=False, first=None
     first_cfg, first_m, first_add, first_drop, first_ram = first_files(text, first)
     if first is not None:
         vbody = FIRST.sub("    first_layer(x, out_bits);\n", vbody)
-    if not layers:
+    if not layers and first is None:
         sys.exit(f"[X] no binary layer with {min_neurons}+ neurons in {run}")
+    max_in = max([l["n_in"] for l in layers] + ([int(FIRST.search(text).group(1))] if first == "vert8" else []) + [8])
+    if first == "vert8" and 4 * ((first_m + 127) // 128) > words:
+        sys.exit("[X] vert8: the first layer's output buffer is smaller than its groups of 128 neurons")
     model_std = rom_bytes(text)
     model_vert = (model_std - rom_bytes(text, set(replaced)) + 4 * sum(arr.size for _, arr in data)
                   + first_add - first_drop)
     buffers = int(re.search(r"#define SYMBEX_MLP_BYTES_BUFFERS (\d+)", text).group(1))
     memory = dict(model_bytes_standard=model_std, model_bytes_vertical=model_vert, buffers_bytes_standard=buffers,
-                  buffers_bytes_vertical=buffers + vertical_kernel_ram(max(l["n_in"] for l in layers)) + first_ram,
+                  buffers_bytes_vertical=buffers + vertical_kernel_ram(max_in) + first_ram,
                   note="model = the SYMBEX_ROM arrays (flash, or RAM with --weights ram); buffers = static RAM: "
                        "symbex_mlp_infer's (SYMBEX_MLP_BYTES_BUFFERS) + the vertical kernel's, counted from the code")
     n_inputs = int(re.search(r"#define SYMBEX_MLP_N_INPUTS (\d+)", text).group(1))
@@ -675,7 +713,7 @@ def vertical_files(run, n_img, min_neurons, weights, per_layer=False, first=None
         open(os.path.join(src, "model_symbex.h"), "w").write(text)
         open(os.path.join(src, "first_cfg.h"), "w").write(first_cfg)
         open(os.path.join(src, "vert_sizes.h"), "w").write(
-            f"#pragma once\n#define VERT_MAX_IN {max(l['n_in'] for l in layers)}\n#define N_IMG {n_img}\n"
+            f"#pragma once\n#define VERT_MAX_IN {max_in}\n#define N_IMG {n_img}\n"
             f"#define WHERE \"{where}\"\n#define N_STEPS {n_steps}\n")
         with open(os.path.join(src, "vert_model.h"), "w") as f:
             f.write("#pragma once\n")
@@ -799,8 +837,9 @@ def main():
     print(f"  equal to the simulation: standard {r['equal_sim_standard']}/{n}, vertical {r['equal_sim_vertical']}/{n}; "
           f"accuracy (vertical) {100 * r['correct_vertical'] / n:.1f} %")
     print(f"  median per image: standard {r['median_standard'] / per_us:.1f} us, vertical {r['median_vertical'] / per_us:.1f} us "
-          f"({r['median_standard'] / r['median_vertical']:.2f}x); inputs of the vertical layers that were 1: "
-          f"{100 * r['ones_share'] / sum(l['n_in'] for l in layers) * len(layers):.1f} % (mean)")
+          f"({r['median_standard'] / r['median_vertical']:.2f}x)"
+          + (f"; inputs of the vertical layers that were 1: "
+             f"{100 * r['ones_share'] / sum(l['n_in'] for l in layers) * len(layers):.1f} % (mean)" if layers else ""))
     for eng in ("standard", "vertical"):
         if f"steps_{eng}" in r:
             st = r[f"steps_{eng}"]

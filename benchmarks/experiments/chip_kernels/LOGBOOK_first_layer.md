@@ -325,3 +325,21 @@ Weights in RAM: the same cycles on the S3, ESP32 -1 to -2.5 % (results/dense_ver
 - The 1-bit kernel (dense_vertical_bench.py --shapes 64x256) is the one that applies to Digits' MAIN network
   (1-bit input): S3 1.7-2.3k cycles vs and_u8 14.4k on the same layer (the S3 runs that network with the AND header,
   the u8 path). Whole network NOT measured (next).
+
+### H4, whole Fashion network on the ESP32 (Dec 12, 2026)
+
+mlp_vertical_chip.py `--first vert8 --min-neurons 100000`: the second function = the exported network with ONLY its
+uint8 first layer replaced by the H4 kernel (the binary layers stay the library's), so the difference is the first
+layer alone. Fashion 784-128-512-10 labels only (runs/sizing/h128_512_s4*_nodistill, AND header), ESP32, validation
+images (150 in flash, 100 in RAM: the firmware holds them in DRAM), median per image, same firmware and session:
+
+| weights | standard (AND header) | first layer vert8 | speed-up | equal to the simulation |
+|---|---|---|---|---|
+| flash | 2.668 ± 0.000 ms | 1.416 ± 0.000 ms | 1.88x | 100 % (3 seeds) |
+| RAM | 2.039 ± 0.000 ms | 1.173 ± 0.000 ms | 1.74x | 100 % (3 seeds) |
+
+Memory (counted from the code): model 27.9 -> 26.0 KB (the transposed weights take the bytes of the rows, the
+threshold planes replace the int32 thresholds); static RAM 3.2 -> 14.3 KB (the conv engine's list table, 5 KB, and
+784-wide list / count buffers). Not compared yet: the ESP32's XNOR header in the current library (the kernel bench
+puts its first layer 2.5 % faster than AND's; the old chip_test runs of these folders, 3.41 / 2.11 ms, used an
+older library). Results: results/mlp_vertical_chip_h128_512_s4*_nodistill_esp32[_wram]_firstvert8.json.
