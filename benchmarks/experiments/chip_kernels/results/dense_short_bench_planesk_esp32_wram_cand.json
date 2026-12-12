@@ -1,0 +1,297 @@
+{
+ "board": "esp32",
+ "library": "work tree",
+ "code": "flash",
+ "weights": "ram",
+ "reps": "best of 7",
+ "rows": [
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits1",
+   "cycles": 53500,
+   "us": 222.917,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows1",
+   "cycles": 45643,
+   "us": 190.179,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kdirect_lut16_1",
+   "cycles": 37913,
+   "us": 157.971,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "k1_lut16_1",
+   "cycles": 13076,
+   "us": 54.483,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "k1_lut8_1",
+   "cycles": 17685,
+   "us": 73.688,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "k1_swar_1",
+   "cycles": 19986,
+   "us": 83.275,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits2",
+   "cycles": 66170,
+   "us": 275.708,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows2",
+   "cycles": 57675,
+   "us": 240.312,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kdirect_lut16_2",
+   "cycles": 60953,
+   "us": 253.971,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kplane_lut16_2",
+   "cycles": 34836,
+   "us": 145.15,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits4",
+   "cycles": 89864,
+   "us": 374.433,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows4",
+   "cycles": 80203,
+   "us": 334.179,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kdirect_lut16_4",
+   "cycles": 107033,
+   "us": 445.971,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kplane_lut16_4",
+   "cycles": 60946,
+   "us": 253.942,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits8",
+   "cycles": 137252,
+   "us": 571.883,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows8",
+   "cycles": 125259,
+   "us": 521.913,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kdirect_lut16_8",
+   "cycles": 199193,
+   "us": 829.971,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kplane_lut16_8",
+   "cycles": 113170,
+   "us": 471.542,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits1",
+   "cycles": 201919,
+   "us": 841.329,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows1",
+   "cycles": 167115,
+   "us": 696.312,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kdirect_lut16_1",
+   "cycles": 216217,
+   "us": 900.904,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "k1_lut16_1",
+   "cycles": 50708,
+   "us": 211.283,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "k1_lut8_1",
+   "cycles": 82453,
+   "us": 343.554,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "k1_swar_1",
+   "cycles": 98322,
+   "us": 409.675,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits2",
+   "cycles": 274702,
+   "us": 1144.592,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows2",
+   "cycles": 232011,
+   "us": 966.712,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kdirect_lut16_2",
+   "cycles": 360217,
+   "us": 1500.904,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kplane_lut16_2",
+   "cycles": 105746,
+   "us": 440.608,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits4",
+   "cycles": 412035,
+   "us": 1716.812,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows4",
+   "cycles": 355147,
+   "us": 1479.779,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kdirect_lut16_4",
+   "cycles": 648217,
+   "us": 2700.904,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kplane_lut16_4",
+   "cycles": 207122,
+   "us": 863.008,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits8",
+   "cycles": 686736,
+   "us": 2861.4,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows8",
+   "cycles": 601419,
+   "us": 2505.912,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kdirect_lut16_8",
+   "cycles": 1224217,
+   "us": 5100.904,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kplane_lut16_8",
+   "cycles": 409874,
+   "us": 1707.808,
+   "equal_reference": true
+  }
+ ]
+}

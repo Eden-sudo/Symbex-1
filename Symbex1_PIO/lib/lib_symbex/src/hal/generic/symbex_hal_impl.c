@@ -354,6 +354,29 @@ void symbex_and_planes_rows(const uint32_t* planes, int k, int low, const uint32
     return;
 #endif
     const uint8_t* t = count_table();
+    /* one plane (1-bit input): one count per neuron, no per-plane counts. Measured Dec 12, 2026
+       (chip_kernels/dense_short_bench.py --set planes_k, best of 7, exact, weights in flash): ESP32 64 -> 256
+       45.6k -> 13.1k cycles (3.5x), 784 -> 128 167k -> 54k (3.1x). k > 1 keeps the loop below (a plane-outer form
+       won at 784 inputs but lost at 64 -> 256, k = 8: open, first-layer logbook part 2). */
+    if (k == 1) {
+        if (t) {
+            for (int r = 0; r < n_rows; r++, w += n_words) {
+                uint32_t c = 0;
+                for (int p = 0; p < n_words; p++) {
+                    const uint32_t x = planes[p] & W(w, p);
+                    c += (uint32_t)(t[x & 0xFFFFU] + t[x >> 16]);
+                }
+                out[r] = (int32_t)(c << low);
+            }
+        } else {
+            for (int r = 0; r < n_rows; r++, w += n_words) {
+                uint32_t c = 0;
+                for (int p = 0; p < n_words; p++) c += (uint32_t)pc_notable(planes[p] & W(w, p));
+                out[r] = (int32_t)(c << low);
+            }
+        }
+        return;
+    }
     for (int r = 0; r < n_rows; r++, w += n_words) {
         int32_t s[8] = {0, 0, 0, 0, 0, 0, 0, 0};
         for (int p = 0; p < n_words; p++) {

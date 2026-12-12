@@ -266,3 +266,34 @@ H2's ~200 cycles: the pure binary Digits net, seed 42, ESP32 flash, first layer 
   scoring for speed work.
 - No header format change unless needed (new fields last, 0 = old behavior).
 - Order: H2 (ESP32), then H1 + H3 (S3), then H4.
+
+### H2 result (Dec 12, 2026): a k = 1 path in symbex_and_planes_rows
+
+Kernel (dense_short_bench.py --set planes_k, random weights, best of 7, every method exact; results/
+dense_short_bench_planesk_*): the library's generic form (word outer, k counts in `s[8]`) cost ~3x a loop written
+for one plane. How it is counted matters less: with one plane, the 256-byte table or SWAR are 1.6-2.2x slower than
+lut16 but all beat the generic form. Code layout alone moved one candidate by ~10 % on the S3 (13.3k vs 11.8k).
+
+| ESP32, weights in flash, cycles | 64 -> 256 | 784 -> 128 |
+|---|---|---|
+| library count (rows1), before | 45,643 | 167,115 |
+| library count, k = 1 path | 13,125 (3.5x) | 53,701 (3.1x) |
+| whole layer (pack + count + threshold), before | 53,500 | 201,919 |
+| whole layer, k = 1 path | 20,940 (2.6x) | 88,487 (2.3x) |
+
+S3: whole layer 64 -> 256 46.8k -> 18.4k cycles. k > 1: a plane-outer loop won at 784 inputs (1.3-1.4x) but in the
+library it lost at 64 -> 256, k = 8 (132.9k vs 125.3k): not adopted, left for H4. Weights in RAM gave the same
+cycles (the 2-12 KB of weights stay in the flash cache).
+
+Whole network, Digits fully binary (b1_w2_nd, XNOR header, 1-bit input), ESP32, `chip_test.py --popcount swar`,
+360 validation images, 3 seeds, old library (HEAD 2c3a96e) vs new, same session, all runs exact 100 %:
+
+| weights | before | k = 1 path | speed-up |
+|---|---|---|---|
+| flash | 0.2345 ± 0.0000 ms | 0.1292 ± 0.0003 ms | 1.82x |
+| RAM | 0.2328 ± 0.0003 ms | 0.1275 ± 0.0009 ms | 1.83x |
+
+Rule passed (difference >> sd): adopted in hal/generic and hal/esp32s3. The S3 Digits network uses the AND header
+(u8 path), not this one; the Pico 2 builds hal/generic too and was not connected (to measure). New files:
+mlp_digits/results/symbex/symbex_s<seed>_b1_w2_nd_chip_esp32_<flash|ram>_swar_xnor_k1path.json.
+Prediction (H2: 50-80 cycles per neuron for the count): 51 measured (13,125 / 256).
