@@ -68,11 +68,13 @@ would take the INT8 time.
 | ESP32 | 10.422 | 1.888 / 1.012 | 1.981 / -- | 1.348 / 1.704 / 1.992 | **0.189** / 0.186 |
 | Pico 2, Cortex-M33 | 8.147 | 2.664 / 0.488 | -- | -- | **0.393** / 0.282 |
 | Pico 2, Hazard3 | 20.966 | 3.560 / 1.240 | -- | -- | **0.480** / 0.286 |
+| Arduino Uno | does not run (AVR) | does not run | -- | -- | **25.70** / -- |
 
 SYMBEX: 3 seeds, sd <= 0.004 ms. ESP-NN INT8 / INT4 / INT2: seed 42 (integer accuracy 98.33 / 98.33 / 97.50%).
 ESP-DL and ESP-NN run on the ESP chips only; ESP-DL in RAM on the S3 only (the main comparison is TFLite).
 SYMBEX RAM use: S3 2.1 / 7.5 KB (flash / RAM weights), ESP32 0.7 / 4.1, Hazard3 2.2 / 7.7, M33 66.1 / 71.5 KB (its
-`lut16` count table).
+`lut16` count table), Uno 0.20 KB. On the Uno only SYMBEX runs: TFLite Micro, ESP-NN and ESP-DL do not support AVR
+(the same 64-256-10 network, 3.4 KB of flash with XNOR, 25.70 +- 0.05 ms, 2 KB of RAM is enough).
 
 What it says:
 
@@ -85,6 +87,18 @@ What it says:
   (4.6 KB) at 97.87%, but runs 15x (S3) and 10.5x (ESP32) slower than SYMBEX.
 - The vertical engine (`mlp_fashion`) does not apply here: this network has one binary hidden layer, and it is fed
   by the 8-bit first layer.
+
+**Where SYMBEX spends the time** (weights in flash, 100 validation images, 3 seeds, `tools/dev/fine_profile.py`; the
+three seeds give the same times):
+
+| Layer | ESP32-S3 (AND) | ESP32 (XNOR) |
+|---|---|---|
+| 64 -> 256, 8-bit input x 1-bit weights + thresholds | 0.060 ms (91 %) | 0.166 ms (91 %) |
+| 256 -> 10, 1 bit x 1 bit + argmax | 0.006 ms (9 %) | 0.017 ms (9 %) |
+| total (one cycle-counter read per layer) | 0.066 ms | 0.183 ms |
+
+The 8-bit first layer takes 91 % of the time on both chips; the binary layer costs almost nothing. The same split for
+INT8 on TensorFlow Lite Micro (per operator) is future work.
 
 The fully binary network of the main result (1-bit input, 94.5%) is the one that fits the Arduino Uno; this ladder is
 the comparison at the input everyone else uses.
@@ -220,6 +234,8 @@ python digits_lowbit.py                                                         
 python digits_lowbit.py --chip-only --board esp32 --port /dev/ttyUSB0                # ESP-NN on the chip
 python digits_espdl.py --ppq-python <esp-ppq python> --board esp32 --port /dev/ttyUSB0   # ESP-DL
 python digits_symbex.py --config symbex_h256.toml --no-distill --seeds 3 --board esp32 --port /dev/ttyUSB0
+python ../../../tools/dev/fine_profile.py runs/symbex_s42_h256_nd --board esp32 --port /dev/ttyUSB0 \
+    --header runs/symbex_s42_h256_nd/chip_esp32/src/model_symbex.h --json <out.json>   # time per layer (--usb on the S3)
 ```
 
 The first run prepares the data (`../../data/digits/`) and, if missing, trains the FP32 original. Trained models stay in `runs/` (the chip stage re-exports in seconds, without retraining). The board measurements
@@ -241,6 +257,7 @@ measurements are in `results/symbex/` and on Hugging Face.
 | `digits_espdl.py` | the INT8 reference with Espressif's ESP-DL (needs esp-ppq in its own environment) |
 | `symbex_h256.toml` | the CDT configuration of the precision ladder (64-256-10, 8-bit input) |
 | `results/{symbex,tflite,lowbit,espdl}/*h256*` | the precision ladder |
+| `results/symbex/symbex_s<seed>_h256_nd_steps_<board>_flash.json` | time per layer of the ladder's SYMBEX network |
 | `results/symbex/symbex_seeds_<board>_b1_w2_nd.json` | main result (fully binary, x2, labels only), per board |
 | `results/symbex/symbex_seeds_<board>_b4.json` | 4-bit input (x2), per board |
 | `results/symbex/symbex_seeds_pc_*.json` | every variant on the PC: validation and test accuracy |

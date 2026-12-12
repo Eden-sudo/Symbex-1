@@ -1,0 +1,23 @@
+{
+ "export": "benchmarks/mlp/mlp_digits/runs/symbex_s44_h256_nd",
+ "header": "benchmarks/mlp/mlp_digits/runs/symbex_s44_h256_nd/chip_esp32/src/model_symbex.h",
+ "arch": "MLP (symbex_dense)",
+ "board": "esp32",
+ "mhz": 240,
+ "popcount": "swar",
+ "weights": "flash",
+ "images": 100,
+ "counters": false,
+ "median_ms": 0.1839,
+ "steps": [
+  {
+   "step": "layer 0: 64 -> 256 (uint8 x 1 bit) + thresholds",
+   "ms": 0.1656
+  },
+  {
+   "step": "layer 1: 256 -> 10 (1 bit x 1 bit) + argmax",
+   "ms": 0.01717
+  }
+ ],
+ "functions": []
+}
