@@ -297,3 +297,31 @@ Rule passed (difference >> sd): adopted in hal/generic and hal/esp32s3. The S3 D
 (u8 path), not this one; the Pico 2 builds hal/generic too and was not connected (to measure). New files:
 mlp_digits/results/symbex/symbex_s<seed>_b1_w2_nd_chip_esp32_<flash|ram>_swar_xnor_k1path.json.
 Prediction (H2: 50-80 cycles per neuron for the count): 51 measured (13,125 / 256).
+
+### H4 result (Dec 12, 2026): the 8-bit input in the vertical kernel (kernel only)
+
+dense_vertical_u8_bench.py: the input u8 -> 8 planes (8 x 8 bit transpose), each plane counted vertically (the
+conv engine's list + Harley-Seal, 128 neurons per register), the counts added shifted by b into 20 bit-sliced
+planes, one 3-operand add for the threshold. The model does not change. Real images (4 Digits validation images,
+4 Fashion training images), random +-1 weights, best of 7, mean over the images, every method exact image by image
+(PC, S3, ESP32; the packing checked bit by bit). Ones over the 8 planes: Digits 154 of 512, Fashion 1,700 of 6,272.
+
+| cycles, weights in flash | S3 64 -> 256 | S3 784 -> 128 | ESP32 64 -> 256 | ESP32 784 -> 128 |
+|---|---|---|---|---|
+| u8 (XNOR, library) | 35,592 | 363,404 | **39,036** | 424,487 |
+| and_u8 (AND, library; PIE on the S3) | **14,438** | **30,977** | 87,554 | 435,109 |
+| planes8 (k = 8 planes, library) | 116,881 | 563,820 | 134,737 | 659,076 |
+| vertical8 (this kernel, packing included) | 22,628 | 60,536 | 60,744 | **222,675** |
+| of which packing (vpack) | 644 | 7,304 | 670 | 7,600 |
+
+Weights in RAM: the same cycles on the S3, ESP32 -1 to -2.5 % (results/dense_vertical_u8_bench_<board>[_wram].json).
+
+- S3: H4 FAILS. The PIE multiplier (and_u8) stays 1.6x (Digits) / 2.0x (Fashion) faster. Even with PIE adds and
+  threshold the 8 plane counts alone would cost about what and_u8 costs (ESTIMATE from the 1-bit kernel: ~18
+  cycles per plane one at 784 -> 128): not pursued on the S3.
+- ESP32: vertical8 is 1.91x faster than the best library method on Fashion's first layer (784 -> 128), slower on
+  Digits (64 -> 256: few ones per plane, the per-plane fixed cost dominates). Whole Fashion network on the ESP32:
+  NOT measured (next, 3 seeds, the rule of Part 2).
+- The 1-bit kernel (dense_vertical_bench.py --shapes 64x256) is the one that applies to Digits' MAIN network
+  (1-bit input): S3 1.7-2.3k cycles vs and_u8 14.4k on the same layer (the S3 runs that network with the AND header,
+  the u8 path). Whole network NOT measured (next).
