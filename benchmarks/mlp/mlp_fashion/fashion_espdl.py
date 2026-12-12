@@ -101,17 +101,18 @@ def worker(npz_in, out_dir, target):
     import esp_ppq
     d = np.load(npz_in)
     layers = []
-    for i in range(3):
+    n_layers = sum(1 for k in d.files if k.startswith("W"))          # Fashion 3, Digits 2: ReLU after all but the last
+    for i in range(n_layers):
         W, b = d[f"W{i}"], d[f"b{i}"]
         lin = nn.Linear(W.shape[1], W.shape[0])
         lin.weight.data = torch.tensor(W)
         lin.bias.data = torch.tensor(b)
-        layers += [lin] + ([nn.ReLU()] if i < 2 else [])
+        layers += [lin] + ([nn.ReLU()] if i < n_layers - 1 else [])
     net = nn.Sequential(*layers).eval()
     calib = DataLoader(TensorDataset(torch.tensor(d["calib"])), batch_size=1)
-    espdl = os.path.join(out_dir, "fashion.espdl")
+    espdl = os.path.join(out_dir, str(d["name"]) + ".espdl" if "name" in d else "fashion.espdl")
     graph = espdl_quantize_torch(model=net, espdl_export_file=espdl, calib_dataloader=calib, calib_steps=len(calib),
-                                 input_shape=[1, 784], target=target, num_of_bits=8, collate_fn=lambda b: b[0],
+                                 input_shape=[1, int(d["W0"].shape[1])], target=target, num_of_bits=8, collate_fn=lambda b: b[0],
                                  device="cpu", error_report=False, export_test_values=False)
     (in_var,) = graph.inputs.values()
     (out_var,) = graph.outputs.values()
@@ -138,10 +139,12 @@ def worker(npz_in, out_dir, target):
              esp_ppq=esp_ppq.__version__ if hasattr(esp_ppq, "__version__") else "", **res)
 
 
-def quantize(args, layers, calib, sets, out_dir):
+def quantize(args, layers, calib, sets, out_dir, name="fashion"):
+    """esp-ppq step in its own environment (out_dir absolute when called from another benchmark: the worker runs
+    from this folder); name = the .espdl file name"""
     os.makedirs(out_dir, exist_ok=True)
     npz = os.path.join(out_dir, "in.npz")
-    np.savez(npz, calib=calib, **{f"W{i}": W for i, (W, _, _) in enumerate(layers)},
+    np.savez(npz, calib=calib, name=name, **{f"W{i}": W for i, (W, _, _) in enumerate(layers)},
              **{f"b{i}": b for i, (_, b, _) in enumerate(layers)}, **sets)
     cmd = [args.ppq_python, os.path.abspath(__file__), "--worker", npz, "--out", out_dir,
            "--target", PPQ_TARGET[args.board or "s3"]]
@@ -170,7 +173,7 @@ MAIN_ESPDL = r"""
 #include "dl_model_base.hpp"
 
 extern const uint8_t model_espdl[];
-extern const int8_t images[N_IMG][784];
+extern const int8_t images[N_IMG][N_IN];
 
 static void read_exact(uint8_t* d, size_t n) {
     size_t r = 0;
@@ -192,7 +195,7 @@ static void run(bool param_copy) {
     dl::TensorBase* out = model->get_outputs().begin()->second;
     printf("B:%d,%d,%d\n", (int)param_copy, (int)in->exponent, (int)out->exponent);
     for (int n = 0; n < N_IMG; n++) {
-        memcpy(in->data, images[n], 784);
+        memcpy(in->data, images[n], N_IN);
         const int64_t t0 = esp_timer_get_time();
         model->run();
         const int64_t us = esp_timer_get_time() - t0;
@@ -239,10 +242,10 @@ extern "C" void app_main(void) {
 """
 
 
-def c_bytes(data, ctype, name, rows=None):
+def c_bytes(data, ctype, name, rows=None, cols=784):
     vals = np.asarray(data).reshape(-1)
     body = ",\n".join(",".join(str(int(v)) for v in vals[i:i + 64]) for i in range(0, len(vals), 64))
-    dims = f"[{rows}][784]" if rows else "[]"
+    dims = f"[{rows}][{cols}]" if rows else "[]"
     return f"#include <cstdint>\nalignas(16) extern const {ctype} {name}{dims} = {{\n{body}\n}};\n"
 
 
@@ -268,8 +271,9 @@ def espdl_project(project_dir, board, port, baud, espdl_path, q_imgs, weights, u
     w("src/CMakeLists.txt", 'idf_component_register(SRCS "main.cpp" "model_data.cpp" "images.cpp" INCLUDE_DIRS ".")\n')
     w("src/idf_component.yml", f'dependencies:\n  espressif/esp-dl: "=={ESP_DL}"\n')
     w("src/model_data.cpp", c_bytes(np.frombuffer(open(espdl_path, "rb").read(), np.uint8), "uint8_t", "model_espdl"))
-    w("src/images.cpp", c_bytes(q_imgs, "int8_t", "images", rows=len(q_imgs)))
-    w("src/main.cpp", f"#define BAUD_RATE {baud}\n#define N_IMG {len(q_imgs)}\n#define N_CLS {N_CLASSES}\n"
+    w("src/images.cpp", c_bytes(q_imgs, "int8_t", "images", rows=len(q_imgs), cols=q_imgs.shape[1]))
+    w("src/main.cpp", f"#define BAUD_RATE {baud}\n#define N_IMG {len(q_imgs)}\n#define N_IN {q_imgs.shape[1]}\n"
+                      f"#define N_CLS {N_CLASSES}\n"
                       f"#define RUN_FLASH {int(weights in ('flash', 'both'))}\n#define RUN_RAM {int(weights in ('ram', 'both'))}\n"
                       + ("#define USB_SERIAL_JTAG 1\n" if usb else "") + MAIN_ESPDL)
 
