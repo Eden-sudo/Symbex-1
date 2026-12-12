@@ -6,6 +6,8 @@ digits_symbex.py -- mlp_digits benchmark, SYMBEX side (main environment, .venv).
     python digits_symbex.py --board s3 --compare-arithmetic     # also the whole model with the other arithmetic
     python digits_symbex.py --board esp32 --sweep               # every chip setting on the first seed's export
     python digits_symbex.py --seeds 3 --board pico2_riscv --port /dev/ttyACM0   # the Pico 2 (also pico2_arm)
+    python digits_symbex.py --config symbex_h256.toml --no-distill --seeds 3   # the ladder's binary rung (Dec 2026):
+                                                  # starts from the 64-256-10 FP32 model; runs and results get _h256
 
 Run from benchmarks/mlp/mlp_digits/.
   1. models/digits_mlp.pth: the original FP32 model (model.py prepares the data and trains it if missing). Every seed starts from this
@@ -33,8 +35,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CDT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools", "cdt.py"))
 
 
+CONFIG = "symbex.toml"                                # --config changes it
+
+
 def run_cdt(*flags):
-    cmd = [sys.executable, CDT, "symbex.toml", *[str(f) for f in flags]]
+    cmd = [sys.executable, CDT, CONFIG, *[str(f) for f in flags]]
     print("\n[*] " + " ".join(os.path.relpath(c) if c == CDT else c for c in cmd[1:]))
     if subprocess.run(cmd).returncode != 0:
         sys.exit("[X] the CDT failed")
@@ -56,7 +61,7 @@ def chip_on(out_dir, seed, args, weights, popcount, compare, data_flags=()):
     for old in glob.glob(os.path.join(out_dir, "chip*.json")):   # results of an earlier board must not be read as these
         os.remove(old)
     flags = ["--seed", seed, "--output-directory", out_dir, "--from", "export", "--board", args.board,
-             "--port", args.port, "--weights", weights, "--popcount", popcount,
+             "--port", args.port, "--weights", weights, "--popcount", popcount, *(["--usb"] if args.usb else []),
              # the same data settings as the training of this export (re-exporting needs them: --compare-arithmetic)
              "--input-bits", args.input_bits, *(["--widths", args.widths] if args.widths else []), *data_flags]
     run_cdt(*flags, *(["--compare-arithmetic"] if compare else []))
@@ -75,6 +80,7 @@ def main():
     ap.add_argument("--port", default="/dev/ttyUSB0")
     ap.add_argument("--weights", choices=["flash", "ram"], default="flash", help="where the weights live on the board")
     ap.add_argument("--popcount", choices=["swar", "lut16"], default="swar")
+    ap.add_argument("--usb", action="store_true", help="the ESP32-S3's native USB port (/dev/ttyACM0), not its UART")
     ap.add_argument("--compare-arithmetic", action="store_true", help="also measure the other arithmetic (AND / XNOR)")
     ap.add_argument("--sweep", action="store_true", help="every chip setting on the first seed's export")
     ap.add_argument("--redo", action="store_true", help="run the CDT again even if a seed is already exported")
@@ -85,7 +91,12 @@ def main():
     ap.add_argument("--input-threshold", type=int, default=0,
                     help="binarize every pixel at this value of the original 0-16 scale (1 = any ink, the V2 rule); "
                          "use with --input-bits 1")
+    ap.add_argument("--config", default="symbex.toml",
+                    help="CDT configuration: symbex.toml (the FP32 original 64-128-10, widened x2) or symbex_h256.toml "
+                         "(the ladder: the FP32 model 64-256-10; runs and results get _h256)")
     args = ap.parse_args()
+    global CONFIG
+    CONFIG = args.config
     if args.port and not args.port.startswith("/") and not args.port.upper().startswith("COM"):
         args.port = "/dev/" + args.port
     if args.sweep and not args.board:
@@ -93,11 +104,13 @@ def main():
     os.chdir(HERE)
     sys.path.insert(0, HERE)
     from model import get_fp32
-    print("[*] original FP32 model (models/digits_mlp.pth, trained if missing)")
-    fp32_sha256 = hashlib.sha256(open(get_fp32(), "rb").read()).hexdigest()
+    hidden = 256 if args.config == "symbex_h256.toml" else 128
+    print(f"[*] FP32 starting model (64-{hidden}-10, trained if missing)")
+    fp32_sha256 = hashlib.sha256(open(get_fp32(hidden), "rb").read()).hexdigest()
     os.makedirs(os.path.join("results", "symbex"), exist_ok=True)
     seeds = [42 + i for i in range(args.seeds)]
-    suffix = ("" if args.input_bits == 8 else f"_b{args.input_bits}") + (f"_w{args.widths.replace(',', '-')}" if args.widths else "") \
+    suffix = ("" if args.config == "symbex.toml" else "_" + os.path.splitext(args.config)[0].replace("symbex_", "")) \
+        + ("" if args.input_bits == 8 else f"_b{args.input_bits}") + (f"_w{args.widths.replace(',', '-')}" if args.widths else "") \
         + (f"_t{args.input_threshold}" if args.input_threshold else "") + ("_nd" if args.no_distill else "")
     data_flags = []
     if args.input_threshold:
@@ -115,7 +128,8 @@ def main():
             run_cdt("--seed", seed, "--output-directory", out_dir, "--to", "export", "--input-bits", args.input_bits, *data_flags,
                     *(["--no-distill"] if args.no_distill else []),
                     *(["--widths", args.widths] if args.widths else []),
-                    *(["--board", args.board, "--port", args.port, "--popcount", args.popcount] if args.board else []))
+                    *(["--board", args.board, "--port", args.port, "--popcount", args.popcount] if args.board else []),
+                    *(["--usb"] if args.board and args.usb else []))
         tr, ex = load(os.path.join(out_dir, "train.json")), load(os.path.join(out_dir, "export.json"))
         row = dict(seed=seed, width=tr["width"], val_accuracy=tr["acc_last"],
                    test_accuracy=(tr.get("test") or {}).get("acc_symbex"), flash_kb=ex["flash_bytes"] / 1024,
@@ -158,7 +172,8 @@ def main():
         summary["latency_ms"] = mean_std([r["latency_ms"] for r in rows])
         summary["chip_accuracy"] = mean_std([r["chip_accuracy"] for r in rows])
         print(f"    on the board: latency {summary['latency_ms']} ms | accuracy {summary['chip_accuracy']} %")
-    path = f"results/symbex/symbex_seeds_{args.board or 'pc'}{suffix}.json"
+    # weights in RAM get _ram (flash keeps the old name): the two runs must not overwrite each other
+    path = f"results/symbex/symbex_seeds_{args.board or 'pc'}{suffix}{'_ram' if on_chip and args.weights == 'ram' else ''}.json"
     json.dump(summary, open(path, "w"), indent=1)
     print(f"    -> {path}")
 

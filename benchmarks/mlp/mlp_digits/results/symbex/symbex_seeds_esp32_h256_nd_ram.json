@@ -1,0 +1,52 @@
+{
+ "board": "esp32",
+ "weights": "ram",
+ "popcount": "swar",
+ "input_bits": 8,
+ "fp32_sha256": "7bf057f3f14309f8d90dec15f1ab73f2aca871ae93bb300f392c679b335e816a",
+ "seeds": [
+  {
+   "seed": 42,
+   "width": 1.0,
+   "val_accuracy": 97.91666666666667,
+   "test_accuracy": 98.61111111111111,
+   "flash_kb": 3.4296875,
+   "arithmetic": "xnor",
+   "chip_accuracy": 98.61111111111111,
+   "latency_ms": 0.186,
+   "equal": 100.0,
+   "ram_kb": 4.1015625,
+   "other_latency_ms": null
+  },
+  {
+   "seed": 43,
+   "width": 1.0,
+   "val_accuracy": 98.26388888888889,
+   "test_accuracy": 98.61111111111111,
+   "flash_kb": 3.4296875,
+   "arithmetic": "xnor",
+   "chip_accuracy": 98.61111111111111,
+   "latency_ms": 0.186,
+   "equal": 100.0,
+   "ram_kb": 4.1171875,
+   "other_latency_ms": null
+  },
+  {
+   "seed": 44,
+   "width": 1.0,
+   "val_accuracy": 97.91666666666667,
+   "test_accuracy": 98.05555555555556,
+   "flash_kb": 3.4296875,
+   "arithmetic": "xnor",
+   "chip_accuracy": 98.05555555555556,
+   "latency_ms": 0.186,
+   "equal": 100.0,
+   "ram_kb": 4.1015625,
+   "other_latency_ms": null
+  }
+ ],
+ "val_accuracy": "98.03 +- 0.20",
+ "test_accuracy": "98.43 +- 0.32",
+ "latency_ms": "0.19 +- 0.00",
+ "chip_accuracy": "98.43 +- 0.32"
+}

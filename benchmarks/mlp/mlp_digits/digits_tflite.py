@@ -5,6 +5,12 @@ digits_tflite.py -- mlp_digits benchmark, official INT8 side (TensorFlow Lite), 
     python digits_tflite.py --board esp32      # ... and measure it on the board with TensorFlow Lite Micro
     python digits_tflite.py --board s3 --port /dev/ttyACM0 --usb   # the ESP32-S3 through its native USB port
     python digits_tflite.py --table-only       # only the comparison table, from results/tflite/ (no board)
+    python digits_tflite.py --hidden 256 --board pico2_arm --port /dev/ttyACM1   # the ladder's 64-256-10 (Dec 2026)
+    python digits_tflite.py --hidden 256 --float --board s3 --port /dev/ttyACM0 --usb   # its FP32 rung
+
+The ladder runs (--hidden 256, --float, or a Pico 2 board) use mlp_fashion/fashion_tflite.py's chip code (the Pico 2
+TFLite Micro build, the float kernels, esp-nn pinned, provenance), the same as the Fashion ladder; results get
+_h256 / _fp32 and never overwrite the original model's.
 --no-upload assumes the TFLite firmware is still on the board: after running the SYMBEX side (which flashes
 its own firmware), measure without --no-upload, or just print the table with --table-only.
 
@@ -38,7 +44,18 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MEAN, STD = 0.3060, 0.3762
-BOARDS = {"esp32": "esp32dev", "s3": "esp32-s3-devkitc-1"}
+BOARDS = {"esp32": "esp32dev", "s3": "esp32-s3-devkitc-1", "pico2_arm": "rpipico2", "pico2_riscv": "rpipico2"}
+
+
+def fashion_tflite():
+    """mlp_fashion/fashion_tflite.py as a module (its chip code takes the input size as an argument): the ladder runs
+    use it, so both MLP benchmarks are measured by the same firmware"""
+    import importlib.util
+    path = os.path.join(HERE, "..", "mlp_fashion", "fashion_tflite.py")
+    spec = importlib.util.spec_from_file_location("fashion_tflite", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -349,12 +366,21 @@ def main():
     ap.add_argument("--table-only", action="store_true",
                     help="only print the comparison table from results/tflite/ (no conversion, no board needed)")
     ap.add_argument("--usb", action="store_true", help="the ESP32-S3's native USB port (/dev/ttyACM0), not its UART")
+    ap.add_argument("--hidden", type=int, default=128,
+                    help="hidden neurons of the FP32 model (128: the original; 256: the ladder's, the SYMBEX network's "
+                         "shape; models/digits_mlp_256.pth); results get _h256")
+    ap.add_argument("--float", dest="fp32", action="store_true",
+                    help="the FP32 rung: no quantization, TFLite Micro's float kernels; results get _fp32")
     args = ap.parse_args()
     if args.port and not args.port.startswith("/") and not args.port.upper().startswith("COM"):
         args.port = "/dev/" + args.port                  # "ttyUSB0" -> "/dev/ttyUSB0"
     if args.usb and args.board != "s3":
         sys.exit("[X] --usb: only the ESP32-S3 (--board s3) has a native USB-Serial-JTAG port")
     os.chdir(HERE)
+    tag = ("" if args.hidden == 128 else f"_h{args.hidden}") + ("_fp32" if args.fp32 else "")
+    ladder = bool(tag) or args.board.startswith("pico2")
+    if ladder:
+        return main_ladder(args, tag)
     if args.table_only:
         board = args.board or "esp32"
         path = os.path.join("results", "tflite", f"tflite_{board}{'_ram' if args.model_ram else ''}.json")
@@ -404,6 +430,57 @@ def main():
         suffix = "_ram" if args.model_ram else ""
         json.dump(r, open(f"results/tflite/tflite_{args.board}{suffix}.json", "w"), indent=1)
         final_table(r, args.board)
+
+
+def main_ladder(args, tag):
+    """The ladder runs (Dec 2026): the same steps as main(), through fashion_tflite.py's chip code"""
+    ft = fashion_tflite()
+    kind = "FP32" if args.fp32 else "INT8"
+    shape = f"64-{args.hidden}-10"
+    if args.table_only:
+        sys.exit("[X] --table-only: the ladder table is in the README (results/tflite/tflite_*_h256*.json)")
+    sys.path.insert(0, HERE)
+    from model import get_fp32, validation_u8, calibration_u8
+    fp32_path = get_fp32(args.hidden)
+    x_val, y_val = validation_u8(args.validation)
+    print(f"[*] 1-2. Keras rebuild of the FP32 model {shape} and official {kind} conversion (TFLiteConverter)")
+    m = keras_model(folded_weights(fp32_path))
+    os.makedirs("runs/tflite", exist_ok=True)
+    if args.fp32:
+        tflite = ft.convert_fp32(m)
+    else:
+        tflite = convert_int8(m, calibration_u8(1000).astype(np.float32) / 255.0)
+    open(f"runs/tflite/digits{'' if args.fp32 else '_int8'}{tag}.tflite", "wb").write(tflite)
+    pred_k = np.argmax(m.predict(x_val.astype(np.float32) / 255.0, verbose=0), axis=1)
+    print(f"    Keras FP32 rebuild: {100 * (pred_k == y_val).mean():.2f}% on {len(y_val)} test images")
+    print(f"[*] 3. {kind} on the PC (TFLite interpreter)")
+    pred_pc, (in_scale, zero_point) = ft.evaluate_pc(tflite, x_val)
+    r_pc = dict(accuracy=100 * float((pred_pc == y_val).mean()), acuerdo_fp32=100 * float((pred_pc == pred_k).mean()),
+                tflite_bytes=len(tflite), input_scale=in_scale, input_zero_point=zero_point, n=len(y_val),
+                shape=shape, precision=kind.lower(), provenance=ft.run_provenance(fp32_path=fp32_path))
+    print(f"    accuracy {r_pc['accuracy']:.2f}% | same class as FP32 {r_pc['acuerdo_fp32']:.2f}% | "
+          f".tflite {len(tflite) / 1024:.1f} KB")
+    os.makedirs(os.path.join("results", "tflite"), exist_ok=True)
+    json.dump(r_pc, open(f"results/tflite/tflite_pc{tag}.json", "w"), indent=1)
+    if not args.board:
+        return
+    print(f"[*] 4. {kind} on the chip ({args.board}, TensorFlow Lite Micro)")
+    n = min(args.samples, len(x_val))
+    project_dir = f"runs/tflite/chip_{args.board}{tag}"
+    ft.tflm_project(project_dir, tflite, args.board, args.port, args.baud, args.arena_kb, 64, 10, args.model_ram,
+                    args.usb, float_io=args.fp32, esp_nn=ft.ESP_NN)
+    pred, times, arena = ft.measure_chip(project_dir, args.board, args.port, args.baud, x_val[:n], not args.no_upload,
+                                         args.usb)
+    r = dict(board=args.board, model_ram=args.model_ram, n=n, shape=shape, precision=kind.lower(),
+             accuracy=100 * float((pred == y_val[:n]).mean()), equal_pc=100 * float((pred == pred_pc[:n]).mean()),
+             median_ms=float(np.median(times)) / 1000, min_ms=float(np.min(times)) / 1000, arena_kb=arena / 1024,
+             flash_kb=len(tflite) / 1024, provenance=ft.run_provenance(args.board, project_dir, fp32_path))
+    status = "OK" if r["equal_pc"] == 100 else "[!] differs from the PC interpreter"
+    print(f"\n    ON THE CHIP: equal to the PC interpreter {r['equal_pc']:.2f}% {status} | accuracy {r['accuracy']:.2f}%"
+          f" | latency median {r['median_ms']:.3f} ms | arena {r['arena_kb']:.1f} KB | model {r['flash_kb']:.1f} KB")
+    path = f"results/tflite/tflite_{args.board}{tag}{'_ram' if args.model_ram else ''}.json"
+    json.dump(r, open(path, "w"), indent=1)
+    print(f"    -> {path}")
 
 
 if __name__ == "__main__":

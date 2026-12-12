@@ -1,0 +1,48 @@
+{
+ "shape": "64-256-10",
+ "target": "c",
+ "esp_ppq": "1.3.16",
+ "esp_dl": "3.3.16",
+ "fp32_sha256": "7bf057f3f14309f8d90dec15f1ab73f2aca871ae93bb300f392c679b335e816a",
+ "calibration": "1000 training images (model.calibration_u8), default esp-ppq setting",
+ "model_bytes": 21920,
+ "exp_in": -6,
+ "exp_out": -3,
+ "accuracy_validation": 98.61111111111111,
+ "accuracy_test": 99.16666666666667,
+ "accuracy_chip_images": 99.16666666666667,
+ "n_validation": 288,
+ "n_test": 360,
+ "fp32_validation": 98.61111111111111,
+ "fp32_test": 99.16666666666667,
+ "board": "esp32",
+ "images": 360,
+ "flash": {
+  "median_ms": 1.981,
+  "mean_ms": 1.9883083333333333,
+  "min_ms": 1.972,
+  "equal_outputs": 360,
+  "equal_classes": 360,
+  "accuracy": 99.16666666666667,
+  "model_internal_ram": 7256,
+  "stack_used": 928
+ },
+ "provenance": {
+  "date": "2026-12-12",
+  "commit": "2241b214cc1b",
+  "lib_commit": "ce41f1873871",
+  "lib_dirty": false,
+  "cpu_mhz": 240,
+  "platform": [
+   "espressif/dl_fft @ 0.8.0",
+   "espressif/esp-dl @ 3.3.16",
+   "espressif/esp_new_jpeg @ 1.0.2",
+   "espressif32 @ 7.1.3",
+   "framework-arduinoespressif32 @ 4.20017.260907+sha.dcc1105b",
+   "framework-espidf @ 4.60100.0",
+   "toolchain-esp32ulp @ 1.23800.240113",
+   "toolchain-riscv32-esp @ 15.2.0+20251204",
+   "toolchain-xtensa-esp-elf @ 15.2.0+20251204"
+  ]
+ }
+}
