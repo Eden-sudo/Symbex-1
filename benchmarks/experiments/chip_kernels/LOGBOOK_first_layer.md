@@ -225,3 +225,44 @@ disassembly; the old inline sum in symbex_and.c was faster in its place). Unroll
 Gains where the kernels changed (S3, Hazard3); ESP32 and M33 equal within ~1 % (ESP32 vertical flash +26 us, RAM
 the same: flash-cache layout, not the arithmetic; M33 RAM 1 % faster). These `_final` / `_final2` files are the
 SYMBEX rows for the mlp_fashion README tables.
+
+## Part 2: our own first layer, not ESP-NN's (rule written Dec 12, 2026, before measuring)
+
+Digits (64-256-10) showed that on the S3 SYMBEX's u8 x 1-bit first layer ties ESP-NN: both are a PIE u8
+multiply-accumulate. Part 2 looks for kernels that use what only a binary network has (1-bit weights, few input bits,
+outputs in lanes) instead of a copy of the int8 dot product.
+
+Check done first (code only, no chip): ESP-NN issue #65 (slow unaligned dot) does NOT touch our INT8 baselines.
+esp-nn 1.6.0 takes its one-pass `fc_fused` kernel when the input is 16-byte aligned, `filter_offset == 0` and rows
+>= 16; tools/lowbit (aligned(16) input and activations, offset 0) and TFLite Micro (16-byte arena alignment, symmetric
+weights) meet all three. The `_espnn1.4.1` Fashion folders are the deliberate version comparison.
+
+### Hypotheses
+
+| | Hypothesis | Chip | Prediction (estimate, to be measured) |
+|---|---|---|---|
+| H1 | the S3 ties ESP-NN because both run the same u8 MAC; a 1-bit input takes that same path (sent as 0/128) | S3 | a kernel built for 1-bit inputs is needed to win |
+| H2 | the ESP32 k = 1 path pays for being generic (k at run time, `s[8]` counts, chunk calls), not for the counting | ESP32 | first layer ~200 -> 50-80 cycles per neuron |
+| H3 | 1-bit input on the vertical engine (AND of planes, outputs in lanes) | S3 | first layer 60 -> 5-10 us |
+| H4 | k-bit input as k planes on the vertical engine, summed MSB -> LSB (Horner) | S3 | k = 4 keeps 97.4 % at a fraction of the u8 time |
+
+H2's ~200 cycles: the pure binary Digits net, seed 42, ESP32 flash, first layer 0.216 ms for 256 neurons at
+240 MHz (fine_profile run of Dec 12, not saved in results/). The code path is
+`symbex_dense_input_u8_planes_bits` -> generic `symbex_and_planes_rows`: weights already read a 32-bit word at a time
+(`W(w, p)`), counts with the 64 KB lut16 table in internal RAM. The byte-by-byte loop (`READ_B8` + `m <<= 1`) in
+`u8_positives` is the AVR / `SYMBEX_U8_BYTEWISE` build only: it is not compiled on the ESP32 and does not explain H2.
+
+### Rule
+
+- Exact: 100 % of the images equal to the integer simulation, on the PC and on every chip; a kernel benchmark checks
+  every method against plain C on the chip before its times count.
+- Where things live, declared in every table: weights in flash first, then the RAM variant; any table the kernel
+  uses (lut16 64 KB, subset-sum tables, prepared planes) with its place and bytes.
+- A change is adopted on a chip only if the whole network is faster by more than the larger standard deviation,
+  3 seeds (42, 43, 44). Losses are reported with their numbers.
+- Time split in parts: input preparation (packing / transposing u8 -> k planes, input total) apart from the kernel
+  rows and the threshold, so the end-to-end cost is visible (H3, H4).
+- H4 accuracy: the k-bit numbers already measured (README of mlp_digits, 3 seeds: 1 bit 88.52, 2 bits 96.57, 4 bits 97.41 %); no new test
+  scoring for speed work.
+- No header format change unless needed (new fields last, 0 = old behavior).
+- Order: H2 (ESP32), then H1 + H3 (S3), then H4.
