@@ -12,10 +12,10 @@ arithmetic).
 
 Run from benchmarks/mlp/mlp_fashion/ (environment env_bench). Data: the CDT's split (model.split_indices: the training
 images minus the fixed validation split), validation on that split, the 10,000 test images evaluated once per final
-model. Results: results/lowbit/lowbit[_h<h1>_<h2>][_nodistill].json; integer models in runs/lowbit/.
+model. Results: results/studies/lowbit[_h<h1>_<h2>][_nodistill].json; integer models in runs/lowbit/.
 On the board (--board): the seed-42 QAT model of every bit width as C on ESP-NN (tools/lowbit/export_c.py), the first
 --images test images, measured with tools/chip_test.py and checked against the integer simulation (must be 100 %);
-results: results/lowbit/lowbit_esp_nn_<board>_<weights>[tag].json.
+results: results/<board>/lowbit_esp_nn_<board>_<weights>[tag].json.
 """
 import argparse
 import hashlib
@@ -28,6 +28,7 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools")))
+from compiler_core.results_layout import results_file   # noqa: E402  results/<chip>/, several-chip tables in studies/
 
 
 def load_data():
@@ -62,7 +63,7 @@ def main():
     ap.add_argument("--chip-only", action="store_true", help="no training: export and measure the saved models")
     ap.add_argument("--ablation", action="store_true",
                     help="binary weights or binary activations? weights 1/2/4/8 bits x activations binary/int8, "
-                         "fake-quant on the PC; results/lowbit/lowbit_ablation[tag].json")
+                         "fake-quant on the PC; results/studies/lowbit_ablation[tag].json")
     ap.add_argument("--board", choices=["esp32", "s3"], help="measure the seed-42 models on this board")
     ap.add_argument("--port", default="/dev/ttyUSB0")
     ap.add_argument("--usb", action="store_true", help="the S3's native USB port (chip_test.py --usb)")
@@ -87,7 +88,7 @@ def main():
         res = ablation("mlp_fashion", model, data, seeds=[42 + k for k in range(args.seeds)], epochs=args.epochs,
                        distill=not args.no_distill)
         res.update(shape=f"784-{h1}-{h2}-10", fp32_sha256=sha256(get_fp32(h1, h2, fp32_epochs)))
-        save(res, os.path.join("results", "lowbit", f"lowbit_ablation{tag}.json"))
+        save(res, results_file("results", f"lowbit_ablation{tag}.json"))
         return
     if not args.chip_only:
         model = FashionMLP(h1, h2)
@@ -96,13 +97,13 @@ def main():
                   epochs=args.epochs, distill=not args.no_distill, out_dir=model_dir, ptq=not args.no_ptq)
         res.update(shape=f"784-{h1}-{h2}-10", fp32_sha256=sha256(get_fp32(h1, h2, fp32_epochs)))
         table(res)
-        save(res, os.path.join("results", "lowbit", f"lowbit{tag}.json"))
+        save(res, results_file("results", f"lowbit{tag}.json"))
     if args.board or args.chip_only:
         rows = chip_study(model_dir, data.x_test[:args.images].numpy(), data.y_test[:args.images].numpy(), args.bits,
                           "_nodistill" if args.no_distill else "", os.path.join("runs", "lowbit_chip" + shape_tag),
                           args.board, args.port, args.usb, args.weights)
         if args.board:
-            save(rows, os.path.join("results", "lowbit", f"lowbit_esp_nn_{args.board}_{args.weights}{tag}.json"))
+            save(rows, results_file("results", f"lowbit_esp_nn_{args.board}_{args.weights}{tag}.json", args.board))
 
 
 if __name__ == "__main__":

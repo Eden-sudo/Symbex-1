@@ -45,8 +45,8 @@ and the model itself in the RAM column).
 INT8 TFLite (the official converter, post-training, no seeds): 88.60 % on the 1,000 validation images the chips run
 (FP32 TFLite: 88.50 % on the same images). Post-training quantization without retraining (test): INT8 88.83, INT4
 88.50, INT2 57.39 % (INT2 needs QAT). INT8 ESP-DL (esp-ppq post-training, calibrated on 1,000 training images,
-section 2): validation 88.68, test 88.93 %. Files: `results/lowbit/lowbit_h128_512_nodistill.json`,
-`results/sizing/reproduce_2026-12-09/`, `results/tflite/`.
+section 2): validation 88.68, test 88.93 %. Files: `results/studies/lowbit_h128_512_nodistill.json`,
+`results/sizing/reproduce_2026-12-09/`, `results/<chip>/tflite_*_h128_512*.json`, `results/tflite/reproduce_2026-12-09/`.
 
 ### 1. FP32 (the reference)
 
@@ -75,11 +75,11 @@ Espressif's INT8 kernels, no interpreter; ESP32s only).
 **Kernel library versions.** TFLite Micro and ESP-NN run Espressif's esp-nn kernels, and esp-nn got faster between
 our measurements: on the ESP32-S3 with the model in RAM, TFLite INT8 runs in **0.893 ms with esp-nn 1.4.1** (the
 version of the October tables) and **0.375 ms with esp-nn 1.6.0** (these tables), same firmware, same model, both
-equal to the PC interpreter on 1,000 images (`results/tflite/tflite_s3_h128_512_espnn1.4.1_ram.json`). esp-nn 1.6.0
+equal to the PC interpreter on 1,000 images (`results/s3/tflite_s3_h128_512_espnn1.4.1_ram.json`). esp-nn 1.6.0
 reads each weight row once instead of twice on the S3 (its changelog: "one-pass s8 kernel with the input offset in
 the MAC"); with the weights in flash the gain is small (11.7 -> 11.45 ms), because reading flash sets the time there.
 Measured again with esp-nn 1.4.1 on December 9, the October numbers come back (TFLite INT8, ms, 1,000 images, 100 %
-equal to the PC interpreter; `results/tflite/*_espnn1.4.1*.json`):
+equal to the PC interpreter; `results/{esp32,s3}/*_espnn1.4.1*.json`):
 
 | Case | October 2026 | esp-nn 1.4.1 (Dec 9) | esp-nn 1.6.0 (Dec 9) |
 |---|---|---|---|
@@ -107,7 +107,7 @@ because it is where SYMBEX loses.
 | ESP32 | 26.277 | not run | 172.1 KB | 8.3 KB |
 
 RAM here is the internal memory ESP-DL takes when it builds the model (buffers, plus the weights in the RAM column) +
-about 1 KB of stack. Files: `results/espdl/`.
+about 1 KB of stack. Files: `results/<chip>/espdl_*.json`.
 
 ### 3. INT4
 
@@ -229,7 +229,7 @@ SYMBEX times are the same with the weights in flash and in RAM (±0.5 µs). ¹ W
   (2.5x faster than TFLite INT8 in RAM, 77x in flash). It is not in `lib_symbex` yet. Two other variants that put
   neurons in the accumulator lanes (`--first vert` / `vert2`) were slower (187.1 / 178.4 µs). Files:
   `benchmarks/experiments/chip_kernels/results/mlp_vertical_chip_h128_512_s4*_layers_first*.json`,
-  `results/tflite/tflite_s3_h128_512*_ops.json`.
+  `results/s3/tflite_s3_h128_512*_ops.json`.
 
 ### Summary: the fastest of each precision, per chip
 
@@ -533,7 +533,7 @@ epoch (old runs, distillation / labels only: x1 86.36 +- 0.11 / 87.88 +- 0.38, x
 A row **gains** if its new mean beats the old one by more than the larger sd. The test set is not scored again (the
 CDT's test numbers of the new runs are not read); section 1's table keeps the old test numbers.
 
-**Result** (validation, 3 seeds; results/lowbit/lowbit_initfix.json; every export exact 100 %, C vs integer simulation):
+**Result** (validation, 3 seeds; results/studies/lowbit_initfix.json; every export exact 100 %, C vs integer simulation):
 
 | Model | Val, distillation: before -> fixed | Val, labels only: before -> fixed |
 |---|---|---|
@@ -548,7 +548,7 @@ CDT's test numbers of the new runs are not read); section 1's table keeps the ol
 - **Labels only: the wider binary networks gain** (x1.5 +0.63, x2 +0.39, both > sd); x1 and ternary do not.
 - **Per byte against INT2: INT2 still wins, by less.** The INT rows had no validation number (their per-epoch
   accuracy was on the test images), so `earlier/fashion_int4.py --val-split` (new) retrained them, same recipe,
-  scored on the same CDT validation split only (results/lowbit/int*_e15[_nodistill]_valsplit.json; the integer model
+  scored on the same CDT validation split only (results/pc/int*_e15[_nodistill]_valsplit.json; the integer model
   agrees with fake-quant within 0.05 points):
 
 | Model | Weights KB | Val, distillation | Val, labels only |
@@ -736,7 +736,7 @@ python earlier/fashion_int4.py --bits 8 --epocas 15 --semillas 3 --shape 128-512
 python fashion_tflite.py --shape 128-512 --board s3 --port /dev/ttyACM0 --usb  # its TFLite INT8, flash
 python fashion_tflite.py --shape 128-512 --board s3 --port /dev/ttyACM0 --usb --model-ram
 python ../../../tools/chip_test.py runs/sizing/h128_512_s42 --board s3 --port /dev/ttyACM0 --usb --popcount swar  # minimum RAM
-# Raspberry Pi Pico 2 (both cores; also --weights ram); copies of the reports in results/symbex/
+# Raspberry Pi Pico 2 (both cores; also --weights ram); copies of the reports in results/<chip>/
 python ../../../tools/chip_test.py runs/sizing/h128_512_s42 --board pico2_riscv --port /dev/ttyACM0 --popcount lut16
 python ../../../tools/chip_test.py runs/sizing/h128_512_s42 --board pico2_arm --port /dev/ttyACM0 --popcount lut16
 python ../../../tools/chip_test.py runs/symbex_s42 --board pico2_riscv --port /dev/ttyACM0 --popcount lut16   # x1.5; s43, s44
@@ -760,10 +760,12 @@ python earlier/fashion_int4.py --bits 4 2 --semillas 3 --epocas 15              
 python earlier/pareto.py                                                              # accuracy vs. weight bytes
 ```
 
-Results land in `results/`, one folder per script: `symbex/` (fashion_symbex.py), `tflite/` (fashion_tflite.py),
-`lowbit/` (fashion_lowbit.py, lowbit_study.py and the earlier INT scripts), `sizing/` (fashion_sizing.py), and
-`earlier/`: the results from before the validation fix or the current library (the *Earlier results* above), kept
-for the record. Everything generated goes to `runs/` (`../clean.py` frees the build folders without
+Results land in `results/`, one folder per chip (since December 2026): `pc/` (training, export, integer simulation,
+TFLite on the PC), `esp32/`, `s3/`, `pico2_arm/`, `pico2_riscv/` (measured on that board); the file name says the method,
+network and seed (`tflite_s3_h128_512_ram.json`, `symbex_h128_512_s42_chip_esp32_swar_flash.json`); tables built from
+several runs go to `studies/` (lowbit_study.py, fashion_lowbit.py). Kept as they are: `sizing/` (fashion_sizing.py),
+`energy/`, dated checks (`tflite/reproduce_2026-12-09/`) and `earlier/`: the results from before the validation fix or
+the current library (the *Earlier results* above), kept for the record. Everything generated goes to `runs/` (`../clean.py` frees the build folders without
 touching any result). Measured in October 2026 on an ESP32-S3 (QFN56, rev v0.2), 240 MHz.
 
 ## Limitations

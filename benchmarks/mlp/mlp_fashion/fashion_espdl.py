@@ -26,11 +26,10 @@ Run (from env_bench):
   python fashion_espdl.py --shape 128-512 --ppq-python /data/agent_work/env_espdl/bin/python            # PC only
   python fashion_espdl.py --shape 128-512 --ppq-python ... --board s3 --port /dev/ttyACM0 --usb --weights both
   python fashion_espdl.py --shape 128-512 --ppq-python ... --board esp32 --port /dev/ttyUSB0
-Results: results/espdl/espdl_pc_h<h1>_<h2>.json and results/espdl/espdl_<board>_h<h1>_<h2>.json.
+Results: results/pc/espdl_pc_h<h1>_<h2>.json and results/<board>/espdl_<board>_h<h1>_<h2>.json.
 """
 import argparse
 import hashlib
-import json
 import os
 import shutil
 import subprocess
@@ -400,9 +399,9 @@ def main():
           f"model {pc['model_bytes'] / 1024:.1f} KB")
     sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
     from compiler_core.chip.provenance import platformio_packages, provenance
-    os.makedirs(os.path.join("results", "espdl"), exist_ok=True)
-    pc_file = os.path.join("results", "espdl", f"espdl_pc_{tag}{'' if target == 'esp32s3' else '_' + target}.json")
-    json.dump(dict(pc, provenance=provenance()), open(pc_file, "w"), indent=1)
+    from compiler_core.results_layout import results_file, write_json
+    pc_file = results_file("results", f"espdl_pc_{tag}{'' if target == 'esp32s3' else '_' + target}.json", "pc")
+    write_json(pc_file, dict(pc, provenance=provenance()))
     print(f"[*] {pc_file}")
     if not args.board:
         return
@@ -427,8 +426,8 @@ def main():
         bad |= same_out != len(xc)
     out["provenance"] = provenance(cpu_mhz=240, platform=platformio_packages(project))
     suffix = "" if args.weights == "both" else f"_{args.weights}"
-    name = os.path.join("results", "espdl", f"espdl_{args.board}_{tag}{suffix}{'_MISMATCH' if bad else ''}.json")
-    json.dump(out, open(name, "w"), indent=1)
+    name = results_file("results", f"espdl_{args.board}_{tag}{suffix}{'_MISMATCH' if bad else ''}.json", args.board)
+    write_json(name, out)
     print(f"[*] {name}")
     if bad:
         sys.exit("[X] the chip does not equal esp-ppq's simulation on every image: saved with _MISMATCH, not a result")

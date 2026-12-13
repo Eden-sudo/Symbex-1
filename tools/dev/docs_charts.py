@@ -46,13 +46,13 @@ SOURCES = {
     "fomo_s3_int8": f"{FOMO}/tflite/tflite_s3_c32-32-128_b1-2-2_w20_e60.json",
     "fomo_esp32": f"{FOMO}/symbex/symbex_seeds_esp32_lut16_c32-32-128_b1-2-2_w40_e100.json",
     "mlp_sizing": f"{FASHION}/sizing/fashion_sizing.json",
-    "mlp_s3_int8": f"{FASHION}/tflite/tflite_s3_h128_512.json",
-    "mlp_s3_int8_ram": f"{FASHION}/tflite/tflite_s3_h128_512_ram.json",
-    "mlp_esp32": f"{FASHION}/symbex/symbex_h128_512_s42_chip_esp32_swar_flash.json",
-    "mlp_esp32_int8": f"{FASHION}/tflite/tflite_esp32_h128_512.json",
-    "mlp_lowbit": f"{FASHION}/lowbit/lowbit.json",
-    "mlp_lowbit_s3_flash": f"{FASHION}/lowbit/lowbit_esp_nn_s3_flash.json",
-    "mlp_lowbit_s3_ram": f"{FASHION}/lowbit/lowbit_esp_nn_s3_ram.json",
+    "mlp_s3_int8": f"{FASHION}/s3/tflite_s3_h128_512.json",
+    "mlp_s3_int8_ram": f"{FASHION}/s3/tflite_s3_h128_512_ram.json",
+    "mlp_esp32": f"{FASHION}/esp32/symbex_h128_512_s42_chip_esp32_swar_flash.json",
+    "mlp_esp32_int8": f"{FASHION}/esp32/tflite_esp32_h128_512.json",
+    "mlp_lowbit": f"{FASHION}/studies/lowbit.json",
+    "mlp_lowbit_s3_flash": f"{FASHION}/s3/lowbit_esp_nn_s3_flash.json",
+    "mlp_lowbit_s3_ram": f"{FASHION}/s3/lowbit_esp_nn_s3_ram.json",
     "resnet_pc_int8": f"{RESNET}/tflite/tflite_pc.json",
     "resnet_s3_vertical": f"{RESNET}/symbex/symbex_seeds_s3_swar_w1_vertical.json",
     # the README's ResNet-8 (int8 stem + Bop + pooled int8 classifier): the S3 on its vertical engine, the classic
@@ -61,7 +61,7 @@ SOURCES = {
     "resnet_s3_best_standard": f"{RESNET}/symbex/symbex_seeds_s3_swar_w1_int8stem_pool2.json",
     "resnet_esp32_best": f"{RESNET}/symbex/symbex_seeds_esp32_lut16_w1_int8stem_pool2_vertical_compact.json",
     "mlp_sizing_labels": f"{FASHION}/sizing/fashion_sizing_nodistill.json",
-    "mlp_int8_qat_labels": f"{FASHION}/lowbit/int8_e15_h128_512_nodistill_pc.json",
+    "mlp_int8_qat_labels": f"{FASHION}/pc/int8_e15_h128_512_nodistill_pc.json",
 }
 # the ResNet-8s of the Pareto chart: (label, file name part); the boards' files are symbex_seeds_<board>_<name>.json
 RESNET_PARETO = {
