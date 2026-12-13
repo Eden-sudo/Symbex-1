@@ -356,3 +356,16 @@ older library). Results: results/mlp_vertical_chip_h128_512_s4*_nodistill_esp32[
 Next (agreed with Edén): (1) whole Digits main net (b1_w2_nd, 1-bit input) on the S3 with the 1-bit vertical first
 layer, 3 seeds, flash then RAM (mlp_vertical_chip.py needs a 1-bit first-layer path); (2) then move the winner into
 lib_symbex (likely H4 for the ESP32); (3) the ESP32 XNOR-header baseline with the current library for H4.
+
+### Closed (Dec 13, 2026)
+
+Decision (Edén): the first-layer kernel work closes here to go back to the benchmark re-measurements. Kept: H2 in
+lib_symbex (`run_tests.py` 6 HALs ALL OK, `pytest` 1304 passed on 68c03f2). H1 / H3 (1-bit vertical, S3) and H4
+(u8 vertical, ESP32) stay experiments in this folder with their numbers above: future work, they change no benchmark
+table.
+
+What H2 changes in the benchmarks (read from the code): only first layers with a k-bit input and k = 1
+(`symbex_dense_input_u8_planes_bits`, the XNOR header of a 1-bit-input net) on 32-bit chips without their own
+`symbex_and_planes_rows` (ESP32, both Pico 2 cores through hal/generic; the S3 HAL has the path too). Not affected:
+the uint8 first layer (k = 8, Fashion and the Digits ladder), the AND header, the Uno (per-neuron AVR loop), conv
+layers. So the main Digits table (b1_w2_nd, 1-bit input) must be re-measured on the ESP32 and both Pico 2 cores.
