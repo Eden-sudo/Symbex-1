@@ -16,7 +16,8 @@ or more, any signed overflow stops the test), sizes up to 4x larger, every bound
 Every test runs three times: with hal/generic, with hal/esp32s3 in its C mode (SYMBEX_HAL_TEST_NO_PIE: the same
 code as on the chip, with the PIE instructions replaced by C), and with the 8-bit code paths the library uses on
 AVR (SYMBEX_U8_BYTEWISE, SYMBEX_POPCOUNT_FORCE_LUT8, SYMBEX_PLANES_PLANE_OUTER, SYMBEX_PLANES_PER_NEURON), and
-with the RP2350's first-layer kernels (hal/rp2350: bit planes, and usada8 with a C stand-in). The PIE and usada8
+with the RP2350's first-layer kernels (hal/rp2350: bit planes, and usada8 with a C stand-in), and with the classic
+ESP32's MAC16 first 1D layer (hal/esp32 with its C stand-in, SYMBEX_HAL_TEST_ESP32). The PIE, usada8 and MAC16
 instructions and AVR itself
 can only be checked on the
 chip (chip_test.py, and the checksums of chip_test.py --kernels).
@@ -56,6 +57,8 @@ SOURCES = ["src/ops/symbex_and.c", "src/ops/symbex_bitops.c", "src/ops/symbex_bi
 HALS = {"generic": (["src/hal/generic/symbex_hal_impl.c"], []),
         "esp32s3 (C mode)": (["src/hal/esp32s3/symbex_hal_impl.c"],
                              ["-DCONFIG_IDF_TARGET_ESP32S3", "-DSYMBEX_HAL_TEST_NO_PIE"]),
+        "esp32 (C mode)": (["src/hal/generic/symbex_hal_impl.c", "src/hal/esp32/symbex_hal_impl.c"],
+                           ["-DCONFIG_IDF_TARGET_ESP32", "-DSYMBEX_HAL_TEST_ESP32"]),
         "generic, native count forced": (["src/hal/generic/symbex_hal_impl.c"], ["-DSYMBEX_POPCOUNT_FORCE_NATIVE"]),
         "generic, 8-bit paths (as on AVR)": (["src/hal/generic/symbex_hal_impl.c"],
                                              ["-DSYMBEX_U8_BYTEWISE", "-DSYMBEX_POPCOUNT_FORCE_LUT8", "-DSYMBEX_PLANES_PLANE_OUTER",
@@ -1847,7 +1850,7 @@ def test_bool1d(hal, n):
 #include "layers/conv/symbex_bool1d.h"
 int main(void) { int a[11]; static uint32_t in[8192], out[8192], w[200 * 320] __attribute__((aligned(16)));
   static int8_t w8[1 << 19];                                      /* stress sizes: 161 rows x 61 x 49 */
-  static uint32_t win[640] __attribute__((aligned(16))); static uint8_t ws[1 << 17] __attribute__((aligned(16)));   /* >= SYMBEX_BOOL1D_U8_WORK_BYTES at stress sizes */
+  static uint32_t win[640] __attribute__((aligned(16))); static uint8_t ws[1 << 18] __attribute__((aligned(16)));   /* >= SYMBEX_BOOL1D_U8_WORK_BYTES_ALL at stress sizes */
   static uint8_t in8[32768]; static int32_t thr[256], cnt[256], scr[256];
   while (fread(a, 4, 11, stdin) == 11) {
     int u8 = a[0], form = a[1], len = a[2], ch = a[3], o = a[4], k = a[5], s = a[6], p = a[7], ol = a[8], rw = a[9];
@@ -1859,7 +1862,7 @@ int main(void) { int a[11]; static uint32_t in[8192], out[8192], w[200 * 320] __
         fread(thr, 4, (size_t)o, stdin) != (size_t)o) return 1;
     if (i8 && fread(w8, 1, (size_t)(o * k * ch), stdin) != (size_t)(o * k * ch)) return 1;
     struct SymbexBool1D L = {(uint16_t)ch, (uint16_t)o, (uint16_t)k, (uint16_t)s, (uint16_t)p, (uint16_t)len,
-                             (uint16_t)ol, (uint16_t)rw, w, thr, cnt, i8 ? w8 : NULL};
+                             (uint16_t)ol, (uint16_t)rw, w, thr, cnt, i8 ? w8 : NULL, (uint32_t)sizeof ws};
     symbex_bool_force_mode = form;
     for (int i = 0; i < out_w; i++) out[i] = 0xDEADBEEFu;          /* the layer must overwrite every word */
     if (u8) symbex_bool1d_conv_u8(&L, in8, out, ws, scr); else symbex_bool1d_conv(&L, in, out, win, scr);

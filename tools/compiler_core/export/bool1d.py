@@ -180,6 +180,9 @@ def write_header(net, path, in_len, in_ch, first_bytes=False):
     u8_rw = convs[0]["rw"]
     max_out = max(max(c["cout"] for c in convs), n_cls)
     work = max(4 * (8 * (-(-in_len * in_ch // 32) + 1) + 8 * u8_rw), 32 * u8_rw)   # SYMBEX_BOOL1D_U8_WORK_BYTES
+    n0 = convs[0]["k"] * in_ch                         # the classic ESP32's MAC16 path: SYMBEX_BOOL1D_U8_MAC16_BYTES
+    mac16 = 4 * ((in_len * in_ch + 9) & ~1) + 2 * convs[0]["cout"] * (4 * (-(-n0 // 4)) + 4)
+    work_esp32 = max(work, -(-mac16 // 16) * 16)
     n_pingpong = min(2, len(convs) - 1)                # M_A, M_B: only the ones the layers use (-Werror=unused-variable)
     ram = 4 * (n_pingpong * pingpong + final + 2 * max_rw + max_out) + work
     guard = "SYMBEX_BOOL1D_MODEL_H"
@@ -188,7 +191,14 @@ def write_header(net, path, in_len, in_ch, first_bytes=False):
                 f"   symbex_bool1d layers, with the interface of the MLP headers (symbex_mlp_infer). Do not edit. */\n"
                 f"#ifndef {guard}\n#define {guard}\n#include <stdint.h>\n#include \"layers/conv/symbex_bool.h\"\n"
                 f"#include \"layers/conv/symbex_bool1d.h\"\n" + c_header.prologue() +
-                f"#ifndef SYMBEX_ROM\n#define SYMBEX_ROM const           /* -DSYMBEX_ROM= : weights in RAM */\n#endif\n\n")
+                f"#ifndef SYMBEX_ROM\n#define SYMBEX_ROM const           /* -DSYMBEX_ROM= : weights in RAM */\n#endif\n\n"
+                f"#if defined(CONFIG_IDF_TARGET_ESP32)   /* the classic ESP32: room for the MAC16 first layer\n"
+                f"   (SYMBEX_BOOL1D_U8_WORK_BYTES_ALL({in_len}, {in_ch}, {u8_rw}, {convs[0]['k']}, {convs[0]['cout']})) */\n"
+                f"#define SYMBEX_BOOL1D_WORK_BYTES {work_esp32}u\n"
+                f"#define SYMBEX_MLP_BYTES_BUFFERS {ram - work + work_esp32}u\n"
+                f"#else                                   /* SYMBEX_BOOL1D_U8_WORK_BYTES({in_len}, {in_ch}, {u8_rw}) */\n"
+                f"#define SYMBEX_BOOL1D_WORK_BYTES {work}u\n"
+                f"#define SYMBEX_MLP_BYTES_BUFFERS {ram}u\n#endif\n\n")
         for i, c in enumerate(convs):
             if c["w8"] is not None:
                 c_header.c_array(f, "int8_t", f"W{i}", c["w8"], " __attribute__((aligned(16)))")
@@ -201,7 +211,8 @@ def write_header(net, path, in_len, in_ch, first_bytes=False):
             f.write(f"static const struct SymbexBool1D L{i} = "
                     + c_header.struct(in_ch=c['cin'], out_ch=c['cout'], kernel=c['k'], stride=c['s'], pool=c['p'],
                                       in_len=c['h'], out_len=c['oh'], row_words=c['rw'], weights=wb, thresholds=f"T{i}",
-                                      weight_counts='NULL' if i == 0 else f'C{i}', weights_i8=w8) + ";\n")
+                                      weight_counts='NULL' if i == 0 else f'C{i}', weights_i8=w8,
+                                      **({"work_bytes": "SYMBEX_BOOL1D_WORK_BYTES"} if i == 0 else {})) + ";\n")
         c_header.c_array(f, "uint32_t", "FC_W", fc_rows, " __attribute__((aligned(16)))")
         c_header.c_array(f, "int32_t", "FC_C", fcw.sum(1))
         c_header.c_array(f, "int32_t", "FC_S", net["fc_scale"])
@@ -209,12 +220,11 @@ def write_header(net, path, in_len, in_ch, first_bytes=False):
         f.write("".join(f"static uint32_t {m}[{pingpong}] __attribute__((aligned(16)));\n" for m in ("M_A", "M_B")[:n_pingpong])
                 + f"static uint32_t M_F[{final}] __attribute__((aligned(16)));   /* the last map: only its layer writes it */\n"
                 f"static uint32_t B_WINDOW[{2 * max_rw}] __attribute__((aligned(16)));\n"
-                f"static uint32_t B_WORK[{work // 4}] __attribute__((aligned(16)));   /* the uint8 layer's workspace: "
-                f"SYMBEX_BOOL1D_U8_WORK_BYTES({in_len}, {in_ch}, {u8_rw}) */\n"
+                f"static uint32_t B_WORK[SYMBEX_BOOL1D_WORK_BYTES / 4] __attribute__((aligned(16)));   /* the uint8 "
+                f"layer's workspace */\n"
                 f"static int32_t B_SCRATCH[{max_out}];\n\n")
         f.write(f"#define SYMBEX_MLP_N_INPUTS {in_len * in_ch}      /* uint8 (int8 + 128), time-major: {in_len} x {in_ch} */\n"
                 f"#define SYMBEX_MLP_N_CLASSES {n_cls}\n#define SYMBEX_MLP_N_STEPS {len(steps)}\n"
-                f"#define SYMBEX_MLP_BYTES_BUFFERS {ram}u\n"
                 "static const char* const symbex_mlp_steps[SYMBEX_MLP_N_STEPS] = {\n"
                 + "".join(f"    \"{s}\",\n" for s in steps) + "};\n")
         f.write("static inline int symbex_mlp_infer(const uint8_t* x) {\n    SYMBEX_MARK(0);\n")

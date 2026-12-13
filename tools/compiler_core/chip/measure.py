@@ -139,7 +139,7 @@ def generate_project(project_dir, header_path, lib_path, board, port, baud, popc
         with open(header_path) as f:
             if "SYMBEX_NEEDS_ESP_NN" in f.read(2048):
                 raise ValueError("chip: this integer model runs on ESP-NN kernels (ESP32 boards only)")
-        names = tuple(n for n in lib_sources(lib_path) if n != "symbex_hal_esp32s3.c")
+        names = tuple(n for n in lib_sources(lib_path) if n not in ("symbex_hal_esp32s3.c", "symbex_hal_esp32.S"))
         write_project(project_dir, board, port, lib_sources(lib_path, names), "model_test_pico.cpp",
                       {"BAUD_RATE": baud}, extra, _build_flags(popcount, weights, first_layer, engine, code),
                       lib_path=lib_path)

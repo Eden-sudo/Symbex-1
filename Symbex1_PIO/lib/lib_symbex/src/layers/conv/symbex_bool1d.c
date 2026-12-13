@@ -240,6 +240,63 @@ static void conv_u8_i8(const struct SymbexBool1D* L, const uint8_t* in, uint32_t
 }
 #endif
 
+#if defined(CONFIG_IDF_TARGET_ESP32)
+/* the classic ESP32 (MAC16), 1-bit or int8 weights, when the workspace holds SYMBEX_BOOL1D_U8_MAC16_BYTES: the input
+   widened to int16 twice (xa; xb = xa one sample later, only for odd hops: a window at an odd sample of xa starts on
+   a word of xb), every row widened to int16 once per call (a zero sample, the weights, zeros up to 4 * len4 + 4),
+   then each step is one HAL call per 32 outputs that returns their bits (symbex_mac16_window_bits). The thresholds
+   are clamped to [lowest sum, highest sum + 1] first: the same bits, and the 32-bit sum in the HAL cannot overflow
+   (the exporter clamps constant channels to INT32_MIN / INT32_MAX). scratch: out_ch int32 (-threshold). */
+static void conv_u8_mac16(const struct SymbexBool1D* L, const uint8_t* in, uint32_t* out, uint8_t* workspace,
+                          int32_t* scratch) {
+    const int n = L->kernel * L->in_ch, len4 = (n + 3) >> 2, rs = 4 * len4 + 4;
+    const int total = L->in_len * L->in_ch, tw = (total + 9) & ~1;
+    const int oc = L->out_ch;
+    const uint32_t steps = (uint32_t)L->out_len * L->pool;
+    const uint32_t hop = (uint32_t)L->stride * L->in_ch;
+    const int odd = (int)(hop & 1u);
+    int16_t* xa = (int16_t*)(void*)workspace;
+    int16_t* xb = xa + tw;
+    int16_t* rows = xb + tw;
+    for (int i = 0; i < total; i++) xa[i] = in[i];
+    for (int i = total; i < tw; i++) xa[i] = 0;
+    if (odd) {
+        for (int i = 0; i < tw - 1; i++) xb[i] = xa[i + 1];
+        xb[tw - 1] = 0;
+    }
+    for (int o = 0; o < oc; o++) {
+        int16_t* f = rows + o * rs;
+        int32_t pos = 0, neg = 0;                                 /* sums of the positive / negative weights */
+        f[0] = 0;
+        for (int i = 0; i < n; i++) {
+            int16_t v;
+            if (L->weights_i8) v = L->weights_i8[o * n + i];
+            else v = ((L->weights[o * L->row_words + (i >> 5)] >> (i & 31)) & 1u) ? 1 : -1;
+            f[1 + i] = v;
+            if (v > 0) pos += v; else neg += v;
+        }
+        for (int i = n + 1; i < rs; i++) f[i] = 0;
+        int32_t thr = L->thresholds[o];
+        if (thr < 255 * neg) thr = 255 * neg;                     /* always 1 */
+        if (thr > 255 * pos + 1) thr = 255 * pos + 1;             /* always 0 */
+        scratch[o] = -thr;
+    }
+    for (uint32_t t = 0; t < steps; t++) {
+        const int16_t* x = (odd && (t & 1u)) ? xb + t * hop - 1 : xa + t * hop;
+        const uint32_t base = (t / L->pool) * oc;
+        for (int o0 = 0; o0 < oc; o0 += 32) {
+            const int nr = oc - o0 < 32 ? oc - o0 : 32;
+            const uint32_t full = nr == 32 ? 0xFFFFFFFFu : (1u << nr) - 1u;
+            const uint32_t m = ~symbex_mac16_window_bits(x, rows + (o0 + nr - 1) * rs, scratch + o0 + nr - 1, nr,
+                                                         len4, 2 * rs) & full;
+            const uint32_t b = base + (uint32_t)o0, sh = b & 31u;
+            out[b >> 5] |= m << sh;
+            if (sh + (uint32_t)nr > 32u) out[(b >> 5) + 1] |= m >> (32u - sh);
+        }
+    }
+}
+#endif
+
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
 /* int8 weights on the ESP32-S3: PIE multiplies int8 x int8 (no uint8 x int8), so each window enters as int8
    (x - 128, the data as it was before the offset) and the thresholds take the offset back: sum of x * w =
@@ -340,6 +397,12 @@ static void conv_u8_planes(const struct SymbexBool1D* L, const uint8_t* in, uint
 void symbex_bool1d_conv_u8(const struct SymbexBool1D* L, const uint8_t* in, uint32_t* out, uint8_t* workspace,
                            int32_t* scratch) {
     clear(out, L);
+#if defined(CONFIG_IDF_TARGET_ESP32)
+    if (L->work_bytes >= (uint32_t)SYMBEX_BOOL1D_U8_MAC16_BYTES(L->in_len, L->in_ch, L->kernel, L->out_ch)) {
+        conv_u8_mac16(L, in, out, workspace, scratch);
+        return;
+    }
+#endif
     if (L->weights_i8) {
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
         conv_u8_i8_pie(L, in, out, workspace, scratch);

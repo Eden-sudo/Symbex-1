@@ -3,6 +3,9 @@
  *
  * Implementations:
  *   hal/esp32s3/symbex_hal_impl.c  -- ESP32-S3 only (PIE SIMD)
+ *   hal/esp32/symbex_hal_esp32.S   -- classic ESP32 only: the MAC16 first-layer kernel of symbex_bool1d (the bit
+ *                                     counts come from hal/generic; hal/esp32/symbex_hal_impl.c is its C stand-in
+ *                                     for PC tests)
  *   hal/rp2350/symbex_hal_impl.c   -- Raspberry Pi Pico 2 (RP2350): the first-layer kernels (symbex_u8_*) of its
  *                                     two core types: usada8 on the Cortex-M33 (DSP), bit planes + cpop on Hazard3.
  *                                     The bit counts come from hal/generic, which leaves its symbex_u8_* out there.
@@ -137,6 +140,18 @@ int symbex_s8_stem3_bits(const uint8_t* img, int in_h, int in_w, int stride, int
    SYMBEX_S8_STEM3_MAX_W, or the 20-bit check above). Stack: 3 image rows of 9 * in_w bytes + ~2 KB. */
 int symbex_s8_stem3_planes(const uint8_t* img, int in_h, int in_w, const int8_t* weights, int row_bytes,
                            const int32_t* thresholds, int out_ch, uint32_t* planes, int plane_stride);
+#endif
+
+#if defined(CONFIG_IDF_TARGET_ESP32)
+/* classic ESP32 only (MAC16, hal/esp32: assembly; -DSYMBEX_HAL_TEST_ESP32: the same in C, for PC tests). One input
+   window against n_rows (1..32) int16 rows, 4 * len4 products each (len4 >= 1): bit o of the result = 1 where
+   sum_i row_o[1 + i] * x[i] + nthr[o] < 0 (the caller inverts it to get raw >= threshold, with nthr = -threshold).
+   Every row: one zero sample, the 4 * len4 weights (zero padded), 3 more zeros (4 * len4 + 4 int16); rows row_bytes
+   apart, passed by the LAST one (row_last, nthr_last: walked back to the first, so row 0 lands on bit 0). x and the
+   rows on 32-bit words; x is read up to sample 4 * len4 + 3. The 32-bit sum must not overflow: |thr| and the dot
+   product each below 2^30. */
+uint32_t symbex_mac16_window_bits(const int16_t* x, const int16_t* row_last, const int32_t* nthr_last, int32_t n_rows,
+                                  int32_t len4, int32_t row_bytes);
 #endif
 
 /* Weighted AND counts over bit planes (first layer with the input split into k bit planes):

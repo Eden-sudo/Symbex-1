@@ -1,0 +1,318 @@
+{
+ "board": "esp32",
+ "mhz": 240,
+ "reps": "best of 7",
+ "weights": "flash",
+ "shapes": {
+  "har_min": [
+   3,
+   4,
+   7,
+   151
+  ],
+  "har_max10": [
+   3,
+   8,
+   15,
+   151
+  ],
+  "har_max5": [
+   3,
+   32,
+   7,
+   151
+  ],
+  "har_max": [
+   3,
+   32,
+   15,
+   151
+  ],
+  "ecg_s": [
+   4,
+   8,
+   9,
+   256
+  ],
+  "ecg_m": [
+   4,
+   16,
+   9,
+   256
+  ],
+  "ecg_l": [
+   4,
+   32,
+   9,
+   256
+  ]
+ },
+ "results": {
+  "har_min": {
+   "lib_bits": {
+    "cycles": 192483,
+    "ms": 0.8020125,
+    "exact": true,
+    "ones": 292
+   },
+   "lib_i8": {
+    "cycles": 116956,
+    "ms": 0.4873166666666667,
+    "exact": true,
+    "ones": 292
+   },
+   "mac16_bits": {
+    "cycles": 46878,
+    "ms": 0.195325,
+    "exact": true,
+    "ones": 292
+   },
+   "mac16_i8": {
+    "cycles": 46414,
+    "ms": 0.19339166666666666,
+    "exact": true,
+    "ones": 292
+   },
+   "mac16f_bits": {
+    "cycles": 41151,
+    "ms": 0.1714625,
+    "exact": true,
+    "ones": 292
+   },
+   "mac16f_i8": {
+    "cycles": 40683,
+    "ms": 0.1695125,
+    "exact": true,
+    "ones": 292
+   }
+  },
+  "har_max10": {
+   "lib_bits": {
+    "cycles": 454899,
+    "ms": 1.8954125,
+    "exact": true,
+    "ones": 552
+   },
+   "lib_i8": {
+    "cycles": 437711,
+    "ms": 1.8237958333333333,
+    "exact": true,
+    "ones": 552
+   },
+   "mac16_bits": {
+    "cycles": 114785,
+    "ms": 0.4782708333333333,
+    "exact": true,
+    "ones": 552
+   },
+   "mac16_i8": {
+    "cycles": 112933,
+    "ms": 0.47055416666666666,
+    "exact": true,
+    "ones": 552
+   },
+   "mac16f_bits": {
+    "cycles": 94403,
+    "ms": 0.39334583333333334,
+    "exact": true,
+    "ones": 552
+   },
+   "mac16f_i8": {
+    "cycles": 92507,
+    "ms": 0.3854458333333333,
+    "exact": true,
+    "ones": 552
+   }
+  },
+  "har_max5": {
+   "lib_bits": {
+    "cycles": 947832,
+    "ms": 3.9493,
+    "exact": true,
+    "ones": 2339
+   },
+   "lib_i8": {
+    "cycles": 896410,
+    "ms": 3.7350416666666666,
+    "exact": true,
+    "ones": 2336
+   },
+   "mac16_bits": {
+    "cycles": 354809,
+    "ms": 1.4783708333333334,
+    "exact": true,
+    "ones": 2339
+   },
+   "mac16_i8": {
+    "cycles": 351101,
+    "ms": 1.4629208333333332,
+    "exact": true,
+    "ones": 2336
+   },
+   "mac16f_bits": {
+    "cycles": 238167,
+    "ms": 0.9923625,
+    "exact": true,
+    "ones": 2339
+   },
+   "mac16f_i8": {
+    "cycles": 234423,
+    "ms": 0.9767625,
+    "exact": true,
+    "ones": 2336
+   }
+  },
+  "har_max": {
+   "lib_bits": {
+    "cycles": 1415152,
+    "ms": 5.896466666666667,
+    "exact": true,
+    "ones": 2212
+   },
+   "lib_i8": {
+    "cycles": 1734941,
+    "ms": 7.2289208333333335,
+    "exact": true,
+    "ones": 2208
+   },
+   "mac16_bits": {
+    "cycles": 450551,
+    "ms": 1.8772958333333334,
+    "exact": true,
+    "ones": 2212
+   },
+   "mac16_i8": {
+    "cycles": 443010,
+    "ms": 1.845875,
+    "exact": true,
+    "ones": 2208
+   },
+   "mac16f_bits": {
+    "cycles": 340257,
+    "ms": 1.4177375,
+    "exact": true,
+    "ones": 2212
+   },
+   "mac16f_i8": {
+    "cycles": 332673,
+    "ms": 1.3861375,
+    "exact": true,
+    "ones": 2208
+   }
+  },
+  "ecg_s": {
+   "lib_bits": {
+    "cycles": 723727,
+    "ms": 3.0155291666666666,
+    "exact": true,
+    "ones": 995
+   },
+   "lib_i8": {
+    "cycles": 636945,
+    "ms": 2.6539375,
+    "exact": true,
+    "ones": 992
+   },
+   "mac16_bits": {
+    "cycles": 158491,
+    "ms": 0.6603791666666666,
+    "exact": true,
+    "ones": 995
+   },
+   "mac16_i8": {
+    "cycles": 156917,
+    "ms": 0.6538208333333333,
+    "exact": true,
+    "ones": 992
+   },
+   "mac16f_bits": {
+    "cycles": 140894,
+    "ms": 0.5870583333333333,
+    "exact": true,
+    "ones": 995
+   },
+   "mac16f_i8": {
+    "cycles": 139358,
+    "ms": 0.5806583333333334,
+    "exact": true,
+    "ones": 992
+   }
+  },
+  "ecg_m": {
+   "lib_bits": {
+    "cycles": 1195999,
+    "ms": 4.983329166666667,
+    "exact": true,
+    "ones": 1987
+   },
+   "lib_i8": {
+    "cycles": 1264465,
+    "ms": 5.268604166666667,
+    "exact": true,
+    "ones": 1984
+   },
+   "mac16_bits": {
+    "cycles": 312640,
+    "ms": 1.3026666666666666,
+    "exact": true,
+    "ones": 1987
+   },
+   "mac16_i8": {
+    "cycles": 309530,
+    "ms": 1.2897083333333332,
+    "exact": true,
+    "ones": 1984
+   },
+   "mac16f_bits": {
+    "cycles": 260382,
+    "ms": 1.084925,
+    "exact": true,
+    "ones": 1987
+   },
+   "mac16f_i8": {
+    "cycles": 257310,
+    "ms": 1.072125,
+    "exact": true,
+    "ones": 1984
+   }
+  },
+  "ecg_l": {
+   "lib_bits": {
+    "cycles": 2140542,
+    "ms": 8.918925,
+    "exact": true,
+    "ones": 3973
+   },
+   "lib_i8": {
+    "cycles": 2520715,
+    "ms": 10.502979166666666,
+    "exact": true,
+    "ones": 3968
+   },
+   "mac16_bits": {
+    "cycles": 621068,
+    "ms": 2.5877833333333333,
+    "exact": true,
+    "ones": 3973
+   },
+   "mac16_i8": {
+    "cycles": 614874,
+    "ms": 2.561975,
+    "exact": true,
+    "ones": 3968
+   },
+   "mac16f_bits": {
+    "cycles": 499346,
+    "ms": 2.080608333333333,
+    "exact": true,
+    "ones": 3973
+   },
+   "mac16f_i8": {
+    "cycles": 493202,
+    "ms": 2.0550083333333333,
+    "exact": true,
+    "ones": 3968
+   }
+  }
+ }
+}
