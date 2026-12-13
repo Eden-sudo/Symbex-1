@@ -38,10 +38,10 @@ RESNET = "conv2d/cnn_cifar_resnet8/results"
 FOMO = "conv2d/fomo_voc_person/results"
 FASHION = "mlp/mlp_fashion/results"
 SOURCES = {
-    "resnet_s3": f"{RESNET}/symbex/symbex_seeds_s3_swar_w1.json",
-    "resnet_s3_int8": f"{RESNET}/tflite/tflite_s3.json",
-    "resnet_esp32": f"{RESNET}/symbex/symbex_seeds_esp32_lut16_w1.json",
-    "resnet_esp32_int8": f"{RESNET}/tflite/tflite_esp32.json",
+    "resnet_s3": f"{RESNET}/s3/symbex_seeds_s3_swar_w1.json",
+    "resnet_s3_int8": f"{RESNET}/s3/tflite_s3.json",
+    "resnet_esp32": f"{RESNET}/esp32/symbex_seeds_esp32_lut16_w1.json",
+    "resnet_esp32_int8": f"{RESNET}/esp32/tflite_esp32.json",
     "fomo_s3": f"{FOMO}/symbex/symbex_seeds_s3_swar_c32-32-128_b1-2-2_w40_e100.json",
     "fomo_s3_int8": f"{FOMO}/tflite/tflite_s3_c32-32-128_b1-2-2_w20_e60.json",
     "fomo_esp32": f"{FOMO}/symbex/symbex_seeds_esp32_lut16_c32-32-128_b1-2-2_w40_e100.json",
@@ -53,13 +53,13 @@ SOURCES = {
     "mlp_lowbit": f"{FASHION}/studies/lowbit.json",
     "mlp_lowbit_s3_flash": f"{FASHION}/s3/lowbit_esp_nn_s3_flash.json",
     "mlp_lowbit_s3_ram": f"{FASHION}/s3/lowbit_esp_nn_s3_ram.json",
-    "resnet_pc_int8": f"{RESNET}/tflite/tflite_pc.json",
-    "resnet_s3_vertical": f"{RESNET}/symbex/symbex_seeds_s3_swar_w1_vertical.json",
+    "resnet_pc_int8": f"{RESNET}/pc/tflite_pc.json",
+    "resnet_s3_vertical": f"{RESNET}/s3/symbex_seeds_s3_swar_w1_vertical.json",
     # the README's ResNet-8 (int8 stem + Bop + pooled int8 classifier): the S3 on its vertical engine, the classic
     # ESP32 on the vertical engine's compact mode, the S3's standard engine as an extra row
-    "resnet_s3_best": f"{RESNET}/symbex/symbex_seeds_s3_swar_w1_int8stem_pool2_vertical.json",
-    "resnet_s3_best_standard": f"{RESNET}/symbex/symbex_seeds_s3_swar_w1_int8stem_pool2.json",
-    "resnet_esp32_best": f"{RESNET}/symbex/symbex_seeds_esp32_lut16_w1_int8stem_pool2_vertical_compact.json",
+    "resnet_s3_best": f"{RESNET}/s3/symbex_seeds_s3_swar_w1_int8stem_pool2_vertical.json",
+    "resnet_s3_best_standard": f"{RESNET}/s3/symbex_seeds_s3_swar_w1_int8stem_pool2.json",
+    "resnet_esp32_best": f"{RESNET}/esp32/symbex_seeds_esp32_lut16_w1_int8stem_pool2_vertical_compact.json",
     "mlp_sizing_labels": f"{FASHION}/sizing/fashion_sizing_nodistill.json",
     "mlp_int8_qat_labels": f"{FASHION}/pc/int8_e15_h128_512_nodistill_pc.json",
 }
@@ -75,7 +75,7 @@ RESNET_PARETO = {
 }
 for _board, _rows in RESNET_PARETO.items():
     for _label, _name in _rows:
-        SOURCES[f"resnet_{_board}_{_name}"] = f"{RESNET}/symbex/symbex_seeds_{_board}_{_name}.json"
+        SOURCES[f"resnet_{_board}_{_name}"] = f"{RESNET}/{_board}/symbex_seeds_{_board}_{_name}.json"
 MLP_SHAPE = "784-128-512-10"
 # the ECG benchmark writes one file per seed and board (3 seeds, RR recipe): these keys hold a list of files
 ECG = "conv1d/ecg_mitbih/results"

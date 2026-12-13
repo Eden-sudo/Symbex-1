@@ -14,10 +14,9 @@ Nobody can say the reference came out weak because of how we trained or converte
   2. finds its input convention: raw pixels 0..255 or pixels / 255 (on 2,000 images, the one that is not chance)
   3. accuracy on the PC with the TFLite interpreter, on the 10,000 test images
   4. with --board: the chip classifies the first --images test images; its predictions must equal the PC interpreter's
-Results: results/tflite/tflite_pc.json and results/tflite/tflite_<board>[_ram].json.
+Results: results/pc/tflite_pc.json and results/<board>/tflite_<board>[_ram].json.
 """
 import argparse
-import json
 import os
 import sys
 import urllib.request
@@ -25,6 +24,8 @@ import urllib.request
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+from compiler_core.results_layout import results_file, write_json   # noqa: E402  results/<chip>/
 sys.path.insert(0, os.path.join(HERE, "..", "..", "mlp", "mlp_fashion"))
 from fashion_tflite import BOARDS, measure_chip, tflm_project            # noqa: E402  (the same TFLite Micro firmware)
 
@@ -75,7 +76,6 @@ def main():
     sys.path.insert(0, HERE)
     from model import cifar_u8                                  # CIFAR-10 test images, official order
     os.makedirs("models", exist_ok=True)
-    os.makedirs(os.path.join("results", "tflite"), exist_ok=True)
     os.makedirs(os.path.join("runs", "tflite"), exist_ok=True)
     if not os.path.exists(MODEL):
         print("[*] downloading the official MLPerf Tiny ResNet-8 ...")
@@ -91,9 +91,9 @@ def main():
     acc = 100 * (pred == y_test).mean()
     print(f"[*] MLPerf Tiny ResNet-8, INT8: {acc:.2f}% on the 10,000 test images | model {len(tflite) / 1024:.1f} KB "
           f"| input scale {scale:.6g}, zero point {zp}")
-    json.dump(dict(model="MLPerf Tiny pretrainedResnet_quant.tflite", url=URL, int8_accuracy=acc, model_kb=len(tflite) / 1024,
-                   input="pixels / 255" if divide else "raw pixels", input_scale=scale, input_zero_point=zp),
-              open("results/tflite/tflite_pc.json", "w"), indent=1)
+    write_json(results_file("results", "tflite_pc.json"),                 # atomic: boards measured in parallel
+               dict(model="MLPerf Tiny pretrainedResnet_quant.tflite", url=URL, int8_accuracy=acc, model_kb=len(tflite) / 1024,
+                    input="pixels / 255" if divide else "raw pixels", input_scale=scale, input_zero_point=zp))
     if not args.board:
         return
 
@@ -123,10 +123,10 @@ def main():
     print(f"    accuracy                    : {chip_acc:.2f}%")
     print(f"    latency                     : median {np.median(times) / 1000:.2f} ms | min {times.min() / 1000:.2f} ms")
     print(f"    flash (model) / RAM (arena) : {len(tflite) / 1024:.1f} KB / {arena / 1024:.1f} KB")
-    name = f"results/tflite/tflite_{args.board}{'_ram' if args.model_ram else ''}.json"
-    json.dump(dict(board=args.board, images=n, equal_to_pc=equal, accuracy=chip_acc, latency_ms=float(np.median(times)) / 1000,
-                   latency_min_ms=float(times.min()) / 1000, model_kb=len(tflite) / 1024, arena_kb=arena / 1024,
-                   model_in_ram=args.model_ram, usb=args.usb), open(name, "w"), indent=1)
+    name = write_json(results_file("results", f"tflite_{args.board}{'_ram' if args.model_ram else ''}.json"),
+                      dict(board=args.board, images=n, equal_to_pc=equal, accuracy=chip_acc,
+                           latency_ms=float(np.median(times)) / 1000, latency_min_ms=float(times.min()) / 1000,
+                           model_kb=len(tflite) / 1024, arena_kb=arena / 1024, model_in_ram=args.model_ram, usb=args.usb))
     print(f"    -> {name}")
 
 

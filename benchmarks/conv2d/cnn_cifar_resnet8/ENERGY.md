@@ -17,7 +17,7 @@ TFLite (see [Prepared against default](#prepared-against-default-s3)).
 - **Models:**
   - SYMBEX: `int8stem_pool2`, seed 42, vertical engine (default), swar popcount. Exact against its simulation on the
     chip, 100 %.
-  - TFLite Micro: the official MLPerf ResNet-8 with ESP-NN kernels, the same firmware as `results/tflite/tflite_s3.json`.
+  - TFLite Micro: the official MLPerf ResNet-8 with ESP-NN kernels, the same firmware as `results/s3/tflite_s3.json`.
 - **Three phases of 10 minutes each:**
   - TFLite busy;
   - SYMBEX busy;
@@ -50,7 +50,7 @@ TFLite (see [Prepared against default](#prepared-against-default-s3)).
   - SYMBEX: 9.41 ms in the loop against 9.72 ms per image. The loop repeats one image, which keeps the cache warm.
   - TFLite: 51.61 ms in the loop against 51.96 ms.
 - **Seeds 43 and 44 (calculated, NOT measured):** SYMBEX's measured power × each seed's chip latency
-  (`results/symbex/symbex_seeds_s3_swar_w1_int8stem_pool2_vertical.json`) gives 7.48 / 7.46 / 7.46 mJ. All three seeds
+  (`results/s3/symbex_seeds_s3_swar_w1_int8stem_pool2_vertical.json`) gives 7.48 / 7.46 / 7.46 mJ. All three seeds
   have the same shape, engine and code, and their latencies differ by 0.3 %.
 
 The raw readings and every derived number are in `results/energy/energy_s3.json`.
@@ -105,7 +105,7 @@ Same method, on the classic ESP32 (no SIMD), powered through its USB-UART port, 
   SYMBEX's start and the idle subtraction, so the ranges move them together.
 - **Here the energy gain comes from speed alone.** SYMBEX is 14.7× faster; the board draws about the same in both
   (0.46 against 0.42 W, within ±1 mAh). On the S3 SYMBEX also drew less power; on the ESP32 it does not.
-- TFLite ran at 706.3 ms in the loop, 717.8 ms in `results/tflite/tflite_esp32.json` (older build of the same
+- TFLite ran at 706.3 ms in the loop, 717.8 ms in `results/esp32/tflite_esp32.json` (older build of the same
   firmware); SYMBEX at 47.99 ms against 48.64 ms in its 1,000-image run.
 
 The raw readings and every derived number are in `results/energy/energy_esp32.json`.
