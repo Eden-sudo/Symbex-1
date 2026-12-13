@@ -1,0 +1,78 @@
+{
+ "arch": "max",
+ "layers": [
+  [
+   "conv",
+   32,
+   15
+  ],
+  [
+   "conv",
+   32,
+   15
+  ],
+  [
+   "pool",
+   4
+  ],
+  [
+   "conv",
+   32,
+   15
+  ],
+  [
+   "pool",
+   4
+  ]
+ ],
+ "first": "binary",
+ "seed": 43,
+ "epochs": 100,
+ "lr": 0.005,
+ "best_epoch": 96,
+ "validation": 67.60270410816433,
+ "test": 57.54070265638389,
+ "features": 128,
+ "history": [
+  {
+   "epoch": 10,
+   "validation": 59.95839833593344
+  },
+  {
+   "epoch": 20,
+   "validation": 59.64638585543422
+  },
+  {
+   "epoch": 30,
+   "validation": 64.95059802392096
+  },
+  {
+   "epoch": 40,
+   "validation": 61.10244409776391
+  },
+  {
+   "epoch": 50,
+   "validation": 62.090483619344774
+  },
+  {
+   "epoch": 60,
+   "validation": 66.51066042641706
+  },
+  {
+   "epoch": 70,
+   "validation": 64.17056682267291
+  },
+  {
+   "epoch": 80,
+   "validation": 62.97451898075923
+  },
+  {
+   "epoch": 90,
+   "validation": 66.77067082683307
+  },
+  {
+   "epoch": 100,
+   "validation": 66.71866874674987
+  }
+ ]
+}
