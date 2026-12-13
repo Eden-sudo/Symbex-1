@@ -12,6 +12,7 @@ TensorFlow Lite, the way anyone deploys a network on a microcontroller.
     python ecg_tflite.py --arch m --seed 42 --board s3 --port /dev/ttyACM0 --usb
     python ecg_tflite.py --arch m --seed 42 --board pico2_arm --port /dev/ttyACM1      # Pico 2 M33 (CMSIS-NN)
     python ecg_tflite.py --arch m --seed 42 --board pico2_riscv --port /dev/ttyACM1    # Pico 2 Hazard3 (reference)
+    python ecg_tflite.py --arch m --rr --seed 42 --float --board esp32 --port /dev/ttyUSB0   # the FP32 rung
 
 Run from benchmarks/conv1d/ecg_mitbih/ with the benchmark environment (env_bench: TensorFlow), after ecg_data.py. The
 network is the float version of the binary one, written directly in Keras: every conv (no padding, stride 1, no bias)
@@ -28,6 +29,10 @@ chip test (drawn with numpy seed 0): latency, arena, and the same class as the P
 Results: models/ecg_int8_<arch>_s<seed>.tflite (+ .weights.h5), results/tflite/tflite_pc_<arch>_s<seed>.json,
 results/tflite/tflite_<board>_<arch>_s<seed>[_ram].json. --weight-power / --select: the recipe options of ecg_train.py
 (class weights ** p, checkpoint on macro F1), in the names as _wp<p> / _self1.
+--float: the FP32 rung of the precision ladder: the same trained Keras weights converted with no quantization
+(float32 weights, input x / 127), scored on the PC and run with TensorFlow Lite Micro's float kernels on the board;
+files get _fp32 (models/ecg_fp32_<name>.tflite, results/tflite/tflite_pc_<name>_fp32.json,
+tflite_<board>_<name>_fp32[_ram].json), never overwriting the INT8 ones.
 """
 import argparse
 import json
@@ -175,8 +180,36 @@ def cross_validate(args, tf):
           f"{' / '.join('%.1f' % r['validation']['balanced'] for r in rows)} -> {out}")
 
 
+def run_pc_fp32(arch, seed, tf, aug=False, rr=False, wp=1.0, select="balanced"):
+    """the FP32 rung: the trained Keras weights (models/ecg_int8_<name>.weights.h5) as a float32 .tflite, scored
+    with the interpreter on the PC; results/tflite/tflite_pc_<name>_fp32.json"""
+    name = run_name(arch, seed, aug, rr=rr, wp=wp, select=select)
+    h5 = os.path.join("models", f"ecg_int8_{name}.weights.h5")
+    if not os.path.exists(h5):
+        sys.exit(f"[X] {h5} missing: train the INT8 model first (without --float)")
+    path = os.path.join("models", f"ecg_fp32_{name}.tflite")
+    if not os.path.exists(path):
+        model = build(arch, tf, batch=1, rr=rr)
+        model.load_weights(h5)
+        open(path, "wb").write(tf.lite.TFLiteConverter.from_keras_model(model).convert())
+    tflite = open(path, "rb").read()
+    res = dict(arch=arch, seed=seed, augment=aug, rr=rr, weight_power=wp, select=select, precision="fp32",
+               model=path, weights_h5=h5, kb=len(tflite) / 1024)
+    for split in ("validation", "test"):
+        x, y = load(split, rr=rr)
+        pred, ops = predict_tflite(tflite, u8(x))
+        res[split] = scores(y, pred)
+    res["ops"] = ops
+    out = os.path.join("results", "tflite", f"tflite_pc_{name}_fp32.json")
+    json.dump(res, open(out, "w"), indent=1)
+    print(f"    {name}: FP32 {res['kb']:.1f} KB | validation balanced {res['validation']['balanced']:.2f}% | test "
+          f"balanced {res['test']['balanced']:.2f}%, F1 {res['test']['f1']:.2f}% -> {out}", flush=True)
+    return tflite, res
+
+
 def run_board(args, tflite, ops):
     name = run_name(args.arch, args.seed, args.augment, rr=args.rr, wp=args.weight_power, select=args.select)
+    name += "_fp32" if args.fp32 else ""
     x, _ = load("validation", rr=args.rr)
     n = min(args.windows, len(x))
     x_u8 = u8(x[np.sort(np.random.default_rng(0).choice(len(x), n, replace=False))])   # = ecg_export.py
@@ -185,14 +218,15 @@ def run_board(args, tflite, ops):
     project = os.path.join("runs", "tflite", f"tflm_{args.board}_{name}{ram}")
     chip, times, arena = measure_board(args, tflite, ops, x_u8, len(CLASSES), project)
     equal = 100 * float((chip == pc_pred).mean())
-    print(f"\n    {name} INT8, TensorFlow Lite Micro on {args.board} ({n} validation beats, model in {args.weights})")
+    print(f"\n    {name} {'FP32' if args.fp32 else 'INT8'}, TensorFlow Lite Micro on {args.board} ({n} validation beats, model in {args.weights})")
     print(f"    same class as the PC interpreter : {equal:.2f}%" + ("" if equal == 100 else "  [X]"))
     print(f"    latency                          : median {np.median(times) / 1000:.3f} ms | min {times.min() / 1000:.3f} ms")
     print(f"    flash (model) / RAM (arena)      : {len(tflite) / 1024:.1f} KB / {arena / 1024:.1f} KB")
     out = os.path.join("results", "tflite", f"tflite_{args.board}_{name}{ram}.json")
     json.dump(dict(arch=args.arch, seed=args.seed, board=args.board, weights=args.weights, windows=n, equal_to_pc=equal,
                    median_ms=float(np.median(times)) / 1000, min_ms=float(times.min()) / 1000,
-                   model_kb=len(tflite) / 1024, arena_kb=arena / 1024), open(out, "w"), indent=1)
+                   model_kb=len(tflite) / 1024, arena_kb=arena / 1024,
+                   precision="fp32" if args.fp32 else "int8"), open(out, "w"), indent=1)
     print(f"    -> {out}")
 
 
@@ -222,6 +256,9 @@ def main():
                     help="validation metric of the checkpoint: balanced accuracy (default) or macro F1")
     ap.add_argument("--gpu-memory", type=int, help="MB of GPU memory for this process (default: grow as needed); "
                     "a cap lets several trainings share the GPU")
+    ap.add_argument("--float", dest="fp32", action="store_true",
+                    help="the FP32 rung: the Keras weights with no quantization, TFLite Micro's float kernels; "
+                         "results get _fp32, never overwrite INT8")
     args = ap.parse_args()
     os.chdir(HERE)
     os.makedirs("models", exist_ok=True)
@@ -235,8 +272,11 @@ def main():
     if args.cv:
         return cross_validate(args, tf)
     jobs = [(a, s) for a in ARCHS for s in SEEDS] if args.all else [(args.arch, args.seed)]
-    rows = [run_pc(a, s, args.epochs, args.lr, tf, args.augment, rr=args.rr, wp=args.weight_power, select=args.select)
-            for a, s in jobs]
+    if args.fp32 and not args.all:                                   # the trained weights only: no INT8 run
+        rows = [run_pc_fp32(args.arch, args.seed, tf, args.augment, args.rr, args.weight_power, args.select)]
+    else:
+        rows = [run_pc(a, s, args.epochs, args.lr, tf, args.augment, rr=args.rr, wp=args.weight_power,
+                       select=args.select) for a, s in jobs]
     if args.board and not args.all:
         run_board(args, rows[0][0], rows[0][1]["ops"])
     rows = [r for _, r in rows]

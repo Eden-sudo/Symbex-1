@@ -1,0 +1,13 @@
+{
+ "arch": "m",
+ "seed": 44,
+ "board": "pico2_riscv",
+ "weights": "flash",
+ "windows": 100,
+ "equal_to_pc": 100.0,
+ "median_ms": 1448.736,
+ "min_ms": 1424.887,
+ "model_kb": 68.1875,
+ "arena_kb": 47.3828125,
+ "precision": "fp32"
+}

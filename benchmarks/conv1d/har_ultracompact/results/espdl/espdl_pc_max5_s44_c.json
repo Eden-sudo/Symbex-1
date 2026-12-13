@@ -1,0 +1,24 @@
+{
+ "arch": "max5",
+ "seed": 44,
+ "target": "c",
+ "esp_ppq": "1.3.16",
+ "esp_dl": "3.3.16",
+ "fp32_model": "models/har_fp32_max5_s44.pth",
+ "fp32_sha256": "c84dbd9396819998275a40d163212869d40407a6deddf3a1bf038c12fc1d9772",
+ "calibration": "1000 training windows (numpy seed 0), default esp-ppq setting",
+ "model_bytes": 39840,
+ "exp_in": -7,
+ "exp_out": -1,
+ "validation": 73.01092043681747,
+ "test": 66.96658097686375,
+ "chip_windows": 91.5,
+ "fp32_validation": 73.4269370774831,
+ "fp32_test": 67.13796058269065,
+ "provenance": {
+  "date": "2026-12-13",
+  "commit": "fe13a3edb26c",
+  "lib_commit": "3f9b485c7b15",
+  "lib_dirty": false
+ }
+}

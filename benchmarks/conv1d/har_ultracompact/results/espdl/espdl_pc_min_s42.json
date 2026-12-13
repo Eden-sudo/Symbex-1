@@ -1,0 +1,24 @@
+{
+ "arch": "min",
+ "seed": 42,
+ "target": "esp32s3",
+ "esp_ppq": "1.3.16",
+ "esp_dl": "3.3.16",
+ "fp32_model": "models/har_fp32_min_s42.pth",
+ "fp32_sha256": "c3c6427b2fe0408dac8948ff36cbbb8a6d4255830ddaa23ad5d9d975c8fe0061",
+ "calibration": "1000 training windows (numpy seed 0), default esp-ppq setting",
+ "model_bytes": 6816,
+ "exp_in": -7,
+ "exp_out": -1,
+ "validation": 57.93031721268851,
+ "test": 51.071122536418166,
+ "chip_windows": 74.8,
+ "fp32_validation": 58.55434217368695,
+ "fp32_test": 50.59982862039417,
+ "provenance": {
+  "date": "2026-12-13",
+  "commit": "fe13a3edb26c",
+  "lib_commit": "3f9b485c7b15",
+  "lib_dirty": false
+ }
+}

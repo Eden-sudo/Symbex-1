@@ -1,0 +1,22 @@
+{
+ "arch": "max5",
+ "seed": 43,
+ "board": "esp32",
+ "weights": "flash",
+ "windows": 300,
+ "equal_to_pc": 100.0,
+ "median_ms": 1444.906,
+ "min_ms": 1444.825,
+ "model_kb": 136.67578125,
+ "arena_kb": 36.4921875,
+ "ram": {
+  "arena": 37368,
+  "objects": 368,
+  "input_bytes": 709,
+  "heap": 176,
+  "stack_used": 1484,
+  "model_in_ram": 0,
+  "total": 40105
+ },
+ "precision": "fp32"
+}

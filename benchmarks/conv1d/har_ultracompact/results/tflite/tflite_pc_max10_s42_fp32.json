@@ -1,0 +1,16 @@
+{
+ "arch": "max10",
+ "seed": 42,
+ "precision": "fp32",
+ "model": "models/har_fp32_max10_s42.tflite",
+ "weights_h5": "models/har_int8_max10_s42.weights.h5",
+ "kb": 54.61328125,
+ "validation": 68.85075403016121,
+ "test": 59.8114824335904,
+ "ops": [
+  "CONV_2D",
+  "FULLY_CONNECTED",
+  "MAX_POOL_2D",
+  "RESHAPE"
+ ]
+}

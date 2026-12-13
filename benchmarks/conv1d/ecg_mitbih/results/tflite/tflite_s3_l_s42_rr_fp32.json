@@ -1,0 +1,13 @@
+{
+ "arch": "l",
+ "seed": 42,
+ "board": "s3",
+ "weights": "flash",
+ "windows": 300,
+ "equal_to_pc": 100.0,
+ "median_ms": 1790.893,
+ "min_ms": 1790.862,
+ "model_kb": 239.25,
+ "arena_kb": 93.4921875,
+ "precision": "fp32"
+}
