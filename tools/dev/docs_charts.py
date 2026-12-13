@@ -42,9 +42,9 @@ SOURCES = {
     "resnet_s3_int8": f"{RESNET}/s3/tflite_s3.json",
     "resnet_esp32": f"{RESNET}/esp32/symbex_seeds_esp32_lut16_w1.json",
     "resnet_esp32_int8": f"{RESNET}/esp32/tflite_esp32.json",
-    "fomo_s3": f"{FOMO}/symbex/symbex_seeds_s3_swar_c32-32-128_b1-2-2_w40_e100.json",
-    "fomo_s3_int8": f"{FOMO}/tflite/tflite_s3_c32-32-128_b1-2-2_w20_e60.json",
-    "fomo_esp32": f"{FOMO}/symbex/symbex_seeds_esp32_lut16_c32-32-128_b1-2-2_w40_e100.json",
+    "fomo_s3": f"{FOMO}/s3/symbex_seeds_s3_swar_c32-32-128_b1-2-2_w40_e100.json",
+    "fomo_s3_int8": f"{FOMO}/s3/tflite_s3_c32-32-128_b1-2-2_w20_e60.json",
+    "fomo_esp32": f"{FOMO}/esp32/symbex_seeds_esp32_lut16_c32-32-128_b1-2-2_w40_e100.json",
     "mlp_sizing": f"{FASHION}/sizing/fashion_sizing.json",
     "mlp_s3_int8": f"{FASHION}/s3/tflite_s3_h128_512.json",
     "mlp_s3_int8_ram": f"{FASHION}/s3/tflite_s3_h128_512_ram.json",
@@ -87,7 +87,7 @@ SOURCES.update({
     "ecg_esp32_int8": [f"{ECG}/esp32/tflite_esp32_l_s{s}_rr.json" for s in ECG_SEEDS],
     "ecg_train": [f"{ECG}/pc/l_binary_e100_s{s}_rr/train.json" for s in ECG_SEEDS],
     "ecg_pc_int8": [f"{ECG}/pc/tflite_pc_l_s{s}_rr.json" for s in ECG_SEEDS],
-    "fomo_pc_int8": [f"{FOMO}/tflite/tflite_pc_c32-32-128_b1-2-2_w20_e60{x}.json" for x in ("", "_s43", "_s44")],
+    "fomo_pc_int8": [f"{FOMO}/pc/tflite_pc_c32-32-128_b1-2-2_w20_e60{x}.json" for x in ("", "_s43", "_s44")],
 })
 
 # Colors: the first four slots of a color-blind-checked categorical palette, stepped for each theme (SYMBEX, INT8,

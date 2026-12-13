@@ -47,10 +47,10 @@ simulation on 1,000 test images; the original shape, in **296.2 ms** with the sa
 364.68 ± 0.02 ms (79 / 81 KB); both shapes over 3 seeds, retrained on the current split. Flash is the number to
 report (a real deployment keeps the weights there); RAM is 7 % faster. Step by step (previous-split models, seed 42,
 `tools/dev/fine_profile.py --plain`, 100 images; captures for
-32-32-128 in [flash](results/symbex/fine_profile_esp32_lut16_flash_c32-32-128_b1-2-2_w40_e100_s42.txt) and
-[RAM](results/symbex/fine_profile_esp32_lut16_ram_c32-32-128_b1-2-2_w40_e100_s42.txt), for 32-64-128 in
-[flash](results/symbex/fine_profile_esp32_lut16_flash_c32-64-128_b1-2-2_w40_e100_s42.txt) and
-[RAM](results/symbex/fine_profile_esp32_lut16_ram_c32-64-128_b1-2-2_w40_e100_s42.txt)), the steps with 11-21 KB
+32-32-128 in [flash](results/esp32/fine_profile_esp32_lut16_flash_c32-32-128_b1-2-2_w40_e100_s42.txt) and
+[RAM](results/esp32/fine_profile_esp32_lut16_ram_c32-32-128_b1-2-2_w40_e100_s42.txt), for 32-64-128 in
+[flash](results/esp32/fine_profile_esp32_lut16_flash_c32-64-128_b1-2-2_w40_e100_s42.txt) and
+[RAM](results/esp32/fine_profile_esp32_lut16_ram_c32-64-128_b1-2-2_w40_e100_s42.txt)), the steps with 11-21 KB
 of weights gain 10-11 % in RAM and those with 1.7-6.4 KB 4.7-6.8 %. We attribute the larger gain to the flash cache,
 as in `../cnn_cifar_resnet8`, but moving the weights does not isolate the cause, and the 5 % on the smallest steps is
 not explained (perhaps the code sharing the same cache; not measured). The
@@ -70,7 +70,7 @@ Cortex-M33 (64 KB counting table, 143 KB). TFLite INT8 on the Pico 2 (CMSIS-NN o
 
 Both shapes trained again from scratch with the fixed split (`model.SPLIT_SEED`), seeds 42, 43 and 44, the same recipe
 (person weight 40, 100 epochs), on a CPU (PyTorch 2.14.1, 16 threads; the previous models were trained on a GPU), and
-measured with `fomo_symbex.py` on 1,000 test images (`results/symbex/symbex_seeds_esp32_*`):
+measured with `fomo_symbex.py` on 1,000 test images (`results/esp32/symbex_seeds_esp32_*`):
 
 | | 32-32-128 / 1-2-2 | 32-64-128 / 1-2-2 |
 |---|---|---|
@@ -92,7 +92,7 @@ spread of up to 1.5: not enough by itself to change the sizing choice below, mad
 In every run 4.0-4.9 % of the 1-bit latent weights end frozen (|w| > 1, `binary_health` in `train.json`).
 
 The INT8 reference was retrained the same way (its own recipe: person weight 20, 60 epochs; `fomo_tflite.py`, TensorFlow
-2.21 on the CPU; `results/tflite/tflite_pc_*`). It does not fit the classic ESP32, so only its F1 on the PC is new; its
+2.21 on the CPU; `results/pc/tflite_pc_*`). It does not fit the classic ESP32, so only its F1 on the PC is new; its
 S3 latency and agreement with the PC above are from the previous-split models (the size, 236.1 / 315.7 KB, is the same).
 It lost about as much as the binary detector: 32-32-128 is 1.3 points below its previous-split result (30.2 ± 0.2 %).
 On the current split the binary detector stays ahead, by 0.9 points on 32-32-128 (29.8 ± 0.8 vs 28.9 ± 0.8 %, about
@@ -162,7 +162,7 @@ python fomo_data.py                                          # Pascal VOC -> dat
 python fomo_train.py --channels 32-32-128 --blocks 1-2-2 --weight 40 --epochs 100
 python fomo_export.py runs/c32-32-128_b1-2-2_w40_e100_s42    # integers, header, C check (100 %)
 python ../../../tools/dev/fine_profile.py runs/c32-32-128_b1-2-2_w40_e100_s42 --board s3 --port /dev/ttyUSB0 --plain
-python ../../../tools/dev/fine_profile.py runs/c32-32-128_b1-2-2_w40_e100_s42 --board esp32 --port /dev/ttyUSB0 --popcount lut16 --weights ram --plain  # weights flash|ram: the captures in results/symbex/
+python ../../../tools/dev/fine_profile.py runs/c32-32-128_b1-2-2_w40_e100_s42 --board esp32 --port /dev/ttyUSB0 --popcount lut16 --weights ram --plain  # weights flash|ram: the captures in results/esp32/
 python fomo_symbex.py --channels 32-32-128 --seeds 3 --board esp32 --port /dev/ttyUSB0                   # train (if needed) + export + chip
 python fomo_symbex.py --channels 32-32-128 --seeds 3 --board esp32 --port /dev/ttyUSB0 --weights ram
 python fomo_symbex.py --channels 32-32-128 --seeds 3 --board esp32 --port /dev/ttyUSB0 --popcount swar
@@ -181,8 +181,8 @@ python fomo_sizing.py --phase depth ; python fomo_sizing.py --phase width
 | `model.py` | the binary detector (the binary pieces of `../cnn_cifar_resnet8/model.py`), its float version, the F1 score |
 | `fomo_train.py` | trains a detector (binary or `--fp32`) and calibrates its threshold |
 | `fomo_export.py` | the binary detector into lib_symbex through the CDT exporter, checked against the simulation |
-| `fomo_symbex.py` | train + export + measure on the board, per seed; summary in `results/symbex/symbex_seeds_<board>_<popcount>[_ram]_<name>.json` |
-| `fomo_tflite.py` | the same architecture in Keras → INT8 → TFLite Micro on the boards (`results/tflite/`) |
+| `fomo_symbex.py` | train + export + measure on the board, per seed; summary in `results/<board>/symbex_seeds_<board>_<popcount>[_ram]_<name>.json` |
+| `fomo_tflite.py` | the same architecture in Keras → INT8 → TFLite Micro on the boards (`results/<pc|board>/tflite_*`) |
 | `fomo_sizing.py` | the sizing study (`results/sizing/fomo_sizing.json`) |
 
 ## Future work
