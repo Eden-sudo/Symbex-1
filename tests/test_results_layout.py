@@ -38,11 +38,17 @@ def test_write_new_read_old_and_new(tmp_path):
     old = os.path.join(base, "tflite", "tflite_s3.json")
     json.dump({"v": 1}, open(old, "w"))
     assert find_result(base, "tflite_s3.json") == old                     # still in the old method folder
+    os.makedirs(os.path.join(base, "earlier"))
+    open(os.path.join(base, "earlier", "tflite_esp32.json"), "w").write("{}")
+    assert find_result(base, "tflite_esp32.json") == os.path.join(base, "esp32", "tflite_esp32.json")   # never earlier/
     new = results_file(base, "tflite_s3.json")
     assert new == os.path.join(base, "s3", "tflite_s3.json") and os.path.isdir(os.path.dirname(new))
     write_json(new, {"v": 2})
     assert find_result(base, "tflite_s3.json") == new                     # the new place wins
     assert json.load(open(new)) == {"v": 2}
     assert not [f for f in os.listdir(os.path.dirname(new)) if ".tmp" in f]
+    assert results_glob(base, "tflite_s3*.json") == sorted([old, new])
+    earlier = os.path.join(base, "earlier", "tflite_s3_old.json")   # other results: never mixed in
+    open(earlier, "w").write("{}")
     assert results_glob(base, "tflite_s3*.json") == sorted([old, new])
     assert results_file(base, "x_train.json", "esp32") == os.path.join(base, "esp32", "x_train.json")

@@ -22,6 +22,7 @@ CHIPS = ("pc", "pico2_arm", "pico2_riscv", "esp32", "s3", "uno")   # "pc" first:
                                                                   # simulation for the ESP32, a PC result
 PC_SUFFIXES = re.compile(r"_(train|estimate|export)(_[^/]*)?\.json$|(^|_)valsplit(_|\.json$)")
 STUDY = "studies"
+OLD_FOLDERS = ("tflite", "symbex", "lowbit", "espdl")   # the layout before Dec 2026: one folder per method
 
 
 def chip_of(name):
@@ -50,13 +51,16 @@ def find_result(base, name, folder=None):
     new = os.path.join(base, folder or chip_of(name), os.path.basename(name))
     if os.path.exists(new):
         return new
-    old = sorted(glob.glob(os.path.join(base, "*", os.path.basename(name))))
+    old = [p for p in (os.path.join(base, f, os.path.basename(name)) for f in OLD_FOLDERS) if os.path.exists(p)]
     return old[0] if old else new
 
 
 def results_glob(base, pattern):
-    """Every result file matching `pattern` (a file-name pattern), new and old layout, sorted, no duplicates."""
-    found = glob.glob(os.path.join(base, "*", pattern))
+    """Every result file matching `pattern` (a file-name pattern), new and old layout, sorted, no duplicates.
+    Only the chip folders, studies/ and the old method folders: earlier/, energy/, sizing/... are other results."""
+    found = []
+    for folder in CHIPS + (STUDY,) + OLD_FOLDERS:
+        found += glob.glob(os.path.join(base, folder, pattern))
     return sorted(set(found))
 
 
