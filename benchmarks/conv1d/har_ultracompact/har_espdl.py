@@ -20,7 +20,7 @@ Run (from env_bench, after har_lowbit.py wrote the .pth; the esp-ppq environment
   python har_espdl.py --arch max --seed 42 --ppq-python /data/agent_work/env_espdl/bin/python          # PC only
   python har_espdl.py --arch max --seed 42 --ppq-python ... --board s3 --port /dev/ttyACM0 --usb
   python har_espdl.py --arch max --seed 42 --ppq-python ... --board esp32 --port /dev/ttyUSB0
-Results: results/espdl/espdl_pc_<arch>_s<seed>[_c].json, results/espdl/espdl_<board>_<arch>_s<seed>_<weights>.json.
+Results: results/pc/espdl_pc_<arch>_s<seed>[_c].json, results/<board>/espdl_<board>_<arch>_s<seed>_<weights>.json.
 ecg_mitbih/ecg_espdl.py uses the same functions (fold_conv1d, quantize_conv1d, measure).
 """
 import argparse
@@ -272,14 +272,14 @@ def main():
           f"{pc['test']:.2f} % (FP32 {pc['fp32_validation']:.2f} / {pc['fp32_test']:.2f}); "
           f"model {pc['model_bytes'] / 1024:.1f} KB")
     from compiler_core.chip.provenance import provenance
-    os.makedirs(os.path.join("results", "espdl"), exist_ok=True)
-    pc_file = os.path.join("results", "espdl", f"espdl_pc_{name}{'' if target == 'esp32s3' else '_' + target}.json")
+    from compiler_core.results_layout import results_file   # results/<chip>/
+    pc_file = results_file("results", f"espdl_pc_{name}{'' if target == 'esp32s3' else '_' + target}.json", "pc")
     json.dump(dict(pc, provenance=provenance()), open(pc_file, "w"), indent=1)
     print(f"[*] {pc_file}")
     if not args.board:
         return
     measure(args, fe, pc, sim, espdl_path, CLASSES, os.path.join("runs", "espdl", f"fw_{args.board}_{name}"), yc, acc,
-            os.path.join("results", "espdl", f"espdl_{args.board}_{name}_{args.weights}.json"))
+            results_file("results", f"espdl_{args.board}_{name}_{args.weights}.json", args.board))
 
 
 if __name__ == "__main__":

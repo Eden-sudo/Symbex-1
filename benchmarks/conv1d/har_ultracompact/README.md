@@ -419,7 +419,7 @@ was scored on the test subjects:
 - **The × 1 rows are already scored** (sections 1-2); they are not scored again.
 
 **Test subjects (scored once).** Mean ± sample std over 3 seeds; per seed (42 / 43 / 44) in the JSONs
-(`results/symbex/har_capacity.json`, `results/tflite/tflite_pc_<arch>_s*.json`):
+(`results/studies/har_capacity.json`, `results/pc/tflite_pc_<arch>_s*.json`):
 
 | Network | width | SYMBEX all-binary | SYMBEX int8 first layer | TFLite INT8 | gap (best SYMBEX) |
 |---|---|---|---|---|---|
@@ -506,7 +506,7 @@ beats Adam by more than the larger of the two standard deviations; then, and onl
 once with it.
 
 **Result.** Validation accuracy, mean ± sample std over 3 seeds (Bop γ 1e-3 from section 4 for reference; per-seed
-values and the frozen-weight audit in `results/symbex/har_training_fixes.json`):
+values and the frozen-weight audit in `results/studies/har_training_fixes.json`):
 
 | Network | first layer | Adam | clip | pool first | clip + pool first | Bop γ 1e-3 |
 |---|---|---|---|---|---|---|
@@ -622,7 +622,7 @@ flattered (section 4).
 
 **Answer.** Neither closes the gap. On the test subjects distillation gives +1.1 and +0.4 points (paired by seed:
 −1.0 / +1.4 / +2.7 and +2.1 / −2.4 / +1.3), within the spread; nothing is exported. The checkpoint choice is worth
-about one point on the larger networks. Per-seed values: `results/symbex/har_cv_distill.json`.
+about one point on the larger networks. Per-seed values: `results/studies/har_cv_distill.json`.
 
 What these screenings add to the picture: on `l` the binary networks are about 4-5 points below INT8 on the
 validation subjects (section 5) but 9 below on the test subjects, and they drop more from validation to test than INT8 or a Random Forest
@@ -690,7 +690,7 @@ passing variant with the best validation mean.
 | l | binary | 68.6 ± 0.9 | 70.7 ± 0.6 ✓ | 71.1 ± 1.0 ✓ | 83.8 / 93.9 / 93.3 |
 | l | int8 | 69.3 ± 0.9 | **71.8 ± 0.4** ✓ | 71.7 ± 0.1 ✓ | 88.6 / 96.6 / 95.8 |
 
-Test subjects, scored once (all 15 passing variants; per-seed values in `results/symbex/har_acts.json`):
+Test subjects, scored once (all 15 passing variants; per-seed values in `results/studies/har_acts.json`):
 
 | Network | first layer | 1 bit | 2 bits | ternary | TFLite INT8 |
 |---|---|---|---|---|---|
@@ -744,7 +744,7 @@ variants that have a test score (without augmentation, or passing with it), agai
 | TFLite INT8 | | xs 61.1 → 60.9, s 70.2 → 71.9 ✓, m 73.7 → 74.2, l 73.6 → 73.4 | | |
 
 Test subjects of the passing variants, scored once (without → with augmentation; per seed in
-`results/symbex/har_augment.json`): `xs` binary 2 bits 38.8 → 39.3, `xs` int8 2 bits 44.6 → 45.7 ± 3.4, `s` int8
+`results/studies/har_augment.json`): `xs` binary 2 bits 38.8 → 39.3, `xs` int8 2 bits 44.6 → 45.7 ± 3.4, `s` int8
 1 bit 57.9 → 58.2, `l` binary 2 bits 61.8 → 63.0 ± 3.8, `l` int8 1 bit 58.5 → 64.8 ± 2.4, TFLite `s` 62.4 → 64.6 ± 2.9.
 
 Headline (test, the variants chosen on validation, bold above):
@@ -777,7 +777,7 @@ network with the same int8 first layer; TFLite INT8 of the same architecture, fl
 | l (2 bits) | 21.6 (1.66×) · 116 | 6.68 (1.74×) · 7.11 | 18.3 (1.55×) · 77.7 | 14.7 (1.71×) · 1134 |
 
 The earlier estimate (`har_acts_speed.py`, proxy networks) was close on the M33 and below the real time elsewhere;
-both are in `results/symbex/har_acts_speed.json`. On the Hazard3 the kernel uses the HAL row functions, not the inline
+both are in `results/studies/har_acts_speed.json`. On the Hazard3 the kernel uses the HAL row functions, not the inline
 two-window path of the 1-bit layers, so its numbers may be a little pessimistic there.
 
 **Answer.** (a) Augmentation helps a few variants on validation (5 binary, 1 INT8); on the test subjects most gains
@@ -909,8 +909,12 @@ python har_acts_speed.py report
 python ../../experiments/chip_kernels/int8_first_bench.py --port /dev/ttyACM0
 ```
 
-Results: `results/symbex/` (SYMBEX on GVSoC, accuracy), `results/ucbnn/` (ultracompactBNN on GVSoC), `results/tflite/`,
-`results/lowbit/`, `runs/<run>/chip_<board>_<popcount>_<weights>_mask.json` (SYMBEX on the boards).
+Results, one folder per chip: `results/<board>/` (esp32, s3, pico2_arm, pico2_riscv: TFLite Micro, ESP-DL, low-bit and
+SYMBEX, whose runs keep their folder, `results/<board>/<run>/chip_<board>_<popcount>_<weights>_mask*.json`),
+`results/pc/` (TFLite and ESP-DL on the PC, SYMBEX `results/pc/<run>/train.json` and `export.json`), `results/studies/`
+(SYMBEX on GVSoC, accuracy and the studies of sections 4-10, low-bit training), `results/ucbnn/` (ultracompactBNN on
+GVSoC), `results/rf/` (random forest), `results/energy/`. A new run writes to `runs/<run>/`; its published copy goes to
+these folders.
 
 ## Future work
 

@@ -19,7 +19,7 @@ outputs. The chips cannot run that directly (no kernel), so:
                 twice the outputs); classifier: the proxy's (twice the features, the same 17 classes)
 It leaves out the extra thresholds (3 per output for 2 bits, 2 for ternary, instead of 1) and the pools on two planes
 (halved with the conv): the real kernel would be a little slower than the estimate, or faster if it counted both
-planes in one pass. For reference, TFLite Micro INT8 of the same net (seed 42, flash). Results: results/symbex/har_acts_speed.json (times in ms, median over the windows).
+planes in one pass. For reference, TFLite Micro INT8 of the same net (seed 42, flash). Results: results/studies/har_acts_speed.json (times in ms, median over the windows).
 Measured (README section 10): the networks chosen on validation in section 10 (MEASURED below, seed 42), exported with
 har_export.py (acts1d.py, kernel planes1d.h) and run with chip_test.py, the same flags as the 1-bit runs.
 """
@@ -37,6 +37,7 @@ LIB = os.path.normpath(os.path.join(HERE, "..", "..", "..", "Symbex1_PIO", "lib"
 sys.path.insert(0, HERE)
 sys.path.insert(1, TOOLS)
 from compiler_core.export import bool1d                                                       # noqa: E402
+from compiler_core.results_layout import find_result                                         # noqa: E402
 from compiler_core.export.dense import save_validation                                        # noqa: E402
 from har_data import load                                                                     # noqa: E402
 from model import ARCHS, AXES, LENGTH, TABLE1, BinaryHAR                                      # noqa: E402
@@ -89,7 +90,7 @@ def report(out):
                 t2 = [s["median_ms"] for s in two["layers"]]
                 est = t1[0] + sum(t / 2 for t in t2[1:-1]) + t2[-1]
                 high = t1[0] + sum(t2[1:-1]) + t2[-1]               # the proxy's later convs whole: an upper bound
-                tfl = os.path.join(HERE, "results", "tflite", f"tflite_{board}_{arch}_s42.json")   # INT8, flash
+                tfl = find_result(os.path.join(HERE, "results"), f"tflite_{board}_{arch}_s42.json")   # INT8, flash
                 tfl = json.load(open(tfl))["median_ms"] if os.path.exists(tfl) else None
                 rows.append(dict(arch=arch, first=first, board=board, popcount=BOARDS[board], one_bit_ms=one["median_ms"],
                                  proxy_x2_ms=two["median_ms"], estimate_ms=est, ratio=est / one["median_ms"],
@@ -129,7 +130,7 @@ def report(out):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("what", choices=["export", "report"])
-    ap.add_argument("--out", default=os.path.join(HERE, "results", "symbex", "har_acts_speed.json"))
+    ap.add_argument("--out", default=os.path.join(HERE, "results", "studies", "har_acts_speed.json"))
     args = ap.parse_args()
     if args.what == "export":
         for arch in TABLE1:

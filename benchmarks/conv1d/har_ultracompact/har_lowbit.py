@@ -13,10 +13,10 @@ is the Keras one har_tflite.py trained (models/har_int8_<arch>_s<seed>.weights.h
 (FloatHAR below: conv + BatchNorm + ReLU, max pool, dense) and checked against Keras on the validation windows; the
 seed-42 network is the FP32 model lowbit quantizes, as fashion_lowbit.py does with its FP32 model. Data: the subject
 split of har_data.py (validation carved out of the training subjects), input x / 127, test scored once per final
-model. Results: results/lowbit/lowbit_<arch>[_nodistill].json; integer models in runs/lowbit_<arch>/.
+model. Results: results/studies/lowbit_<arch>[_nodistill].json; integer models in runs/lowbit_<arch>/.
 On the board (--board): the seed-42 QAT model of every bit width as C on ESP-NN (tools/lowbit/export_c.py), the first
 --windows validation windows, measured with tools/chip_test.py and checked against the integer simulation (must be
-100 %); results: results/lowbit/lowbit_esp_nn_<arch>_<board>_<weights>[tag].json.
+100 %); results: results/<board>/lowbit_esp_nn_<arch>_<board>_<weights>[tag].json.
 """
 import argparse
 import hashlib
@@ -32,6 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools")))
 from har_data import canonical_arch, load                                                                    # noqa: E402
+from compiler_core.results_layout import results_file                                                        # noqa: E402
 from har_tflite import ARCHS, AXES, CLASSES, LENGTH, build                                   # noqa: E402
 
 KERAS_BN_EPS = 1e-3                                  # Keras' BatchNormalization default (PyTorch: 1e-5)
@@ -151,13 +152,13 @@ def main():
                   epochs=args.epochs, distill=not args.no_distill, out_dir=model_dir, ptq=not args.no_ptq)
         res.update(arch=args.arch, fp32_model=pth, fp32_sha256=sha256(pth))
         table(res)
-        save(res, os.path.join("results", "lowbit", f"lowbit_{args.arch}{tag}.json"))
+        save(res, results_file("results", f"lowbit_{args.arch}{tag}.json"))
     if args.board or args.chip_only:
         n = args.windows
         rows = chip_study(model_dir, data.x_val[:n].numpy(), data.y_val[:n].numpy(), args.bits, tag,
                           os.path.join("runs", f"lowbit_chip_{args.arch}"), args.board, args.port, args.usb, args.weights)
         if args.board:
-            save(rows, os.path.join("results", "lowbit", f"lowbit_esp_nn_{args.arch}_{args.board}_{args.weights}{tag}.json"))
+            save(rows, results_file("results", f"lowbit_esp_nn_{args.arch}_{args.board}_{args.weights}{tag}.json", args.board))
 
 
 if __name__ == "__main__":
