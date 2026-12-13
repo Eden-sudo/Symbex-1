@@ -2,9 +2,12 @@
  "arch": "m",
  "seed": 44,
  "epochs": 100,
+ "lr": 0.005,
  "augment": false,
  "fold": null,
  "rr": true,
+ "weight_power": 1.0,
+ "select": "balanced",
  "model": "models/ecg_int8_m_s44_rr.tflite",
  "kb": 23.71875,
  "best_epoch": 42,
@@ -12,6 +15,7 @@
  "validation": {
   "accuracy": 70.76734693877552,
   "balanced": 55.98007756931328,
+  "f1": 36.5254317687131,
   "sensitivity": {
    "N": 71.57,
    "S": 6.79,
@@ -54,6 +58,7 @@
  "test": {
   "accuracy": 82.42530401868406,
   "balanced": 70.00701543072374,
+  "f1": 51.91565734244357,
   "sensitivity": {
    "N": 84.02,
    "S": 32.88,

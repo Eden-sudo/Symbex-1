@@ -6,8 +6,8 @@
  "kb": 41.75,
  "best_epoch": 19,
  "validation_float": 73.99895787239075,
- "validation": 74.25897035881435,
  "test": 62.59640102827764,
+ "validation": 74.25897035881435,
  "ops": [
   "CONV_2D",
   "FULLY_CONNECTED",
