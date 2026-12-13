@@ -20,7 +20,7 @@ Run (from env_bench; the esp-ppq environment as in fashion_espdl.py):
   python digits_espdl.py --ppq-python /data/agent_work/env_espdl/bin/python                     # PC only
   python digits_espdl.py --ppq-python ... --board s3 --port /dev/ttyACM0 --usb --weights both
   python digits_espdl.py --ppq-python ... --board esp32 --port /dev/ttyUSB0
-Results: results/espdl/espdl_pc_h256[_c].json and results/espdl/espdl_<board>_h256[_<weights>].json.
+Results: results/pc/espdl_pc_h256[_c].json and results/<board>/espdl_<board>_h256[_<weights>].json.
 """
 import argparse
 import hashlib
@@ -120,8 +120,8 @@ def main():
           f"model {pc['model_bytes'] / 1024:.1f} KB")
     sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
     from compiler_core.chip.provenance import platformio_packages, provenance
-    os.makedirs(os.path.join("results", "espdl"), exist_ok=True)
-    pc_file = os.path.join("results", "espdl", f"espdl_pc_{tag}{'' if target == 'esp32s3' else '_' + target}.json")
+    from compiler_core.results_layout import results_file   # tools/ on sys.path (see the import above)
+    pc_file = results_file("results", f"espdl_pc_{tag}{'' if target == 'esp32s3' else '_' + target}.json", "pc")
     json.dump(dict(pc, provenance=provenance()), open(pc_file, "w"), indent=1)
     print(f"[*] {pc_file}")
     if not args.board:
@@ -147,7 +147,7 @@ def main():
         bad |= same_out != len(xc)
     out["provenance"] = provenance(cpu_mhz=240, platform=platformio_packages(project))
     suffix = "" if args.weights == "both" else f"_{args.weights}"
-    name = os.path.join("results", "espdl", f"espdl_{args.board}_{tag}{suffix}{'_MISMATCH' if bad else ''}.json")
+    name = results_file("results", f"espdl_{args.board}_{tag}{suffix}{'_MISMATCH' if bad else ''}.json", args.board)
     json.dump(out, open(name, "w"), indent=1)
     print(f"[*] {name}")
     if bad:

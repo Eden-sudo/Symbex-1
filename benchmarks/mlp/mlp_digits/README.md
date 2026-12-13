@@ -34,7 +34,7 @@ integer simulations are identical byte for byte, image by image, so the choice c
 On the S3 the SIMD multiplier does the AND count (rows padded to 16 bytes, hence the larger flash).
 
 Measured December 13, 2026: library at commit `fe13a3e`, 3 seeds, sd <= 0.003 ms, every run 100% equal to the
-simulation (`results/symbex/*_dec13.json`). The December library added a loop for the 1-bit input (XNOR
+simulation (`results/<chip>/*_dec13.json`). The December library added a loop for the 1-bit input (XNOR
 1.4-1.9x faster than in November: ESP32 0.232 -> 0.129 ms) and a faster input total on the S3 (AND 0.109 -> 0.068 ms).
 
 How close is that to the limit? With the input reduced to one bit per pixel, an FP32 MLP (scikit-learn, 256 hidden
@@ -248,7 +248,7 @@ The first run prepares the data (`../../data/digits/`) and, if missing, trains t
 of October 28 were made with `tools/chip_test.py` on the exported folders (both arithmetics, `--popcount swar`;
 the ESP32-S3 through its native USB port with `--usb`). Re-measured on December 9, 2026 on master (`4953550`), 3 seeds, 5 boards:
 every result reproduces (latency within 0.002 ms, RAM within 0.02 KB, equal to the simulation 100 %); the new
-measurements are in `results/symbex/` and on Hugging Face.
+measurements are in `results/<chip>/` and on Hugging Face.
 
 ## Files
 
@@ -262,13 +262,13 @@ measurements are in `results/symbex/` and on Hugging Face.
 | `digits_lowbit.py` | INT8 / INT4 / INT2 with quantization-aware training (`tools/lowbit`), on ESP-NN kernels |
 | `digits_espdl.py` | the INT8 reference with Espressif's ESP-DL (needs esp-ppq in its own environment) |
 | `symbex_h256.toml` | the CDT configuration of the precision ladder (64-256-10, 8-bit input) |
-| `results/{symbex,tflite,lowbit,espdl}/*h256*` | the precision ladder |
-| `results/symbex/symbex_s<seed>_h256_nd_steps_<board>_flash.json` | time per layer of the ladder's SYMBEX network |
-| `results/symbex/symbex_seeds_<board>_b1_w2_nd.json` | main result (fully binary, x2, labels only), per board |
-| `results/symbex/symbex_seeds_<board>_b4.json` | 4-bit input (x2), per board |
-| `results/symbex/symbex_seeds_pc_*.json` | every variant on the PC: validation and test accuracy |
-| `results/tflite/tflite_<board>.json` | TensorFlow Lite Micro |
-| `results/symbex/symbex_s<seed>_*` | every seed: training, estimate, export and chip measurements |
+| `results/<chip>/*h256*` | the precision ladder (`results/studies/lowbit_h256*.json`: the INT8 / INT4 / INT2 training) |
+| `results/<board>/symbex_s<seed>_h256_nd_steps_<board>_flash.json` | time per layer of the ladder's SYMBEX network |
+| `results/<board>/symbex_seeds_<board>_b1_w2_nd.json` | main result (fully binary, x2, labels only), per board |
+| `results/<board>/symbex_seeds_<board>_b4.json` | 4-bit input (x2), per board |
+| `results/pc/symbex_seeds_pc_*.json` | every variant on the PC: validation and test accuracy |
+| `results/<board>/tflite_<board>.json` | TensorFlow Lite Micro |
+| `results/<chip>/symbex_s<seed>_*` | every seed: training, estimate and export in `pc/`, chip measurements in the board's folder |
 | `results/earlier/` | the earlier results, when the test images were also the validation set |
 
 ## Earlier version

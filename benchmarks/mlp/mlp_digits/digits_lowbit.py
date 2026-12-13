@@ -11,10 +11,10 @@ mlp_fashion/fashion_lowbit.py, for Digits.
 Run from benchmarks/mlp/mlp_digits/ (environment env_bench). Data: model.py's fixed split (1,149 training / 288
 validation / 360 test images); every choice on validation, the 360 test images evaluated once per final model.
 Recipe: the SYMBEX side's (symbex.toml): 150 epochs, labels only (no distillation: --distill to compare), seeds 42-44.
-Results: results/lowbit/lowbit_h256[_distill].json; integer models in runs/lowbit_h256[_distill]/.
+Results: results/studies/lowbit_h256[_distill].json; integer models in runs/lowbit_h256[_distill]/.
 On the board (--board): the seed-42 QAT model of every bit width as C on ESP-NN (tools/lowbit/export_c.py), the 360
 test images, measured with tools/chip_test.py and checked against the integer simulation (must be 100 %); results:
-results/lowbit/lowbit_esp_nn_<board>_<weights>_h256[_distill].json.
+results/<board>/lowbit_esp_nn_<board>_<weights>_h256[_distill].json.
 """
 import argparse
 import hashlib
@@ -27,6 +27,7 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools")))
+from compiler_core.results_layout import results_file   # noqa: E402  results/<chip>/
 HIDDEN = 256                                          # the ladder's shape: the SYMBEX network's (x2)
 
 
@@ -78,13 +79,13 @@ def main():
                   epochs=args.epochs, distill=args.distill, out_dir=model_dir, ptq=not args.no_ptq)
         res.update(shape=f"64-{HIDDEN}-10", fp32_sha256=sha256(fp32))
         table(res)
-        save(res, os.path.join("results", "lowbit", f"lowbit{tag}.json"))
+        save(res, results_file("results", f"lowbit{tag}.json"))
     if args.board or args.chip_only:
         rows = chip_study(model_dir, data.x_test[:args.images].numpy(), data.y_test[:args.images].numpy(), args.bits,
                           qat_tag, os.path.join("runs", f"lowbit_chip_h{HIDDEN}"), args.board, args.port, args.usb,
                           args.weights)
         if args.board:
-            save(rows, os.path.join("results", "lowbit", f"lowbit_esp_nn_{args.board}_{args.weights}{tag}.json"))
+            save(rows, results_file("results", f"lowbit_esp_nn_{args.board}_{args.weights}{tag}.json", args.board))
 
 
 if __name__ == "__main__":

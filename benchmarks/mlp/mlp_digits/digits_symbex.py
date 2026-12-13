@@ -18,7 +18,8 @@ Run from benchmarks/mlp/mlp_digits/.
      popcount mode (--popcount) and, with --compare-arithmetic, both arithmetics
   4. --sweep: on the first seed's export, every combination of weights (flash, ram) and popcount (swar, lut16),
      each with both arithmetics, sorted by latency
-Summary tables at the end; every result .json is copied to results/symbex/ (the only outputs that are published).
+Summary tables at the end; every result .json is copied to results/<chip>/ (pc/ for training and export): the only
+outputs that are published.
 """
 import argparse
 import glob
@@ -33,6 +34,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CDT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools", "cdt.py"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+from compiler_core.results_layout import results_file, write_json   # noqa: E402  results/<chip>/
 
 
 CONFIG = "symbex.toml"                                # --config changes it
@@ -107,7 +110,6 @@ def main():
     hidden = 256 if args.config == "symbex_h256.toml" else 128
     print(f"[*] FP32 starting model (64-{hidden}-10, trained if missing)")
     fp32_sha256 = hashlib.sha256(open(get_fp32(hidden), "rb").read()).hexdigest()
-    os.makedirs(os.path.join("results", "symbex"), exist_ok=True)
     seeds = [42 + i for i in range(args.seeds)]
     suffix = ("" if args.config == "symbex.toml" else "_" + os.path.splitext(args.config)[0].replace("symbex_", "")) \
         + ("" if args.input_bits == 8 else f"_b{args.input_bits}") + (f"_w{args.widths.replace(',', '-')}" if args.widths else "") \
@@ -150,7 +152,7 @@ def main():
                 if not args.board:                   # a PC run: the chip files are an earlier board run's
                     continue
                 name = name.replace("chip", f"chip_{args.board}_{args.weights}_{args.popcount}", 1)
-            shutil.copy(f, os.path.join("results", "symbex", f"symbex{tag}_{name}"))
+            shutil.copy(f, results_file("results", f"symbex{tag}_{name}", args.board if name.startswith("chip") else "pc"))
 
     on_chip = args.board and not args.sweep
     print(f"\n    SEEDS  (same FP32 original; last epoch: validation = 288 images split from the training data, "
@@ -173,8 +175,8 @@ def main():
         summary["chip_accuracy"] = mean_std([r["chip_accuracy"] for r in rows])
         print(f"    on the board: latency {summary['latency_ms']} ms | accuracy {summary['chip_accuracy']} %")
     # weights in RAM get _ram (flash keeps the old name): the two runs must not overwrite each other
-    path = f"results/symbex/symbex_seeds_{args.board or 'pc'}{suffix}{'_ram' if on_chip and args.weights == 'ram' else ''}.json"
-    json.dump(summary, open(path, "w"), indent=1)
+    path = write_json(results_file("results", f"symbex_seeds_{args.board or 'pc'}{suffix}"
+                                    f"{'_ram' if on_chip and args.weights == 'ram' else ''}.json", args.board or "pc"), summary)
     print(f"    -> {path}")
 
     if args.sweep:
@@ -194,8 +196,7 @@ def main():
         for r in results:
             print(f"    {str(r['arithmetic']).upper():<12}{r['weights']:<9}{r['popcount']:<10}{r['ms']:>10.3f}"
                   f"{r['layer0_ms']:>12.3f}{r['ram_kb']:>9.2f}{r['equal']:>7.0f}%")
-        path = f"results/symbex/symbex_sweep_{args.board}{suffix}.json"
-        json.dump(results, open(path, "w"), indent=1)
+        path = write_json(results_file("results", f"symbex_sweep_{args.board}{suffix}.json", args.board), results)
         print(f"    -> {path}")
 
 
