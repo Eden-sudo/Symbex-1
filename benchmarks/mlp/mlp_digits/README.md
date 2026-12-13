@@ -19,17 +19,23 @@ Every pixel becomes one bit (its most significant bit), every weight is one bit,
 Network 64 -> 256 -> 10 (x2), trained on the labels only, 3 seeds. Test accuracy 94.54 +- 1.31% (validation
 92.25 +- 0.20%), the same on every chip.
 
-| Board | Arithmetic | Latency | RAM | Flash | Equal to the simulation |
-|---|---|---|---|---|---|
-| **Arduino Uno** (ATmega328P, 8-bit, 16 MHz) | XNOR | **5.34 ms** | **0.21 KB** | 3.4 KB | 100% |
-| **ESP32** (240 MHz) | XNOR | **0.232 ms** | 0.66 KB | 3.4 KB | 100% |
-| **ESP32-S3** (240 MHz, PIE SIMD) | AND | **0.109 ms** | 2.05 KB | 5.5 KB | 100% |
-| **Raspberry Pi Pico 2**, Cortex-M33 (150 MHz) | AND | **0.396 ms** | 2.05 KB | 5.5 KB | 100% |
-| **Raspberry Pi Pico 2**, Hazard3 RISC-V (150 MHz) | XNOR | **0.378 ms** | 1.13 KB | 3.4 KB | 100% |
+| Board | Arithmetic | Latency (weights in flash) | Latency (weights in RAM) | RAM | Flash | Equal to the simulation |
+|---|---|---|---|---|---|---|
+| **Arduino Uno** (ATmega328P, 8-bit, 16 MHz) | XNOR | **5.34 ms** | -- | **0.21 KB** | 3.4 KB | 100% |
+| **ESP32** (240 MHz) | XNOR | **0.129 ms** | 0.128 ms | 0.68 KB | 3.4 KB | 100% |
+| **ESP32-S3** (240 MHz, PIE SIMD) | AND | **0.068 ms** | 0.068 ms | 2.07 KB | 5.5 KB | 100% |
+| **Raspberry Pi Pico 2**, Cortex-M33 (150 MHz) | XNOR | **0.266 ms** | 0.153 ms | 0.96 KB | 3.4 KB | 100% |
+| **Raspberry Pi Pico 2**, Hazard3 RISC-V (150 MHz) | XNOR | **0.278 ms** | 0.137 ms | 1.13 KB | 3.4 KB | 100% |
 
-Weights in flash, no lookup table in RAM (`popcount = "swar"`). Each chip runs the arithmetic that is fastest on it,
-both measured: the other one takes 0.382 ms on the ESP32, 0.206 ms on the S3, 0.475 ms on the M33 and 0.475 ms on the
-Hazard3. On the S3 the SIMD multiplier does the AND count (rows padded to 16 bytes, hence the larger flash).
+No lookup table in RAM (`popcount = "swar"`); the RAM column is the use with the weights in flash. Each chip runs the
+arithmetic that is fastest on it, both measured: the other one takes (flash) 0.393 ms on the ESP32, 0.109 ms on the
+S3, 0.394 ms on the M33 and 0.479 ms on the Hazard3. AND and XNOR are two ways to compute the same first layer: their
+integer simulations are identical byte for byte, image by image, so the choice changes the speed, never a prediction.
+On the S3 the SIMD multiplier does the AND count (rows padded to 16 bytes, hence the larger flash).
+
+Measured December 13, 2026: library at commit `fe13a3e`, 3 seeds, sd <= 0.003 ms, every run 100% equal to the
+simulation (`results/symbex/*_dec13.json`). The December library added a loop for the 1-bit input (XNOR
+1.4-1.9x faster than in November: ESP32 0.232 -> 0.129 ms) and a faster input total on the S3 (AND 0.109 -> 0.068 ms).
 
 How close is that to the limit? With the input reduced to one bit per pixel, an FP32 MLP (scikit-learn, 256 hidden
 neurons, same split, 3 seeds) reaches 94.35 +- 0.16% on test. **The binary network matches it**: binarizing the network
@@ -111,12 +117,12 @@ the comparison at the input everyone else uses.
 
 | Hidden neurons | Validation | Test | Uno latency | ESP32 latency | Flash (XNOR) |
 |---|---|---|---|---|---|
-| **256 (x2)** | **92.25 +- 0.20%** | **94.54 +- 1.31%** | **5.34 ms** | **0.232 ms** | **3.4 KB** |
+| **256 (x2)** | **92.25 +- 0.20%** | **94.54 +- 1.31%** | **5.34 ms** | **0.129 ms** | **3.4 KB** |
 | 512 (x4) | 92.13 +- 0.53% | 94.44 +- 0.73% | 9.93 ms | 0.444 ms | 6.7 KB |
 | 1024 (x8) | 92.13 +- 0.40% | 94.54 +- 0.16% | 19.16 ms | -- | 13.4 KB |
 
-The Uno runs the three widths with the current weights, 100% equal to the simulation. x4 on the ESP32: the October
-model of that shape, remeasured with the current library.
+The Uno runs the three widths with the current weights, 100% equal to the simulation. ESP32: x2 measured December 13
+(XNOR, flash); x4 is the October model of that shape, measured before the December library (to be measured again).
 
 ### More bits at the input (everything else binary)
 
@@ -150,7 +156,7 @@ official INT8 conversion of the FP32 original (98.33%), 100% equal to the PC int
 
 SYMBEX runs AND on both ESP32 chips for this model (and on both cores of the Pico 2: 0.396 ms on the M33, 0.473 ms on
 the Hazard3; TFLite Micro on the Pico 2 is future work). The fully binary network of the main result is faster still:
-0.232 ms on the ESP32 (3.3x faster than INT8) at 94.5%. On the S3, where ESP-NN runs INT8 on the PIE SIMD unit,
+0.129 ms on the ESP32 (5.9x faster than INT8; December 13 library) at 94.5%. On the S3, where ESP-NN runs INT8 on the PIE SIMD unit,
 this small network leaves SYMBEX no room: both take about 0.11 ms, and INT8 is 0.9 points more accurate.
 
 ### Where to cut the pixel (binary input)
