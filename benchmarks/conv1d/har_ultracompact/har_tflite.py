@@ -237,13 +237,28 @@ def measure_board(args, tflite, ops, x_u8, classes, project, memory=None):
     return measure_chip(project, args.board, args.port, args.baud, x_u8, not args.no_upload, args.usb, memory)
 
 
+def chip_provenance(project):
+    """date, commits and the firmware's packages (ESP-NN version on the ESP32s) of a chip result; None if unknown"""
+    tools = os.path.join(HERE, "..", "..", "..", "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    try:
+        from compiler_core.chip.provenance import platformio_packages, provenance
+    except ImportError:
+        return None
+    return provenance(platform=platformio_packages(project))
+
+
 def run_board(args, tflite, ops):
     name = f"{args.arch}_s{args.seed}" + ("_fp32" if args.fp32 else "")
     x, _ = load("validation")
     n = min(args.windows, len(x))
     x_u8 = (x[:n].astype(np.int16) + 128).astype(np.uint8).reshape(n, -1)
     pc_pred, _ = predict_tflite(tflite, x_u8)
-    suffix = "_ram" if args.weights == "ram" else ""
+    suffix = ("_ram" if args.weights == "ram" else "") + (f"_{args.tag}" if args.tag else "")
+    out = os.path.join("results", "tflite", f"tflite_{args.board}_{name}{suffix}.json")
+    if os.path.exists(out):
+        sys.exit(f"[X] {out} exists: results are never overwritten (pass a new --tag)")
     project = os.path.join("runs", "tflite", f"tflm_{args.board}_{name}{suffix}")
     memory = {}
     chip, times, arena = measure_board(args, tflite, ops, x_u8, CLASSES, project, memory)
@@ -260,11 +275,11 @@ def run_board(args, tflite, ops):
         print(f"    RAM in total                     : {ram['total'] / 1024:.1f} KB (arena {arena / 1024:.1f}, "
               f"interpreter {memory['objects'] / 1024:.1f}, input {memory['input_bytes'] / 1024:.1f}, heap "
               f"{memory['heap'] / 1024:.1f}, stack {memory['stack_used'] / 1024:.1f} of {memory['stack_reserved'] / 1024:.0f})")
-    out = os.path.join("results", "tflite", f"tflite_{args.board}_{name}{suffix}.json")
     json.dump(dict(arch=args.arch, seed=args.seed, board=args.board, weights=args.weights, windows=n, equal_to_pc=equal,
                    median_ms=float(np.median(times)) / 1000, min_ms=float(times.min()) / 1000,
                    model_kb=len(tflite) / 1024, arena_kb=arena / 1024, ram=ram,
-                   precision="fp32" if args.fp32 else "int8"), open(out, "w"), indent=1)
+                   precision="fp32" if args.fp32 else "int8", provenance=chip_provenance(project)),
+              open(out, "w"), indent=1)
     print(f"    -> {out}")
 
 
@@ -288,6 +303,9 @@ def main():
     ap.add_argument("--windows", type=int, default=1000, help="validation windows sent to the board")
     ap.add_argument("--arena-kb", type=int, default=64, help="TFLite Micro arena (default 64 KB)")
     ap.add_argument("--no-upload", action="store_true")
+    ap.add_argument("--tag", default="",
+                    help="suffix of the chip result (tflite_<board>_<name>[_ram]_<tag>.json, its own firmware folder): "
+                         "a re-measurement next to the old file; an existing result is never overwritten")
     ap.add_argument("--float", dest="fp32", action="store_true",
                     help="the FP32 rung: the Keras weights with no quantization, TFLite Micro's float kernels; "
                          "results get _fp32, never overwrite INT8")

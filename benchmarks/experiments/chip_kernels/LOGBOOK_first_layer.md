@@ -369,3 +369,26 @@ What H2 changes in the benchmarks (read from the code): only first layers with a
 `symbex_and_planes_rows` (ESP32, both Pico 2 cores through hal/generic; the S3 HAL has the path too). Not affected:
 the uint8 first layer (k = 8, Fashion and the Digits ladder), the AND header, the Uno (per-neuron AVR loop), conv
 layers. So the main Digits table (b1_w2_nd, 1-bit input) must be re-measured on the ESP32 and both Pico 2 cores.
+
+### H2 in the whole Digits network, measured (Dec 13, 2026)
+
+Digits main net (b1_w2_nd, 1-bit input), library `fe13a3e`, 3 seeds, flash, every run 100 % equal to the simulation
+(mlp_digits/results/symbex/*_dec13.json). ms, November library -> December library:
+
+| chip | XNOR (H2 path) | AND |
+|---|---|---|
+| ESP32 | 0.232 -> **0.129** (1.80x) | 0.382 -> 0.393 |
+| S3 | 0.206 -> 0.109 | 0.109 -> **0.068** (`symbex_u8_total`, PIE) |
+| Pico 2 M33 | 0.475 -> **0.266** (1.79x; AND was the fastest in Nov) | 0.396 -> 0.394 |
+| Pico 2 Hazard3 | 0.378 -> **0.278** (1.36x) | 0.475 -> 0.479 |
+
+The H2 row of the table above is confirmed on the ESP32 and now measured on both Pico 2 cores; the M33 moves from AND to
+XNOR. AND and XNOR give byte-identical integer simulations (checked with `cmp`, 3 seeds), so the choice is speed only.
+
+### Step 2 of the ESP32 work: the u8 first 1D layer on MAC16 (Dec 13, 2026)
+
+conv1d_first_mac16_bench.py, then into lib_symbex (`c64f430`: hal/esp32 assembly + C stand-in, `SymbexBool1D.work_bytes`,
+classic ESP32 only). Whole HAR / ECG networks, ESP32, flash, 3 seeds, 126 runs exact 100 %
+(har_ultracompact / ecg_mitbih results/symbex/*/chip_esp32_*_mac16.json): HAR 1.31-1.67x, ECG 1.28-1.75x faster than the
+Dec 13 library, +1.4-5.5 KB RAM (the work buffer). Against the fastest ESP-NN 1.6.0 QAT rung (seed 42, a ranking):
+1.27-2.00x faster; before, SYMBEX lost on HAR min / max10 and ECG s / m. Details in the two benchmark READMEs.

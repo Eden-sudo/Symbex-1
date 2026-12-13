@@ -46,7 +46,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(1, os.path.join(HERE, "..", "har_ultracompact"))
 from ecg_data import (ARCHS, CLASSES, CV_FOLDS, RR_CHANNELS, WINDOW, augment, class_weights, load,  # noqa: E402
                       recipe_tag, scores)
-from har_tflite import measure_board, predict_tflite                                         # noqa: E402
+from har_tflite import chip_provenance, measure_board, predict_tflite                                         # noqa: E402
 
 SEEDS = (42, 43, 44)
 
@@ -214,7 +214,10 @@ def run_board(args, tflite, ops):
     n = min(args.windows, len(x))
     x_u8 = u8(x[np.sort(np.random.default_rng(0).choice(len(x), n, replace=False))])   # = ecg_export.py
     pc_pred, _ = predict_tflite(tflite, x_u8)
-    ram = "_ram" if args.weights == "ram" else ""
+    ram = ("_ram" if args.weights == "ram" else "") + (f"_{args.tag}" if args.tag else "")
+    out = os.path.join("results", "tflite", f"tflite_{args.board}_{name}{ram}.json")
+    if os.path.exists(out):
+        sys.exit(f"[X] {out} exists: results are never overwritten (pass a new --tag)")
     project = os.path.join("runs", "tflite", f"tflm_{args.board}_{name}{ram}")
     chip, times, arena = measure_board(args, tflite, ops, x_u8, len(CLASSES), project)
     equal = 100 * float((chip == pc_pred).mean())
@@ -222,11 +225,11 @@ def run_board(args, tflite, ops):
     print(f"    same class as the PC interpreter : {equal:.2f}%" + ("" if equal == 100 else "  [X]"))
     print(f"    latency                          : median {np.median(times) / 1000:.3f} ms | min {times.min() / 1000:.3f} ms")
     print(f"    flash (model) / RAM (arena)      : {len(tflite) / 1024:.1f} KB / {arena / 1024:.1f} KB")
-    out = os.path.join("results", "tflite", f"tflite_{args.board}_{name}{ram}.json")
     json.dump(dict(arch=args.arch, seed=args.seed, board=args.board, weights=args.weights, windows=n, equal_to_pc=equal,
                    median_ms=float(np.median(times)) / 1000, min_ms=float(times.min()) / 1000,
                    model_kb=len(tflite) / 1024, arena_kb=arena / 1024,
-                   precision="fp32" if args.fp32 else "int8"), open(out, "w"), indent=1)
+                   precision="fp32" if args.fp32 else "int8", provenance=chip_provenance(project)),
+              open(out, "w"), indent=1)
     print(f"    -> {out}")
 
 
@@ -256,6 +259,9 @@ def main():
                     help="validation metric of the checkpoint: balanced accuracy (default) or macro F1")
     ap.add_argument("--gpu-memory", type=int, help="MB of GPU memory for this process (default: grow as needed); "
                     "a cap lets several trainings share the GPU")
+    ap.add_argument("--tag", default="",
+                    help="suffix of the chip result (tflite_<board>_<name>[_ram]_<tag>.json, its own firmware folder): "
+                         "a re-measurement next to the old file; an existing result is never overwritten")
     ap.add_argument("--float", dest="fp32", action="store_true",
                     help="the FP32 rung: the Keras weights with no quantization, TFLite Micro's float kernels; "
                          "results get _fp32, never overwrite INT8")
