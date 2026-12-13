@@ -17,11 +17,11 @@ Recipe: labels only (as SYMBEX's ecg_train.py: no distillation), the cross-entro
 1e-3, last epoch kept: no checkpoint choice). Data: the RR input channels, input x / 127, the validation records
 carved out of DS1, the test records (DS2) scored once per final model. The benchmark's scores (balanced accuracy,
 macro F1, sensitivity per class) of every integer model are in "ecg_scores"; lowbit's own "validation" / "test" are
-plain accuracy. Results: results/lowbit/lowbit_<arch>_<recipe>_nodistill.json; integer models in runs/lowbit_...
+plain accuracy. Results: results/studies/lowbit_<arch>_<recipe>_nodistill.json; integer models in runs/lowbit_...
 On the board (--board): the seed-42 QAT model of every bit width as C on ESP-NN (tools/lowbit/export_c.py), the same
 --windows validation beats ecg_export.py gives the SYMBEX chip test (numpy seed 0), measured with tools/chip_test.py
 and checked against the integer simulation (must be 100 %); results:
-results/lowbit/lowbit_esp_nn_<arch>_<recipe>_<board>_<weights>_nodistill.json.
+results/<board>/lowbit_esp_nn_<arch>_<recipe>_<board>_<weights>_nodistill.json.
 """
 import argparse
 import hashlib
@@ -37,6 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools")))
 from ecg_data import ARCHS, CLASSES, RR_CHANNELS, WINDOW, class_weights, load, scores                    # noqa: E402
+from compiler_core.results_layout import results_file                                                  # noqa: E402
 
 KERAS_BN_EPS = 1e-3                                  # Keras' BatchNormalization default (PyTorch: 1e-5)
 RECIPES = {"rr": dict(wp=1.0, select="balanced", suffix="_rr"),
@@ -196,7 +197,7 @@ def main():
                    metric_note="validation / test of lowbit = plain accuracy; the benchmark's metrics in ecg_scores")
         table(res)
         res["ecg_scores"] = ecg_scores(res, data, model_dir, tag)
-        save(res, os.path.join("results", "lowbit", f"lowbit_{name}{tag}.json"))
+        save(res, results_file("results", f"lowbit_{name}{tag}.json"))
     if args.board or args.chip_only:
         x, y = data.x_val.numpy(), data.y_val.numpy()
         n = min(args.windows, len(x))
@@ -204,7 +205,7 @@ def main():
         rows = chip_study(model_dir, x[pick], y[pick], args.bits, tag, os.path.join("runs", f"lowbit_chip_{name}"),
                           args.board, args.port, args.usb, args.weights)
         if args.board:
-            save(rows, os.path.join("results", "lowbit", f"lowbit_esp_nn_{name}_{args.board}_{args.weights}{tag}.json"))
+            save(rows, results_file("results", f"lowbit_esp_nn_{name}_{args.board}_{args.weights}{tag}.json", args.board))
 
 
 if __name__ == "__main__":

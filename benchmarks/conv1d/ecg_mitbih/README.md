@@ -263,6 +263,8 @@ python ecg_detectors.py --arch s --rr --weight-power 0.5 --select f1 --cv --seed
 Boards: `--board esp32 --popcount swar`, `--board pico2_arm|pico2_riscv --popcount lut16`, `--weights ram` for the
 RAM variant (both scripts).
 
-Results: `results/symbex/<run>/` (train.json, export.json, chip_<board>_<popcount>_<weights>_mask.json),
-`results/symbex/cv/` (cross-validation; `det_*` the detectors), `results/tflite/` (tflite_pc_*, tflite_<board>_*, cv_*).
+Results, one folder per chip: `results/<board>/` (esp32, s3, pico2_arm, pico2_riscv: tflite_<board>_*, espdl_*,
+lowbit_esp_nn_*, and each SYMBEX run's `results/<board>/<run>/chip_<board>_<popcount>_<weights>_mask*.json`), `results/pc/`
+(tflite_pc_*, espdl_pc_*, each run's `results/pc/<run>/train.json` and `export.json`), `results/pc/cv/` (cross-validation:
+SYMBEX `<run>.json`, `det_*` the detectors, TFLite `cv_*`), `results/studies/` (low-bit training), `results/energy/`.
 Second operating point: the same names with `_wp0.5_self1`.

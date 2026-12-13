@@ -81,12 +81,12 @@ MLP_SHAPE = "784-128-512-10"
 ECG = "conv1d/ecg_mitbih/results"
 ECG_SEEDS = (42, 43, 44)
 SOURCES.update({
-    "ecg_s3": [f"{ECG}/symbex/l_binary_e100_s{s}_rr/chip_s3_swar_flash_mask.json" for s in ECG_SEEDS],
-    "ecg_s3_int8": [f"{ECG}/tflite/tflite_s3_l_s{s}_rr.json" for s in ECG_SEEDS],
-    "ecg_esp32": [f"{ECG}/symbex/l_binary_e100_s{s}_rr/chip_esp32_swar_flash_mask.json" for s in ECG_SEEDS],
-    "ecg_esp32_int8": [f"{ECG}/tflite/tflite_esp32_l_s{s}_rr.json" for s in ECG_SEEDS],
-    "ecg_train": [f"{ECG}/symbex/l_binary_e100_s{s}_rr/train.json" for s in ECG_SEEDS],
-    "ecg_pc_int8": [f"{ECG}/tflite/tflite_pc_l_s{s}_rr.json" for s in ECG_SEEDS],
+    "ecg_s3": [f"{ECG}/s3/l_binary_e100_s{s}_rr/chip_s3_swar_flash_mask.json" for s in ECG_SEEDS],
+    "ecg_s3_int8": [f"{ECG}/s3/tflite_s3_l_s{s}_rr.json" for s in ECG_SEEDS],
+    "ecg_esp32": [f"{ECG}/esp32/l_binary_e100_s{s}_rr/chip_esp32_swar_flash_mask.json" for s in ECG_SEEDS],
+    "ecg_esp32_int8": [f"{ECG}/esp32/tflite_esp32_l_s{s}_rr.json" for s in ECG_SEEDS],
+    "ecg_train": [f"{ECG}/pc/l_binary_e100_s{s}_rr/train.json" for s in ECG_SEEDS],
+    "ecg_pc_int8": [f"{ECG}/pc/tflite_pc_l_s{s}_rr.json" for s in ECG_SEEDS],
     "fomo_pc_int8": [f"{FOMO}/tflite/tflite_pc_c32-32-128_b1-2-2_w20_e60{x}.json" for x in ("", "_s43", "_s44")],
 })
 

@@ -21,17 +21,17 @@ ecg_train.py: the same records, input x / 127, Adam with --lr and cosine decay, 
 cross-entropy weighted by ecg_data.class_weights, no augmentation unless --augment (a new ecg_data.augment draw every
 epoch, numpy seed = the seed), the checkpoint of the best validation BALANCED accuracy; the test records are scored
 once. --fold k / --cv: the folds of ecg_train.py (validation = fold k, the test set NOT scored), the pooled
-out-of-fold INT8 scores in results/tflite/cv_<arch>_s<seed>[_aug].json. Then full-integer post-training quantization (500 representative training
+out-of-fold INT8 scores in results/pc/cv/cv_<arch>_s<seed>[_aug].json. Then full-integer post-training quantization (500 representative training
 beats) and the TFLite interpreter on the validation and test beats (inputs quantized as on the chip, uint8 = int8 + 128).
 board: TensorFlow Lite Micro with the firmware of har_ultracompact/har_tflite.py (ESP-NN on the ESP32 / S3, CMSIS-NN on
 the Pico 2 M33, reference kernels on Hazard3) on the same --windows validation beats ecg_export.py gives the SYMBEX
 chip test (drawn with numpy seed 0): latency, arena, and the same class as the PC interpreter, beat by beat.
-Results: models/ecg_int8_<arch>_s<seed>.tflite (+ .weights.h5), results/tflite/tflite_pc_<arch>_s<seed>.json,
-results/tflite/tflite_<board>_<arch>_s<seed>[_ram].json. --weight-power / --select: the recipe options of ecg_train.py
+Results: models/ecg_int8_<arch>_s<seed>.tflite (+ .weights.h5), results/pc/tflite_pc_<arch>_s<seed>.json,
+results/<board>/tflite_<board>_<arch>_s<seed>[_ram].json. --weight-power / --select: the recipe options of ecg_train.py
 (class weights ** p, checkpoint on macro F1), in the names as _wp<p> / _self1.
 --float: the FP32 rung of the precision ladder: the same trained Keras weights converted with no quantization
 (float32 weights, input x / 127), scored on the PC and run with TensorFlow Lite Micro's float kernels on the board;
-files get _fp32 (models/ecg_fp32_<name>.tflite, results/tflite/tflite_pc_<name>_fp32.json,
+files get _fp32 (models/ecg_fp32_<name>.tflite, results/pc/tflite_pc_<name>_fp32.json,
 tflite_<board>_<name>_fp32[_ram].json), never overwriting the INT8 ones.
 """
 import argparse
@@ -47,6 +47,8 @@ sys.path.insert(1, os.path.join(HERE, "..", "har_ultracompact"))
 from ecg_data import (ARCHS, CLASSES, CV_FOLDS, RR_CHANNELS, WINDOW, augment, class_weights, load,  # noqa: E402
                       recipe_tag, scores)
 from har_tflite import chip_provenance, measure_board, predict_tflite                                         # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+from compiler_core.results_layout import find_result, results_file, write_json   # noqa: E402  results/<chip>/
 
 SEEDS = (42, 43, 44)
 
@@ -127,9 +129,13 @@ def run_name(arch, seed, aug=False, fold=None, rr=False, wp=1.0, select="balance
 def run_pc(arch, seed, epochs, lr, tf, aug=False, fold=None, rr=False, wp=1.0, select="balanced"):
     name = run_name(arch, seed, aug, fold, rr, wp, select)
     path = os.path.join("models", f"ecg_int8_{name}.tflite")
-    out = os.path.join("results", "tflite", ("cv" if fold is not None else ""), f"tflite_pc_{name}.json")
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    info = json.load(open(out)) if os.path.exists(out) else {}
+    if fold is None:
+        old, out = find_result("results", f"tflite_pc_{name}.json"), results_file("results", f"tflite_pc_{name}.json")
+    else:                                                            # one fold: results/pc/cv/ (earlier: results/tflite/cv/)
+        out = results_file("results", f"tflite_pc_{name}.json", os.path.join("pc", "cv"))
+        old = next((p for p in (out, os.path.join("results", "tflite", "cv", f"tflite_pc_{name}.json"))
+                    if os.path.exists(p)), out)
+    info = json.load(open(old)) if os.path.exists(old) else {}
     if os.path.exists(path) and (info.get("epochs", epochs) != epochs or info.get("lr", lr) != lr):
         print(f"    {name}: the saved model was trained with {info.get('epochs')} epochs, lr {info.get('lr', lr)} "
               f"-> training again with {epochs} epochs, lr {lr}")
@@ -149,7 +155,7 @@ def run_pc(arch, seed, epochs, lr, tf, aug=False, fold=None, rr=False, wp=1.0, s
         if fold is not None:
             res["validation_pred"] = pred.tolist()
     res["ops"] = ops
-    json.dump(res, open(out, "w"), indent=1)
+    write_json(out, res)                                             # atomic: boards measured in parallel
     v = res["validation"]
     t = (f"test balanced {res['test']['balanced']:.2f}%, accuracy {res['test']['accuracy']:.2f}%, sensitivity "
          f"{res['test']['sensitivity']}" if "test" in res else f"(fold {fold}) sensitivity {v['sensitivity']}")
@@ -168,21 +174,20 @@ def cross_validate(args, tf):
     pooled = scores(np.concatenate([load("validation", k)[1] for k in folds]),
                     np.concatenate([np.array(r["validation_pred"]) for r in rows]))
     name = run_name(args.arch, args.seed, args.augment, rr=args.rr, wp=args.weight_power, select=args.select)
-    out = os.path.join("results", "tflite", f"cv_{name}.json")
-    json.dump(dict(name=name, arch=args.arch, seed=args.seed, epochs=args.epochs, augment=args.augment, rr=args.rr,
+    out = results_file("results", f"cv_{name}.json", os.path.join("pc", "cv"))
+    write_json(out, dict(name=name, arch=args.arch, seed=args.seed, epochs=args.epochs, augment=args.augment, rr=args.rr,
                    weight_power=args.weight_power, select=args.select,
                    folds=list(folds), fold_balanced=[r["validation"]["balanced"] for r in rows],
                    fold_f1=[scores(load("validation", k)[1], np.array(r["validation_pred"]))["f1"]
                             for k, r in zip(folds, rows)],
-                   fold_float_balanced=[r["validation_float_balanced"] for r in rows], pooled=pooled),
-              open(out, "w"), indent=1)
+                   fold_float_balanced=[r["validation_float_balanced"] for r in rows], pooled=pooled))
     print(f"[*] CV INT8 {name}: pooled out-of-fold balanced {pooled['balanced']:.1f}% F1 {pooled['f1']:.1f}%, folds "
           f"{' / '.join('%.1f' % r['validation']['balanced'] for r in rows)} -> {out}")
 
 
 def run_pc_fp32(arch, seed, tf, aug=False, rr=False, wp=1.0, select="balanced"):
     """the FP32 rung: the trained Keras weights (models/ecg_int8_<name>.weights.h5) as a float32 .tflite, scored
-    with the interpreter on the PC; results/tflite/tflite_pc_<name>_fp32.json"""
+    with the interpreter on the PC; results/pc/tflite_pc_<name>_fp32.json"""
     name = run_name(arch, seed, aug, rr=rr, wp=wp, select=select)
     h5 = os.path.join("models", f"ecg_int8_{name}.weights.h5")
     if not os.path.exists(h5):
@@ -200,8 +205,7 @@ def run_pc_fp32(arch, seed, tf, aug=False, rr=False, wp=1.0, select="balanced"):
         pred, ops = predict_tflite(tflite, u8(x))
         res[split] = scores(y, pred)
     res["ops"] = ops
-    out = os.path.join("results", "tflite", f"tflite_pc_{name}_fp32.json")
-    json.dump(res, open(out, "w"), indent=1)
+    out = write_json(results_file("results", f"tflite_pc_{name}_fp32.json"), res)
     print(f"    {name}: FP32 {res['kb']:.1f} KB | validation balanced {res['validation']['balanced']:.2f}% | test "
           f"balanced {res['test']['balanced']:.2f}%, F1 {res['test']['f1']:.2f}% -> {out}", flush=True)
     return tflite, res
@@ -215,7 +219,7 @@ def run_board(args, tflite, ops):
     x_u8 = u8(x[np.sort(np.random.default_rng(0).choice(len(x), n, replace=False))])   # = ecg_export.py
     pc_pred, _ = predict_tflite(tflite, x_u8)
     ram = ("_ram" if args.weights == "ram" else "") + (f"_{args.tag}" if args.tag else "")
-    out = os.path.join("results", "tflite", f"tflite_{args.board}_{name}{ram}.json")
+    out = find_result("results", f"tflite_{args.board}_{name}{ram}.json")   # new layout, or an older copy
     if os.path.exists(out):
         sys.exit(f"[X] {out} exists: results are never overwritten (pass a new --tag)")
     project = os.path.join("runs", "tflite", f"tflm_{args.board}_{name}{ram}")
@@ -225,11 +229,11 @@ def run_board(args, tflite, ops):
     print(f"    same class as the PC interpreter : {equal:.2f}%" + ("" if equal == 100 else "  [X]"))
     print(f"    latency                          : median {np.median(times) / 1000:.3f} ms | min {times.min() / 1000:.3f} ms")
     print(f"    flash (model) / RAM (arena)      : {len(tflite) / 1024:.1f} KB / {arena / 1024:.1f} KB")
-    json.dump(dict(arch=args.arch, seed=args.seed, board=args.board, weights=args.weights, windows=n, equal_to_pc=equal,
-                   median_ms=float(np.median(times)) / 1000, min_ms=float(times.min()) / 1000,
-                   model_kb=len(tflite) / 1024, arena_kb=arena / 1024,
-                   precision="fp32" if args.fp32 else "int8", provenance=chip_provenance(project)),
-              open(out, "w"), indent=1)
+    out = write_json(results_file("results", f"tflite_{args.board}_{name}{ram}.json"),
+                     dict(arch=args.arch, seed=args.seed, board=args.board, weights=args.weights, windows=n,
+                          equal_to_pc=equal, median_ms=float(np.median(times)) / 1000, min_ms=float(times.min()) / 1000,
+                          model_kb=len(tflite) / 1024, arena_kb=arena / 1024,
+                          precision="fp32" if args.fp32 else "int8", provenance=chip_provenance(project)))
     print(f"    -> {out}")
 
 
@@ -268,7 +272,6 @@ def main():
     args = ap.parse_args()
     os.chdir(HERE)
     os.makedirs("models", exist_ok=True)
-    os.makedirs(os.path.join("results", "tflite"), exist_ok=True)
     import tensorflow as tf
     for g in tf.config.list_physical_devices("GPU"):                 # share the GPU with other trainings
         if args.gpu_memory:

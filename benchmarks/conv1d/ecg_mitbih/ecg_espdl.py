@@ -14,7 +14,7 @@ starting model. The steps and the quantization worker of ../har_ultracompact/har
 Run (from env_bench):
   python ecg_espdl.py --arch m --recipe rr --seed 42 --ppq-python /data/agent_work/env_espdl/bin/python      # PC only
   python ecg_espdl.py --arch m --recipe rr --seed 42 --ppq-python ... --board esp32 --port /dev/ttyUSB0
-Results: results/espdl/espdl_pc_<arch>_s<seed><suffix>[_c].json, results/espdl/espdl_<board>_<arch>_s<seed><suffix>
+Results: results/pc/espdl_pc_<arch>_s<seed><suffix>[_c].json, results/<board>/espdl_<board>_<arch>_s<seed><suffix>
 _<weights>.json.
 """
 import argparse
@@ -79,15 +79,15 @@ def main():
           f"test balanced {pc['test']['balanced']:.2f} %, F1 {pc['test']['f1']:.2f} % (FP32 test balanced "
           f"{pc['fp32_test']['balanced']:.2f} %); model {pc['model_bytes'] / 1024:.1f} KB")
     from compiler_core.chip.provenance import provenance
-    os.makedirs(os.path.join("results", "espdl"), exist_ok=True)
-    pc_file = os.path.join("results", "espdl", f"espdl_pc_{name}{'' if target == 'esp32s3' else '_' + target}.json")
+    from compiler_core.results_layout import results_file   # results/<chip>/
+    pc_file = results_file("results", f"espdl_pc_{name}{'' if target == 'esp32s3' else '_' + target}.json", "pc")
     json.dump(dict(pc, provenance=provenance()), open(pc_file, "w"), indent=1)
     print(f"[*] {pc_file}")
     if not args.board:
         return
     har_espdl.measure(args, fe, pc, sim, espdl_path, len(CLASSES),
                       os.path.join("runs", "espdl", f"fw_{args.board}_{name}"), yc, lambda p, y: scores(y, p),
-                      os.path.join("results", "espdl", f"espdl_{args.board}_{name}_{args.weights}.json"))
+                      results_file("results", f"espdl_{args.board}_{name}_{args.weights}.json", args.board))
 
 
 if __name__ == "__main__":
