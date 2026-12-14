@@ -210,7 +210,7 @@ ESP-NN and an older library. On the classic ESP32 TFLite INT8 is now 3.1-6.4× f
 8.43 ms), so SYMBEX's lead there drops from 5.3-10.4× (November) to **1.8-2.4×**. On the ESP32-S3 the standard engine
 gained 1.17-1.22× with the int8 first layer and 1.27-1.81× all binary (first layer on PIE, section 3), and against the
 older TFLite the lead was 1.48-1.90×; the vertical engine raises it to **2.0-4.7×** against ESP-NN 1.6.0; it beats ESP-DL on every network (`m`: 1.50 vs
-2.63 ms). Section 10's two-bit / ternary networks were measured again on this library; the older numbers of sections
+2.63 ms). Section 10's two-bit / ternary networks were measured again on this library, then with their first layer on its kernels; the older numbers of sections
 1 and 3-9 (accuracy, GVSoC instruction counts) do not depend on it.
 
 SYMBEX counting modes: `swar` on the ESP32 (flash) and the ESP32-S3, `lut16` on the ESP32 (RAM) and both Pico 2 cores.
@@ -764,7 +764,7 @@ these activations had no C kernel yet; two bits would roughly double the work of
 not measured; section 10 adds the kernel and measures it: 1.4-2.6×). Next, if pursued: augmentation for new people (moderate rotation, ±20°,
 and amplitude scaling 0.8-1.2, the same for INT8) on top of the two-bit networks, chosen on validation.
 
-## 10. Augmentation for new people, and the two-bit networks in C on the chips (November 14; chips measured again in December)
+## 10. Augmentation for new people, and the two-bit networks in C on the chips (November 14; chips measured again in December, first layer on the library's kernels December 14)
 
 **Question.** Section 9 fixed most of the training fit with two-bit / ternary activations, but the drop from
 validation to test stayed. (a) Does augmentation that imitates new people (another phone angle, another amplitude)
@@ -814,28 +814,50 @@ bit planes, and a binary layer counts each plane with lib_symbex's row functions
 from BatchNorm like the 1-bit threshold); pooling = max of raw before the thresholds. First layer: the int8 one of
 section 3 (PIE on the S3). Integer simulation = PyTorch on every validation and test window (fidelity 100 %), C on the
 PC = simulation (100 %). On the chips: the four networks chosen in (a), seed 42, weights in flash, 1,000 validation
-windows, `chip_test.py` with `swar` on the S3 and `lut16` elsewhere (on the ESP32 `lut16` is faster for `s`, `m` and `l`: `l`
-21.60 vs 25.21 ms with `swar`; on `xs` `swar` is a little faster, 1.05 vs 1.06 ms). Measured in November and again on the December library (the library of section 2): the times
-are the same within 0.2 % on every chip (November runs in `results/<board>/<run>/*_nov.json`), because these networks run their own first layer and binary layers
-(`planes1d.h`) and none of the December changes reaches them. Results in `results/<board>/<run>/*_v1d.json`.
+windows, `chip_test.py` with `swar` on the S3 and `lut16` elsewhere (the ESP32 was measured with both). Measured in
+November and again on the December library (the library of section 2): the times were the same within 0.2 % on every
+chip (November runs in `results/<board>/<run>/*_nov.json`, December in `*_v1d.json`), because these networks ran their
+own first layer and none of the December changes reached them.
 
-**Result (b).** Median ms, December library, seed 42, every run equal to the integer simulation on 100 % of the
-windows. In brackets: × the 1-bit network with the same int8 first layer (seed 42, section 2); then TFLite INT8 of the
-same architecture (seed 42, flash, ESP-NN 1.6.0 on the ESP32 / S3):
+**First layer on the library's kernels (December 14, ESP32 and S3).** `planes1d.h` (`pl_first_bits`) now runs the
+first layer on the kernels the 1-bit networks use since December (section 3): MAC16 on the ESP32
+(`symbex_mac16_window_bits`), PIE on the S3 (`symbex_s8_conv1d_bits`, 16 channels per instruction). Those kernels give
+one bit per output (raw ≥ threshold), so the layer makes one pass per threshold (3 for 2 bits, 2 for ternary) and
+builds the two planes from those bits (2 bits: high bit = the middle threshold, low bit = XOR of the three; ternary:
+"+1" = the upper threshold, "−1" = not the lower one). Pooling stays exact: the OR of the bits over the pooled steps is
+the bit of the max. On the S3 a pass fills 16 channels, so with fewer than 8 output channels (`xs`, 4) the earlier
+dot-product path is kept: measured, the new path was slower there (first layer 0.387 vs 0.262 ms). Simulation = C on
+the PC with the ESP32 and S3 stand-ins (1,000 windows, 100 %), and every chip run below equal to the simulation on
+100 % of the windows. Results in `results/<board>/<run>/*_first.json`.
+
+**Result (b).** Median ms, seed 42, every run equal to the integer simulation on 100 % of the windows. ESP32 and S3:
+first layer on the library's kernels (December 14); Pico 2: December library (`*_v1d.json`). In brackets: × the 1-bit
+network with the same int8 first layer (seed 42, section 2; ESP32 / S3: library of December 13, `*_dec13.json`); then
+TFLite INT8 of the same architecture (seed 42, flash, ESP-NN 1.6.0 on the ESP32 / S3):
 
 | Network | ESP32 | ESP32-S3 | Pico 2 M33 | Pico 2 Hazard3 |
 |---|---|---|---|---|
-| xs (2 bits) | 1.06 (1.91×) · TFLite 1.31 | 0.74 (1.87×) · 0.66 | 1.19 (1.44×) · 2.71 | 0.95 (1.67×) · 17.3 |
-| s (ternary) | 6.51 (2.42×) · 4.87 | 2.96 (1.88×) · 2.86 | 5.43 (1.50×) · 12.0 | 4.75 (1.86×) · 226 |
-| m (ternary) | 17.8 (2.13×) · 18.4 | 7.07 (2.21×) · 7.04 | 17.6 (1.79×) · 78.0 | 12.9 (2.16×) · 1160 |
-| l (2 bits) | 21.6 (2.56×) · 18.4 | 6.68 (2.12×) · 7.02 | 18.3 (1.56×) · 77.7 | 14.7 (1.71×) · 1134 |
+| xs (2 bits) | 0.96 (1.19×) · TFLite 1.31 | 0.74 (1.53×) · 0.66 | 1.19 (1.44×) · 2.71 | 0.95 (1.67×) · 17.3 |
+| s (ternary) | 4.31 (1.18×) · 4.87 | 2.83 (1.54×) · 2.86 | 5.43 (1.50×) · 12.0 | 4.75 (1.86×) · 226 |
+| m (ternary) | 13.5 (1.51×) · 18.4 | 6.59 (1.75×) · 7.04 | 17.6 (1.79×) · 78.0 | 12.9 (2.16×) · 1160 |
+| l (2 bits) | 13.8 (1.24×) · 18.4 | 6.54 (1.70×) · 7.02 | 18.3 (1.56×) · 77.7 | 14.7 (1.71×) · 1134 |
 
-On the ESP32 the brackets divide a `lut16` two-bit run by the `swar` 1-bit run of section 2 (each network's 1-bit
-form was measured with `swar` only); with `swar` on both sides they read 1.89 / 2.59 / 2.50 / 2.99×. Against the
-library of December 13 (`*_dec13.json`) the brackets read 1.34-1.88× on the ESP32 and the S3: the 1-bit networks got
-faster in December (their
-first layer on MAC16 / PIE, section 3), the two-bit ones did not. Their first layer is the cause: on the S3, `l`,
-it takes 1.63 ms against 0.50 ms in the 1-bit network.
+On the ESP32 the time is the `lut16` run and the brackets compare `swar` with `swar` (each network's 1-bit form was
+measured with `swar` only): `swar` two-bit runs 0.94 / 4.76 / 16.6 / 17.4 ms. Before and after the first-layer change
+(median ms, `lut16` on the ESP32):
+
+| Network | ESP32 before → after | ESP32-S3 before → after | RAM added (ESP32 / S3) |
+|---|---|---|---|
+| xs | 1.06 → 0.96 (1.10×) | 0.74 → 0.74 (path kept) | +2.3 KB / 0 |
+| s | 6.51 → 4.31 (1.51×) | 2.96 → 2.83 (1.04×) | +3.0 KB / +0.7 KB |
+| m | 17.8 → 13.5 (1.32×) | 7.07 → 6.59 (1.07×) | +5.0 KB / +1.6 KB |
+| l | 21.6 → 13.8 (1.56×) | 6.68 → 6.54 (1.02×) | +7.2 KB / +2.1 KB |
+
+RAM added = the chip's measured buffers (`ram` in the JSONs): on the ESP32 the MAC16 workspace (input and weight rows
+widened to 16 bits) and the threshold bits, on the S3 the threshold bits. The ESP32 gains most (its first layer was
+plain C); on the S3 the earlier PIE dot-product path was already fast, and three passes of the new kernel cost almost
+the same. What is left on the S3 is the binary layers: with two planes they count twice (`l`: 4.44 of 6.54 ms in its
+second layer).
 
 The earlier estimate (`har_acts_speed.py`, proxy networks) was close on the M33 and below the real time elsewhere;
 both are in `results/studies/har_acts_speed.json`. On the Hazard3 the kernel uses the HAL row functions, not the inline
@@ -845,13 +867,12 @@ two-window path of the 1-bit layers, so its numbers may be a little pessimistic 
 are within the spread. The chosen binary networks stay 6.8-10.4 points below TFLite INT8; `xs` gains the most (the
 gap shrinks from 14.6 to 10.4). One unchosen variant stands out on the test subjects, `l` int8 first layer 1 bit
 augmented (64.8 %), but validation did not pick it, so it is not a result. (b) Two bits or ternary cost 1.44-2.16× the
-1-bit time on the Pico 2 and 1.87-2.56× on the ESP32 and the S3, exact on every chip. On the M33 and the
-Hazard3 the networks stay 2.2-90× faster than TFLite INT8. Against ESP-NN 1.6.0 they no longer win on the Espressif
-chips: on the ESP32 0.75-1.24× (`xs` faster, `m` a tie at 1.03×, `s` and `l` slower; November's older ESP-NN gave 3.9-6.4×), on the S3
-0.89-1.05×. There the extra accuracy costs the speed advantage. Next, if pursued: the library's December first layer
-(MAC16 / PIE) inside the two-bit kernel (an estimate: `l` on the S3 about 1.1 ms less, not measured), a
-row function that counts both planes in one pass (one load of the weights instead of two), and the S3's vertical 1D
-engine (section 2, 1-bit only today) for the two-bit / ternary networks.
+1-bit time on the Pico 2, 1.18-1.51× on the ESP32 and 1.53-1.75× on the S3, exact on every chip. On the M33 and the
+Hazard3 the networks stay 2.2-90× faster than TFLite INT8. With the first layer on the library's kernels (December 14)
+they beat ESP-NN 1.6.0 on the ESP32 again: 1.13-1.36× with `lut16` (before: 0.75-1.24×). On the S3 they tie it
+(0.89-1.07×; `xs` 0.89×): there the extra accuracy still costs the speed advantage. Next, if pursued: a row function
+that counts both planes in one pass (one load of the weights instead of two), and the S3's vertical 1D engine
+(section 2, 1-bit only today) for the two-bit / ternary networks.
 
 ## Decisions (and why)
 

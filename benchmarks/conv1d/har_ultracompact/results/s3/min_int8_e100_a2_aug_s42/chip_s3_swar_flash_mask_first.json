@@ -1,0 +1,58 @@
+{
+ "board": "s3",
+ "hal": "esp32s3: PIE pie_swar (AND / XOR layers) + SWAR (single words, XNOR layers)",
+ "popcount": "swar",
+ "weights": "flash",
+ "first_layer": "mask",
+ "engine": "standard",
+ "n": 1000,
+ "equal_simulation": 100.0,
+ "accuracy": 67.7,
+ "median_ms": 0.742,
+ "min_ms": 0.741,
+ "layers": [
+  {
+   "step": "conv 3->4 k7 L151 (uint8 input, int8 weights) -> 2 acts",
+   "median_ms": 0.262
+  },
+  {
+   "step": "conv 4->4 k7 L145 -> 2 acts + max pool 4",
+   "median_ms": 0.39
+  },
+  {
+   "step": "conv 4->4 k7 L34 -> 2 acts + max pool 4",
+   "median_ms": 0.082
+  },
+  {
+   "step": "classifier",
+   "median_ms": 0.009
+  }
+ ],
+ "ram": {
+  "buffers": 620,
+  "input_bytes": 453,
+  "popcount_table": 0,
+  "stack_used": 820,
+  "weights_in_ram": 0,
+  "code_in_ram": 0,
+  "total": 1893
+ },
+ "model_flash": 780,
+ "code": "flash",
+ "flash_config": "default",
+ "provenance": {
+  "date": "2026-12-14",
+  "commit": "7ec33a3367f0",
+  "lib_commit": "48b49e8500a5",
+  "lib_dirty": false,
+  "cpu_mhz": 240,
+  "platform": [
+   "espressif32 @ 7.1.3",
+   "framework-arduinoespressif32 @ 4.20017.260907+sha.dcc1105b",
+   "framework-espidf @ 4.60100.0",
+   "toolchain-esp32ulp @ 1.23800.240113",
+   "toolchain-riscv32-esp @ 15.2.0+20251204",
+   "toolchain-xtensa-esp-elf @ 15.2.0+20251204"
+  ]
+ }
+}

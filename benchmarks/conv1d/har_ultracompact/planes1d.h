@@ -15,7 +15,9 @@
  * raw reaches (3 for 2 bits, 2 for ternary). Pooling takes the largest raw of `pool` steps before the thresholds: the
  * levels are monotonic in raw, so it is the max of the levels (as the network trains).
  * The first layer: uint8 input (int8 + 128), int8 weights (the networks section 9 chose on validation), the same
- * arithmetic as symbex_bool1d's int8 layer (plain C two steps x four rows; ESP32-S3: PIE dot products).
+ * arithmetic as symbex_bool1d's int8 layer (plain C two steps x four rows). Classic ESP32 and ESP32-S3 (December
+ * 2026): lib_symbex's first-layer kernels (MAC16 / PIE), one pass per threshold (pl_first_bits); the earlier PIE
+ * dot-product path stays as the S3's fallback and for fewer than 8 output channels.
  */
 #ifndef HAR_PLANES1D_H
 #define HAR_PLANES1D_H
@@ -127,9 +129,113 @@ static void pl_conv(const struct Planes1D* L, const uint32_t* in, uint32_t* out,
     }
 }
 
-/* the first layer: uint8 input, int8 weights. work (ESP32-S3 only): 16 * ceil(n / 16) bytes, 16-byte aligned */
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3)
+/* the first layer on lib_symbex's first-layer kernels (December 2026: MAC16 on the classic ESP32, PIE with 16 output
+   channels per instruction on the ESP32-S3), which give one bit per channel: one pass per threshold, bit B_k = raw >=
+   t_k (the kernels OR the pool's steps together: the bit of the pool's largest raw), then the levels from the bits, a
+   word at a time (ascending thresholds, so B_0 >= B_1 >= B_2):
+       2 bits    level = B_0 + B_1 + B_2: high bit = B_1, low bit = B_0 ^ B_1 ^ B_2
+       ternary   plane 0 = (level == 2) = B_1, plane 1 = (level == 0) = not B_0
+   work, 16-byte aligned: PL_FIRST_BITS_BYTES (the n_thr bit maps; on the ESP32 after the MAC16 workspace of
+   symbex_bool1d.h and the n_thr x out_ch negated thresholds); thr: out_ch int32.
+   0 = done; 1 = not used (ESP32-S3, fewer than PL_S3_BITS_MIN_CH channels); -1 = the kernel refused (ESP32-S3:
+   more than 48 taps or a sum past QACC's 20 bits): out not written. */
+#define PL_S3_BITS_MIN_CH 8
+#define PL_MAC16_BYTES(in_len, in_ch, kernel, out_ch) \
+    (4 * ((((in_len) * (in_ch)) + 9) & ~1) + 2 * (out_ch) * (4 * (((kernel) * (in_ch) + 3) / 4) + 4))
+static int pl_first_bits(const struct Planes1D* L, const uint8_t* in, uint32_t* out, int8_t* work, int32_t* thr) {
+    const int oc = L->out_ch, nt = L->n_thr;
+    const uint32_t ow = L->out_words;
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+    /* one pass per threshold fills 16 channels: below 8 channels most lanes idle and the dot-product path is
+       faster (measured December 2026, 4 channels: 0.262 vs 0.387 ms) */
+    if (oc < PL_S3_BITS_MIN_CH) return 1;
+    uint32_t* bits = (uint32_t*)(void*)work;
+    pl_clear(bits, (uint32_t)nt * ow);
+    for (int k = 0; k < nt; k++) {
+        for (int o = 0; o < oc; o++) thr[o] = L->thresholds[o * nt + k];
+        if (symbex_s8_conv1d_bits(in, L->in_len, L->in_ch, L->kernel, L->stride, L->pool, L->out_len, L->weights_i8,
+                                  thr, oc, bits + (uint32_t)k * ow) != 0)
+            return -1;
+    }
+#else
+    /* as symbex_bool1d.c's conv_u8_mac16: the input widened to int16 twice (xb one sample later, for odd hops),
+       every row widened once (a zero sample, the weights, zeros), the thresholds clamped to [lowest sum, highest
+       sum + 1] (the same bits; the HAL's 32-bit sum cannot overflow) */
+    (void)thr;
+    const int n = L->kernel * L->in_ch, len4 = (n + 3) >> 2, rs = 4 * len4 + 4;
+    const int total = L->in_len * L->in_ch, tw = (total + 9) & ~1;
+    const uint32_t steps = (uint32_t)L->out_len * L->pool, hop = (uint32_t)L->stride * L->in_ch;
+    const int odd = (int)(hop & 1u);
+    int16_t* xa = (int16_t*)(void*)work;
+    int16_t* xb = xa + tw;
+    int16_t* rows = xb + tw;
+    int32_t* nthr = (int32_t*)(void*)(work + PL_MAC16_BYTES(L->in_len, L->in_ch, L->kernel, oc));
+    uint32_t* bits = (uint32_t*)(void*)(nthr + nt * oc);
+    pl_clear(bits, (uint32_t)nt * ow);
+    for (int i = 0; i < total; i++) xa[i] = in[i];
+    for (int i = total; i < tw; i++) xa[i] = 0;
+    if (odd) {
+        for (int i = 0; i < tw - 1; i++) xb[i] = xa[i + 1];
+        xb[tw - 1] = 0;
+    }
+    for (int o = 0; o < oc; o++) {
+        int16_t* f = rows + o * rs;
+        int32_t pos = 0, neg = 0;
+        f[0] = 0;
+        for (int i = 0; i < n; i++) {
+            const int16_t v = L->weights_i8[o * n + i];
+            f[1 + i] = v;
+            if (v > 0) pos += v; else neg += v;
+        }
+        for (int i = n + 1; i < rs; i++) f[i] = 0;
+        for (int k = 0; k < nt; k++) {
+            int32_t t = L->thresholds[o * nt + k];
+            if (t < 255 * neg) t = 255 * neg;                     /* always 1 */
+            if (t > 255 * pos + 1) t = 255 * pos + 1;             /* always 0 */
+            nthr[k * oc + o] = -t;
+        }
+    }
+    for (uint32_t t = 0; t < steps; t++) {
+        const int16_t* x = (odd && (t & 1u)) ? xb + t * hop - 1 : xa + t * hop;
+        const uint32_t base = (t / L->pool) * (uint32_t)oc;
+        for (int o0 = 0; o0 < oc; o0 += 32) {
+            const int nr = oc - o0 < 32 ? oc - o0 : 32;
+            const uint32_t full = nr == 32 ? 0xFFFFFFFFu : (1u << nr) - 1u;
+            const uint32_t b = base + (uint32_t)o0, sh = b & 31u;
+            for (int k = 0; k < nt; k++) {
+                uint32_t* bk = bits + (uint32_t)k * ow;
+                const uint32_t m = ~symbex_mac16_window_bits(x, rows + (o0 + nr - 1) * rs, nthr + k * oc + o0 + nr - 1,
+                                                             nr, len4, 2 * rs) & full;
+                bk[b >> 5] |= m << sh;
+                if (sh + (uint32_t)nr > 32u) bk[(b >> 5) + 1] |= m >> (32u - sh);
+            }
+        }
+    }
+#endif
+    uint32_t* out1 = out + ow;
+    const uint32_t nb = (uint32_t)L->out_len * (uint32_t)oc;
+    for (uint32_t w = 0; w < ow; w++) {
+        const uint32_t b0 = bits[w], b1 = bits[ow + w];
+        out[w] = b1;
+        if (nt == 3) {
+            out1[w] = b0 ^ b1 ^ bits[2u * ow + w];
+        } else {
+            const uint32_t left = 32u * w >= nb ? 0u : nb - 32u * w;
+            out1[w] = ~b0 & (left >= 32u ? 0xFFFFFFFFu : (1u << left) - 1u);
+        }
+    }
+    return 0;
+}
+#endif
+
+/* the first layer: uint8 input, int8 weights. work: ESP32 / ESP32-S3: PL_FIRST work above (the S3's fallback uses its
+   first 16 * ceil(n / 16) bytes); elsewhere unused. 16-byte aligned */
 static void pl_first(const struct Planes1D* L, const uint8_t* in, uint32_t* out, int8_t* work, int32_t* raw,
                      int32_t* tmp, int32_t* acc) {
+#if defined(CONFIG_IDF_TARGET_ESP32) || defined(CONFIG_IDF_TARGET_ESP32S3)
+    if (pl_first_bits(L, in, out, work, raw) == 0) return;
+#endif
     const int n = L->kernel * L->in_ch, oc = L->out_ch;
     const uint32_t steps = (uint32_t)L->out_len * L->pool, hop = (uint32_t)L->stride * L->in_ch;
     pl_clear(out, 2u * L->out_words);
