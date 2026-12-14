@@ -392,3 +392,29 @@ classic ESP32 only). Whole HAR / ECG networks, ESP32, flash, 3 seeds, 126 runs e
 (har_ultracompact / ecg_mitbih results/symbex/*/chip_esp32_*_mac16.json): HAR 1.31-1.67x, ECG 1.28-1.75x faster than the
 Dec 13 library, +1.4-5.5 KB RAM (the work buffer). Against the fastest ESP-NN 1.6.0 QAT rung (seed 42, a ranking):
 1.27-2.00x faster; before, SYMBEX lost on HAR min / max10 and ECG s / m. Details in the two benchmark READMEs.
+
+### conv2d verification: ResNet-8 and FOMO on the current libraries (Dec 14, 2026)
+
+Not first-layer work: kept here because this logbook is the branch's record. Commit `12dd16f`, 3 seeds, every run
+exact (100 % equal to its simulation / PC reference).
+
+- **Library versions:** esp-tflite-micro 1.4.4 and ESP-DL 3.3.17 checked on ResNet-8 (resnet8_tflite.py --esp-tflm,
+  resnet8_espdl.py --esp-dl, tagged JSONs): within 1 % of 1.4.1 / 3.3.16, so nothing is re-measured.
+- **ResNet-8 SYMBEX summaries `_dec14`** (resnet8_symbex.py --tag), ms flash: S3 standard 32.33 / vertical 9.69 /
+  compact 7.10 / prepared 6.01, RAM standard 32.32; ESP32 standard 62.55 / vertical 54.55 / compact 48.61, RAM 58.25.
+  TFLite INT8 flash S3 31.28, ESP32 120.14; ESP-DL S3 14.87, ESP32 693.25. README ladder: NOT written yet.
+- **FOMO 32-32-128 / 1-2-2, current split** (Abraham's split fix; binary retrained on the GPU, FP32 + INT8 TFLite +
+  ESP-DL + lowbit QAT from one PyTorch FP32 network, binary recipe w40 e100). Test F1: FP32 30.33 ± 0.43, SYMBEX
+  30.17 ± 0.56, TFLite 30.22 ± 0.71, ESP-DL 30.11 ± 0.28, INT8 / INT4 / INT2 QAT 30.27 / 30.04 / 7.34 (INT2 collapses on
+  seeds 43, 44). S3 flash ms: SYMBEX standard 126.35, TFLite 126.58 (256.9 in November: cause not isolated), ESP-DL
+  60.35, lowbit 125.4 / 119.7 / 123.4 (seed 42). ESP32: only SYMBEX fits (226.32 flash / 210.74 RAM); TFLite overflows
+  by 97,224 B, ESP-DL asks 198 KB (largest block 120 KB), lowbit buffers fail at start. README section written.
+- tools/lowbit/export_c.py: activation buffers on the heap above 160 KB (FOMO's 48x48x32 map); ResNet-8 headers unchanged.
+- **Not measured:** FOMO FP32 on the chips (no on-board FP32 path in fomo_tflite.py).
+
+**Next (proposed Dec 14, waiting for Edén's go):** the vertical engine for FOMO. Today `symbex_bool_vertical_check`
+refuses map widths that do not divide 32 (FOMO: 96 / 48 / 24 / 12); its cell head is already supported. To generalize:
+the border column mask (period 3 words for these widths), the OR pool and stride-2 phases with rows across words, a
+12 x 12 map (144 px, padded to 160), vertical.py's rules and sizes, run_tests widths (6 HALs), ResNet-8 unchanged.
+Rule, written first: exact 100 %, 3 seeds, flash, adopted only if >= 1.25x faster than the standard engine on the S3.
+ESTIMATE (not measured): S3 126 -> ~25-40 ms, ESP32 ~175 ms if the RAM fits; ~1 day of work.
