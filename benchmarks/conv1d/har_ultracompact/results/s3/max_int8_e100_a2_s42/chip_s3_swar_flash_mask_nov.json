@@ -1,0 +1,42 @@
+{
+ "board": "s3",
+ "hal": "esp32s3: PIE pie_swar (AND / XOR layers) + SWAR (single words, XNOR layers)",
+ "popcount": "swar",
+ "weights": "flash",
+ "first_layer": "mask",
+ "n": 1000,
+ "equal_simulation": 100.0,
+ "accuracy": 89.1,
+ "median_ms": 6.679,
+ "min_ms": 6.672,
+ "layers": [
+  {
+   "step": "conv 3->32 k15 L151 (uint8 input, int8 weights) -> 2 acts",
+   "median_ms": 1.632
+  },
+  {
+   "step": "conv 32->32 k15 L137 -> 2 acts + max pool 4",
+   "median_ms": 4.437
+  },
+  {
+   "step": "conv 32->32 k15 L30 -> 2 acts + max pool 4",
+   "median_ms": 0.593
+  },
+  {
+   "step": "classifier",
+   "median_ms": 0.013
+  }
+ ],
+ "ram": {
+  "buffers": 2808,
+  "input_bytes": 453,
+  "popcount_table": 0,
+  "stack_used": 788,
+  "weights_in_ram": 0,
+  "code_in_ram": 0,
+  "total": 4049
+ },
+ "model_flash": 7224,
+ "code": "flash",
+ "flash_config": "default"
+}
