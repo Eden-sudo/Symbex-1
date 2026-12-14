@@ -1,0 +1,25 @@
+{
+ "board": "pico2_riscv",
+ "images": 100,
+ "equal_to_pc": 100.0,
+ "accuracy": 88.0,
+ "latency_ms": 9928.025,
+ "latency_min_ms": 9715.531,
+ "model_kb": 310.6875,
+ "arena_kb": 197.0546875,
+ "model_in_ram": false,
+ "usb": false,
+ "ram": null,
+ "precision": "fp32",
+ "provenance": {
+  "date": "2026-12-14",
+  "commit": "a1947f27d0c8",
+  "lib_commit": "48b49e8500a5",
+  "lib_dirty": false,
+  "platform": [
+   "raspberrypi @ 1.20.0+sha.5d4561a",
+   "framework-arduinopico @ 1.60100.0+sha.fd65f6d4",
+   "toolchain-rp2040-earlephilhower @ 5.160100.260719"
+  ]
+ }
+}

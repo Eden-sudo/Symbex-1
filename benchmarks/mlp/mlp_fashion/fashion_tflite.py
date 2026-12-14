@@ -67,6 +67,8 @@ def run_provenance(board=None, project_dir=None, fp32_path=None):
 MHZ = {"esp32": 240, "s3": 240, "pico2_arm": 150, "pico2_riscv": 150}
 # esp-nn for the ESP32 boards (--esp-nn): the version of the Dec 9, 2026 measurements
 ESP_NN = "1.6.0"
+# esp-tflite-micro for the ESP32 boards (--esp-tflm in the scripts that offer it): every ESP result so far used 1.4.1
+ESP_TFLM = "1.4.1"
 # TensorFlow Lite Micro for the Pico 2: built from the official repository at this commit (Nov 3, 2026)
 TFLM_REPO = "https://github.com/tensorflow/tflite-micro"
 TFLM_COMMIT = "85c6999a1f0032f64f3b0002431a357b451275c4"
@@ -488,10 +490,11 @@ def model_sources(w, tflite):
 
 
 def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False, usb=False,
-                 float_io=False, esp_nn=ESP_NN, per_op=False):
+                 float_io=False, esp_nn=ESP_NN, per_op=False, esp_tflm=ESP_TFLM):
     """float_io: the model takes and gives float32 (the FP32 model, --float), not int8; esp_nn: the esp-nn version
     (ESP32 boards; TFLite Micro's kernels come from it); per_op: the firmware times every operator (cycle counter
-    through TFLite Micro's profiler interface) and prints a "P:" line after each image"""
+    through TFLite Micro's profiler interface) and prints a "P:" line after each image; esp_tflm: the esp-tflite-micro
+    version (ESP32 boards; from 1.4.2 on, schema_generated.h lives under tensorflow/lite/micro/schema)"""
     if board.startswith("pico2"):
         return tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram,
                                  float_io)
@@ -514,18 +517,21 @@ def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_c
     # pinned: every ESP result was measured with 1.4.1 (1.4.2 moved schema_generated.h and does not build here).
     # esp-nn was NOT pinned before Dec 9, 2026: it came in as a dependency of esp-tflite-micro at its newest version
     # (1.4.1 in October, 1.5.0 on Nov 15, 1.6.0 on Dec 9); the provenance's idf_components says which one ran.
-    w("src/idf_component.yml", 'dependencies:\n  espressif/esp-tflite-micro: "==1.4.1"\n'
+    w("src/idf_component.yml", f'dependencies:\n  espressif/esp-tflite-micro: "=={esp_tflm}"\n'
                                f'  espressif/esp-nn: "=={esp_nn}"\n')
     sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
     from compiler_core.chip.provenance import idf_components
     locked = idf_components(project_dir) or {}
-    if locked and locked.get("espressif/esp-nn") != esp_nn:           # a pin change must resolve again
+    if locked and (locked.get("espressif/esp-nn") != esp_nn            # a pin change must resolve again
+                   or locked.get("espressif/esp-tflite-micro", esp_tflm) != esp_tflm):
         os.remove(os.path.join(project_dir, "dependencies.lock"))
     model_sources(w, tflite)
     w("src/main.cc", f"#define BAUD_RATE {baud}\n#define ARENA_KB {arena_kb}\n#define N_INPUTS {n_inputs}\n"
                      f"#define N_CLASSES {n_classes}\n" + ("#define MODEL_IN_RAM 1\n" if model_ram else "")
                      + ("#define USB_SERIAL_JTAG 1\n" if usb else "") + ("#define FLOAT_IO 1\n" if float_io else "")
-                     + ("#define PER_OP 1\n" if per_op else "") + MAIN_TFLM)
+                     + ("#define PER_OP 1\n" if per_op else "")
+                     + (MAIN_TFLM if esp_tflm == "1.4.1" else MAIN_TFLM.replace(
+                         "tensorflow/lite/schema/schema_generated.h", "tensorflow/lite/micro/schema/schema_generated.h")))
 
 
 def measure_chip(project_dir, board, port, baud, x_u8, upload, usb=False, memory=None, ops=None):

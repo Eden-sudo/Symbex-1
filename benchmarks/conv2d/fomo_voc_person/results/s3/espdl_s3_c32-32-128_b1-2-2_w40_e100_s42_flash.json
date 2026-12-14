@@ -1,0 +1,77 @@
+{
+ "model": "FP32 RealFOMO runs/fp32_c32-32-128_b1-2-2_w40_e100_s42 (fomo_train.py --fp32, GPU)",
+ "target": "esp32s3",
+ "esp_ppq": "1.3.16",
+ "esp_dl": "3.3.16",
+ "seed": 42,
+ "fp32_model": "runs/fp32_c32-32-128_b1-2-2_w40_e100_s42/model.pth",
+ "fp32_sha256": "20f7a3cd2f65c200a582e1991af77b074a741e26a2bd7f4af7c9e38130a1067a",
+ "calibration": "500 training images (model.split_indices training part, numpy seed 0), default esp-ppq setting",
+ "model_bytes": 236016,
+ "exp_in": 1,
+ "exp_out": 0,
+ "threshold": -3,
+ "validation": {
+  "precision": 26.400000000000002,
+  "recall": 37.714285714285715,
+  "f1": 31.058823529411768,
+  "tp": 264,
+  "fp": 736,
+  "fn": 436
+ },
+ "test": {
+  "precision": 27.41017431519032,
+  "recall": 34.032685512367486,
+  "f1": 30.364532019704427,
+  "tp": 1541,
+  "fp": 4081,
+  "fn": 2987
+ },
+ "fp32_threshold": -1.8180029576226862,
+ "fp32_validation": {
+  "precision": 28.537735849056606,
+  "recall": 34.57142857142857,
+  "f1": 31.266149870801037,
+  "tp": 242,
+  "fp": 606,
+  "fn": 458
+ },
+ "fp32_test": {
+  "precision": 29.610073111291634,
+  "recall": 32.19964664310954,
+  "f1": 30.850613626745666,
+  "tp": 1458,
+  "fp": 3466,
+  "fn": 3070
+ },
+ "board": "s3",
+ "windows": 48,
+ "flash": {
+  "median_ms": 60.37,
+  "mean_ms": 60.378479166666665,
+  "min_ms": 60.345,
+  "equal_outputs": 48,
+  "equal_classes": 48,
+  "score_chip_windows": null,
+  "model_internal_ram": 219436,
+  "stack_used": 1388
+ },
+ "provenance": {
+  "date": "2026-12-14",
+  "commit": "a1947f27d0c8",
+  "lib_commit": "48b49e8500a5",
+  "lib_dirty": false,
+  "cpu_mhz": 240,
+  "platform": [
+   "espressif/dl_fft @ 0.8.0",
+   "espressif/esp-dl @ 3.3.16",
+   "espressif/esp_new_jpeg @ 1.0.2",
+   "espressif32 @ 7.1.3",
+   "framework-arduinoespressif32 @ 4.20017.260907+sha.dcc1105b",
+   "framework-espidf @ 4.60100.0",
+   "toolchain-esp32ulp @ 1.23800.240113",
+   "toolchain-riscv32-esp @ 15.2.0+20251204",
+   "toolchain-xtensa-esp-elf @ 15.2.0+20251204"
+  ]
+ }
+}

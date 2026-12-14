@@ -24,7 +24,8 @@ exports it to lib_symbex (layers/conv/symbex_bool) and, with --board, measures i
 tables as every other benchmark (100% equal to the integer simulation, accuracy, latency per layer, RAM).
 Each seed lands in runs/w<width>_s<seed>/; a seed already trained is only exported again (seconds; the export depends
 on the board), --redo trains it again. Summary: results/<board>/symbex_seeds_<board>_<popcount>[_ram]_w<width>.json
-(results/pc/symbex_seeds_pc_w<width>.json without a board; with --epochs, in results/sizing/). --summary runs no CDT: it
+(results/pc/symbex_seeds_pc_w<width>.json without a board; with --epochs, in results/sizing/; --tag adds _<tag>: a new
+file, never overwritten). --summary runs no CDT: it
 rebuilds the summary from the chip_<board>_<popcount>_<weights>_mask.json files that tools/chip_test.py leaves in each
 run folder (the S3's native USB port: chip_test.py runs/w1_s42 --board s3 --port /dev/ttyACM0 --usb).
 --engine vertical: with --board, the CDT's chip stage measures the vertical engine (docs/en/vertical.md; default standard,
@@ -115,6 +116,9 @@ def main():
     ap.add_argument("--clip", action="store_true",
                     help="clamp Adam's latent 1-bit weights to [-1, 1] after every step ([training] clip_latent; run "
                          "folders get _clip). Without it a weight past 1 freezes (compiler_core/train/health.py)")
+    ap.add_argument("--tag", default="",
+                    help="suffix of the summary (symbex_seeds_..._<name>[_<engine>]_<tag>.json); an existing tagged "
+                         "summary is never overwritten")
     ap.add_argument("--spec", default="", help='a variant of the sizing study: "16-32-64/2-2-2" = channels / blocks '
                                                'per stage (replaces --width)')
     args = ap.parse_args()
@@ -202,7 +206,10 @@ def main():
         sys.exit("[X] --summary: no measured seed for this board and setting")
     tag = f"{args.board}_{args.popcount}{'_ram' if args.weights == 'ram' else ''}" if args.board else "pc"
     folder = "sizing" if args.epochs else (args.board or "pc")        # quick --epochs runs: the sizing study
-    path = write_json(results_file("results", f"symbex_seeds_{tag}_{name}{vert}.json", folder),
+    path = results_file("results", f"symbex_seeds_{tag}_{name}{vert}{'_' + args.tag if args.tag else ''}.json", folder)
+    if args.tag and os.path.exists(path):
+        sys.exit(f"[X] {path} exists (never overwritten): use another --tag")
+    path = write_json(path,
                       dict(width=args.width, spec=args.spec or None, variant=args.variant or None, board=args.board,
                            weights=args.weights, popcount=args.popcount, engine=args.engine, seeds=rows))
     print(f"    -> {path}")

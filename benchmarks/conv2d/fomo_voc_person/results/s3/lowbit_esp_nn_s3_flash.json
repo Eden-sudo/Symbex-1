@@ -1,0 +1,41 @@
+[
+ {
+  "model": "INT8 QAT s42",
+  "bits": 8,
+  "weight_kb": 219.4921875,
+  "threshold": -5,
+  "c_exact": 100.0,
+  "c_exact_ram": 100.0,
+  "folder": "runs/lowbit_chip/int8_qat_s42",
+  "images": 1000,
+  "latency_ms": 125.4385,
+  "equal": 100.0,
+  "file": "runs/lowbit_chip/int8_qat_s42/chip_s3_lut16_flash_mask.json"
+ },
+ {
+  "model": "INT4 QAT s42",
+  "bits": 4,
+  "weight_kb": 112.9609375,
+  "threshold": -4,
+  "c_exact": 100.0,
+  "c_exact_ram": 100.0,
+  "folder": "runs/lowbit_chip/int4_qat_s42",
+  "images": 1000,
+  "latency_ms": 119.708,
+  "equal": 100.0,
+  "file": "runs/lowbit_chip/int4_qat_s42/chip_s3_lut16_flash_mask.json"
+ },
+ {
+  "model": "INT2 QAT s42",
+  "bits": 2,
+  "weight_kb": 59.6796875,
+  "threshold": 1,
+  "c_exact": 100.0,
+  "c_exact_ram": 100.0,
+  "folder": "runs/lowbit_chip/int2_qat_s42",
+  "images": 1000,
+  "latency_ms": 123.425,
+  "equal": 100.0,
+  "file": "runs/lowbit_chip/int2_qat_s42/chip_s3_lut16_flash_mask.json"
+ }
+]

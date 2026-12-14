@@ -175,10 +175,14 @@ def quantize_conv1d(ppq_python, spec, calib, sets, out_dir, target, name):
 
 
 def measure(args, fe, pc, sim, espdl_path, n_classes, project, y_chip, score, out_name):
-    """ESP-DL on the board: the chip inputs channels-last (N x L x C, as ESP-DL runs 1D convolutions), every int8
-    output compared with esp-ppq's simulation; returns the result dict, saved as out_name (+ _MISMATCH if not equal)"""
+    """ESP-DL on the board: the chip inputs in the layout the exported model declares (its .info file next to the
+    .espdl): channels-last (N x L x C) for 1D networks; a 2D network keeps esp-ppq's N x C x H x W input with a
+    Transpose inside the model (cnn_cifar_resnet8/resnet8_espdl.py); every int8 output compared with esp-ppq's
+    simulation; returns the result dict, saved as out_name (+ _MISMATCH if not equal)"""
     from compiler_core.chip.provenance import platformio_packages, provenance
-    q = sim["q_chip"].transpose(0, 2, 1).reshape(len(sim["q_chip"]), -1)
+    qc = sim["q_chip"]
+    q = (qc if model_input_shape(espdl_path) == list(qc.shape[1:])
+         else qc.transpose((0,) + tuple(range(2, qc.ndim)) + (1,))).reshape(len(qc), -1)
     fe.N_CLASSES = n_classes                     # fashion_espdl's firmware and reader read the class count from here
     fe.espdl_project(project, args.board, args.port, args.baud, espdl_path, q, args.weights, args.usb, args.profile)
     res = fe.measure_chip(project, args.port, args.baud, len(q), args.weights, not args.no_upload, args.usb)
@@ -213,6 +217,16 @@ def measure(args, fe, pc, sim, espdl_path, n_classes, project, y_chip, score, ou
     if bad:
         sys.exit("[X] the chip does not equal esp-ppq's simulation on every window: saved with _MISMATCH, not a result")
     return out
+
+
+def model_input_shape(espdl_path):
+    """the input shape (without the batch) the .espdl declares, read from esp-ppq's .info file written next to it"""
+    import re
+    info = os.path.splitext(espdl_path)[0] + ".info"
+    m = re.search(r"\(\s*%[^\[]+\[INT8, ([0-9x]+)\]", open(info).read())
+    if not m:
+        sys.exit(f"[X] no input shape in {info}")
+    return [int(v) for v in m.group(1).split("x")[1:]]
 
 
 def layer_table(rows):

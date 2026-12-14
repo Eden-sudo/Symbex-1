@@ -15,7 +15,10 @@ The header (model_symbex.h, the interface chip_test's firmware expects) holds:
             kernel call. INT8 is copied too: ESP-NN's S3 conv re-reads the whole filter for every output position,
             and a filter larger than the 32 KB data cache read in place from flash misses the cache on every pass
             (ECG l, 64->64 k9, 37 KB: 74.3 ms in place vs 3.1 ms from RAM, S3, Dec 13 2026)
-  input     the int8 image (quantize.quantize_input), NHWC, sent as bytes; output: the first largest class
+  input     the int8 image (quantize.quantize_input), NHWC, sent as bytes; output: the first largest class, or, for
+            a per-cell detector with 2 channels (grid_threshold, FOMO), the 31-bit FNV-1a checksum of its grid (cell
+            class = channel 1 - channel 0 > grid_threshold, cells row by row): the same checksum as lib_symbex's
+            symbex_bool_grid_checksum, so "equal to the simulation" on the board covers every cell
 The compiled C is checked on this PC, with ESP-NN's reference (ANSI) kernels, against the integer simulation: 100 %.
 """
 import glob
@@ -31,6 +34,12 @@ import numpy as np
 from lowbit.quantize import ADD_LEFT_SHIFT, pad4, quantize_input, run_integer
 
 SCRATCH = 8192                     # bytes of unpacked int8 weights per kernel call (weights in flash, INT4 / INT2)
+# activation buffers above this many bytes go on the heap (malloc once in lb_setup), not in .bss: the S3's static DRAM
+# segment did not hold FOMO's 303 KB (Dec 14, 2026). Such big-map models also run a layer whose int8 weights fit in
+# WHOLE_LAYER bytes in one kernel call (no LB_TMP copy of its 48x48 map: 216 + 72 KB did not fit the S3's heap either).
+# Smaller models keep their static buffers and chunks unchanged.
+HEAP_BUFFERS = 160 * 1024
+WHOLE_LAYER = 4 * SCRATCH
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 
@@ -165,7 +174,17 @@ def _lut_c(bits):
             + "".join("    {" + ", ".join(map(str, r)) + "},\n" for r in rows) + "};\n\n")
 
 
-def write_header(layers, in_shape, path, bits):
+def grid_checksums(out, threshold):
+    """the checksum the C returns for a per-cell 2-channel output (N, 2, H, W) of run_integer: FNV-1a over the cell
+    classes (1 if channel 1 - channel 0 > threshold), row by row, 31 bits (compiler_core/export/boolean._grid_checksum)"""
+    cls = ((out[:, 1].astype(np.int64) - out[:, 0]) > threshold).reshape(len(out), -1).astype(np.uint64)
+    h = np.full(len(out), 2166136261, dtype=np.uint64)
+    for k in range(cls.shape[1]):
+        h = ((h ^ cls[:, k]) * np.uint64(16777619)) & np.uint64(0xFFFFFFFF)
+    return (h & np.uint64(0x7FFFFFFF)).astype(np.int64)
+
+
+def write_header(layers, in_shape, path, bits, grid_threshold=None):
     n_buf = []
     steps = plan(layers, in_shape, n_buf)
     n_buf = n_buf[0]
@@ -183,6 +202,7 @@ def write_header(layers, in_shape, path, bits):
                 "/* packed INT4 / INT2 codes stay in flash in both modes (RAM mode: unpacked copies in RAM) */\n"
                 "#if LOWBIT_BITS == 8\n#define LOWBIT_WROM SYMBEX_ROM\n#else\n#define LOWBIT_WROM const\n#endif\n\n")
         chunk_max, tmp_max = 1, 1
+        heap = n_buf * widest > HEAP_BUFFERS
         for i, s in enumerate(steps):
             if s["op"] not in ("conv", "linear"):
                 continue
@@ -196,15 +216,20 @@ def write_header(layers, in_shape, path, bits):
             flash += len(rows) * row_bytes + 4 * len(L["bias"]) + 8 * len(L["mult"])
             s["row_len"], s["row_bytes"] = Wc.shape[1], row_bytes
             s["chunk"] = max(1, min(len(Wc), SCRATCH // Wc.shape[1]))
+            if heap and Wc.size <= WHOLE_LAYER:
+                s["chunk"] = len(Wc)
             f.write(f"#ifdef LOWBIT_WEIGHTS_RAM\n#define LB_CHUNK{i} {len(Wc)}     /* unpacked once: one kernel call */\n"
                     f"#else\n#define LB_CHUNK{i} {s['chunk']}\n#endif\n")
             chunk_max = max(chunk_max, s["chunk"] * Wc.shape[1])
-            if s["op"] == "conv":
+            if s["op"] == "conv" and (not heap or s["chunk"] < len(Wc)):   # heap models: only split layers use LB_TMP
                 tmp_max = max(tmp_max, s["Ho"] * s["Wo"] * s["chunk"])
-        f.write(f"\nstatic int8_t LB_ACT[{n_buf}][{widest}] __attribute__((aligned(16)));\n"
-                f"static int8_t LB_W[{chunk_max}] __attribute__((aligned(16)));\n"
-                f"static int8_t LB_TMP[{tmp_max}] __attribute__((aligned(16)));\n"
-                "static int lb_ready;\n#ifdef LOWBIT_WEIGHTS_RAM\n"
+        f.write((f"\nstatic int8_t* LB_ACT[{n_buf}];     /* on the heap: lb_setup (too big for static DRAM) */\n"
+                 f"static int8_t LB_W[{chunk_max}] __attribute__((aligned(16)));\n"
+                 f"static int8_t* LB_TMP;\n" if heap else
+                 f"\nstatic int8_t LB_ACT[{n_buf}][{widest}] __attribute__((aligned(16)));\n"
+                 f"static int8_t LB_W[{chunk_max}] __attribute__((aligned(16)));\n"
+                 f"static int8_t LB_TMP[{tmp_max}] __attribute__((aligned(16)));\n")
+                + "static int lb_ready;\n#ifdef LOWBIT_WEIGHTS_RAM\n"
                 f"static int8_t* LB_RAM[{len(steps)}];\n#endif\n\n"
                 + _lut_c(bits) +
                 "static void lb_unpack(const uint8_t* src, int n, int8_t* dst) {     /* n codes */\n"
@@ -221,6 +246,10 @@ def write_header(layers, in_shape, path, bits):
                 "    return LB_W;\n#endif\n}\n\n")
         # one-time setup: conv scratch, RAM copies of the weights
         f.write("static void lb_setup(void) {\n    int scratch = 0;\n")
+        if heap:
+            f.write(f"    for (int k = 0; k < {n_buf}; k++) LB_ACT[k] = (int8_t*)aligned_alloc(16, {(widest + 15) // 16 * 16});\n"
+                    f"    LB_TMP = (int8_t*)aligned_alloc(16, {(tmp_max + 15) // 16 * 16});\n"
+                    f"    for (int k = 0; k < {n_buf}; k++) if (!LB_ACT[k]) abort();\n    if (!LB_TMP) abort();\n")
         for i, s in enumerate(steps):
             if s["op"] == "conv":
                 f.write(f"    {{ data_dims_t in = {{{s['W']}, {s['H']}, {s['C']}, 1}}, fl = {{{s['k'][1]}, {s['k'][0]}, {s['C']}, 1}},\n"
@@ -300,8 +329,17 @@ def write_header(layers, in_shape, path, bits):
                 f.write(f"    lb_step{i}(x, LB_ACT[{s['dst']}]);\n")
             f.write(f"    x = LB_ACT[{s['dst']}];\n    SYMBEX_MARK({i + 1});\n")
             cur = s["dst"]
-        f.write("    int best = 0;\n    for (int c = 1; c < SYMBEX_MLP_N_CLASSES; c++) if (x[c] > x[best]) best = c;\n"
-                "    return best;\n}\n#endif\n")
+        if grid_threshold is None:
+            f.write("    int best = 0;\n    for (int c = 1; c < SYMBEX_MLP_N_CLASSES; c++) if (x[c] > x[best]) best = c;\n"
+                    "    return best;\n}\n#endif\n")
+        else:                                          # per-cell detector: NHWC, 2 channels per cell
+            if n_cls % 2:
+                raise SystemExit("[X] lowbit: grid_threshold needs a 2-channel per-cell output")
+            f.write(f"    uint32_t h = 2166136261u;     /* FNV-1a over the cell classes, row by row */\n"
+                    f"    for (int j = 0; j < {n_cls // 2}; j++) {{\n"
+                    f"        int v = ((int)x[2 * j + 1] - (int)x[2 * j]) > {int(grid_threshold)};\n"
+                    "        h = (h ^ (uint32_t)v) * 16777619u;\n    }\n"
+                    "    return (int)(h & 0x7FFFFFFFu);\n}\n#endif\n")
     return dict(flash_bytes=flash, ram_buffers=n_buf * widest + chunk_max + tmp_max, steps=names)
 
 
@@ -360,21 +398,26 @@ def check_c(header, x_bytes, expected, extra_flags=()):
     return equal, f"C (ESP-NN reference kernels) == integer simulation: {equal}/{len(expected)}"
 
 
-def export_folder(layers, x_float, y, out_dir, meta=None):
-    """header + validation files + export.json in out_dir; the C checked on the PC (weights in flash and in RAM)"""
+def export_folder(layers, x_float, y, out_dir, meta=None, grid_threshold=None):
+    """header + validation files + export.json in out_dir; the C checked on the PC (weights in flash and in RAM).
+    grid_threshold: a per-cell 2-channel detector (FOMO): the C returns the grid checksum, y are the expected
+    checksums too (the board's "accuracy" is then meaningless: only the equality counts)"""
     sys.path.insert(0, os.path.join(REPO, "tools"))
     from compiler_core.export.dense import save_validation
     os.makedirs(out_dir, exist_ok=True)
     x_float = np.asarray(x_float)
     bits = next(c["bits"] for c in layers if "bits" in c)
-    sim = run_integer(layers, quantize_input(layers, x_float)).reshape(len(x_float), -1).argmax(1)
+    out = np.concatenate([run_integer(layers, quantize_input(layers, x_float[i:i + 100]))      # chunks: big maps
+                          for i in range(0, len(x_float), 100)])
+    sim = (out.reshape(len(x_float), -1).argmax(1) if grid_threshold is None else grid_checksums(out, grid_threshold))
     xb = input_bytes(layers, x_float)
     header = os.path.join(out_dir, "model_symbex.h")
-    info = write_header(layers, x_float.shape[1:], header, bits)
+    info = write_header(layers, x_float.shape[1:], header, bits, grid_threshold)
     eq_flash, msg = check_c(header, xb, sim)
     eq_ram, msg_ram = check_c(header, xb, sim, ["-DSYMBEX_ROM="])
     save_validation(out_dir, xb, y, sim)
     res = dict(meta or {}, bits=bits, n=len(xb), acc_integer=100 * float((sim == np.asarray(y)).mean()),
+               **({} if grid_threshold is None else dict(grid_threshold=int(grid_threshold))),
                c_exactness=None if eq_flash is None else 100 * eq_flash / len(xb),
                c_exactness_ram=None if eq_ram is None else 100 * eq_ram / len(xb),
                arithmetic=f"INT{bits}: ESP-NN multiply-accumulate (int8 activations, per-channel fixed-point "

@@ -19,14 +19,65 @@ test (4,952 images, 4,528 persons). Score: precision, recall and F1 of the detec
 person whose center is within 1.5 cells). Each model gets its own decision threshold, calibrated on 1,000 training images
 kept out of the training, chosen at random with a fixed seed (`model.SPLIT_SEED`): the same images for every model and
 seed, binary and INT8. On the chip the binary threshold costs nothing (it is folded into the integer bias of the head).
-The binary detector and the INT8 reference have been retrained on this split (binary measured on the classic ESP32,
-INT8 F1 on the PC: [below](#retrained-on-the-current-split-classic-esp32)); the ESP32-S3 and Pico 2 results and the
-sizing study are still from the previous split (the last 1,000 training images, all from VOC 2012).
+Every method of the [December 2026 results](#results-december-2026-every-method-on-the-current-split) is trained
+on this split; the [earlier results](#earlier-results-october-november-2026), the Pico 2 numbers and the sizing study
+come from the previous one (the last 1,000 training images, all from VOC 2012).
 
-## Results (ESP32-S3, 240 MHz)
+## Results, December 2026: every method on the current split
+
+**The rule, fixed before any test score was read.** One shape, 32-32-128 channels / 1-2-2 blocks (the binary sizing
+below), for every method. Every network starts from the same recipe and seeds (42, 43, 44): person weight 40,
+100 epochs. The binary detector uses `fomo_train.py`. The FP32 network uses `fomo_train.py --fp32` (PyTorch, GPU).
+INT8 TFLite and ESP-DL quantize that FP32 network after training. INT8 / INT4 / INT2 QAT start from it with
+tools/lowbit's recipe (15 epochs, labels only: the FP32 network is ours, so no distillation). Each model's decision
+threshold is chosen on the 1,000 validation images; nothing is chosen on the test images, and each model's test F1
+is scored once. Weights in flash on every chip; weights in RAM only for the main comparison (SYMBEX and INT8 TFLite).
+INT4 / INT2 in RAM are not run: ESP-NN unpacks them to int8, so they would take INT8's time.
+
+| ESP32-S3, 240 MHz | F1, test (3 seeds) | Weights | RAM | Weights in flash | Weights in RAM | Same as its PC model |
+|---|---|---|---|---|---|---|
+| FP32 (PyTorch) | 30.33 ± 0.43 % | — | — | not measured | — | — |
+| **SYMBEX binary** (standard engine) | **30.17 ± 0.56 %** | **41.2 KB** | **79 KB** | **126.35 ± 0.00 ms** | 123.89 ± 0.00 ms (120 KB) | **100 %**, 3 seeds |
+| INT8 TFLite Micro | 30.22 ± 0.71 % | 237.1 KB | 229 KB (arena) | 126.58 ± 0.00 ms | does not fit | 100 % (all 288 outputs) |
+| ESP-DL INT8 | 30.11 ± 0.28 % | 236 KB | 219 KB | **60.35 ± 0.23 ms** | not run (rule) | 100 % (48 images) |
+| INT8 QAT (tools/lowbit) | 30.27 ± 0.58 % | 219.5 KB | — | 125.44 ms (seed 42) | not run (rule) | 100 % |
+| INT4 QAT | 30.04 ± 0.81 % | 113.0 KB | — | 119.71 ms (seed 42) | not run (rule) | 100 % |
+| INT2 QAT | 7.34 ± 12.35 % | 59.7 KB | — | 123.43 ms (seed 42) | not run (rule) | 100 % |
+
+| Classic ESP32, 240 MHz, no PSRAM | Weights in flash | Weights in RAM |
+|---|---|---|
+| **SYMBEX binary** (lut16 counting) | **226.32 ± 0.02 ms** (143 KB of RAM), 100 % equal | 210.74 ± 0.02 ms (184 KB), 100 % equal |
+| INT8 TFLite Micro | does not fit: the static RAM overflows by 97,224 bytes (230 KB arena) | does not fit |
+| ESP-DL INT8 | does not fit: it asks for 198 KB of internal RAM, the largest free block is 120 KB | — |
+| INT8 / INT4 / INT2 (tools/lowbit) | does not fit: the activation buffers (3 × 72 KB for the 48 × 48 × 32 map) fail to allocate at start | — |
+
+What this shows:
+
+- **Accuracy: a tie.** SYMBEX binary, FP32, INT8 TFLite, ESP-DL and INT8 / INT4 QAT all land at 30.0-30.3 % F1, within one
+  seed spread of each other. Binarization costs nothing measurable on this task.
+- **Memory: SYMBEX is the smallest working detector.** 5.7× less flash than INT8 TFLite and 2.7× less RAM than its arena.
+  On the classic ESP32 it is the only method that fits.
+- **Speed on the S3: SYMBEX ties TFLite Micro, and ESP-DL is 2.1× faster than both.** In November TFLite took 256.9 ms with
+  an older model and library build; with the current libraries it takes 126.58 ms (the cause was not isolated). SYMBEX
+  runs FOMO on its standard engine; the vertical engine, the fast one for ResNet-8, has not been tried on FOMO yet.
+- **INT2 collapses.** Seed 42 reaches 21.6 %, seeds 43 and 44 fall to 0.3 % and 0.1 % (no person detected): with tools/lowbit's
+  15-epoch recipe INT2 fails on FOMO. The best INT2 without training (post-training quantization with an MSE fit):
+  15.84 ± 1.40 %. Its chip time uses seed 42, the one that did not collapse.
+
+Notes. The low-bit rungs run on the chip with seed 42 only: their time does not depend on the weight values (the same
+layers and sizes for every seed). ESP-DL's time is the median over 48 test images per seed; the other times are over 1,000.
+FP32 on the chips is not measured yet. Libraries: esp-tflite-micro 1.4.1, ESP-NN 1.6.0, ESP-DL 3.3.16 (esp-ppq 1.3.16),
+ESP-IDF 6.1.0 through espressif32 7.1.3. The newer esp-tflite-micro 1.4.4 and ESP-DL 3.3.17, checked on
+`../cnn_cifar_resnet8`, changed the time by less than 1 %. Files: `results/<board>/symbex_seeds_*_dec14.json`,
+`results/<pc|s3>/tflite_*_pt.json` (INT8 from the PyTorch FP32 network), `results/<pc|s3>/espdl_*`,
+`results/pc/fp32_pc_*_pt.json`, `results/studies/lowbit.json`, `results/s3/lowbit_esp_nn_s3_flash.json`.
+
+## Earlier results (October-November 2026)
+
+### ESP32-S3, 240 MHz
 
 Models of the previous split; the current split, on the classic ESP32:
-[below](#retrained-on-the-current-split-classic-esp32).
+[below](#retrained-on-the-current-split-classic-esp32-november).
 
 | | Original shape (32-64-128) | | **Resized for binary (32-32-128)** | |
 |---|---|---|---|---|
@@ -66,7 +117,7 @@ limit is the task, the same for every precision.
 32-32-128 runs in **338.5 ms** on the Hazard3 RISC-V cores (native popcount, 79 KB of RAM) and **416.4 ms** on the
 Cortex-M33 (64 KB counting table, 143 KB). TFLite INT8 on the Pico 2 (CMSIS-NN on the M33) is not measured yet.
 
-### Retrained on the current split (classic ESP32)
+### Retrained on the current split (classic ESP32, November)
 
 Both shapes trained again from scratch with the fixed split (`model.SPLIT_SEED`), seeds 42, 43 and 44, the same recipe
 (person weight 40, 100 epochs), on a CPU (PyTorch 2.14.1, 16 threads; the previous models were trained on a GPU), and
@@ -172,6 +223,11 @@ python fomo_symbex.py --channels 32-32-128 --seeds 3 --board pico2_riscv --port 
 python fomo_symbex.py --channels 32-32-128 --seeds 3 --board pico2_arm --port /dev/ttyACM0               # Pico 2 (M33)
 python fomo_tflite.py --channels 32-32-128 --blocks 1-2-2 --board s3 --port /dev/ttyUSB0
 python fomo_train.py --fp32 --channels 32-64-128 --blocks 1-2-2    # the floating-point reference
+python fomo_train.py --fp32 --channels 32-32-128 --blocks 1-2-2 --weight 40 --epochs 100 --seed 42   # Dec 2026 FP32 (and 43, 44)
+python fomo_tflite.py --from-torch runs/fp32_c32-32-128_b1-2-2_w40_e100_s42 --board s3 --port /dev/ttyACM1 --usb --images 1000
+python fomo_espdl.py --ppq-python <esp-ppq python> --seed 42 --board s3 --port /dev/ttyACM1 --usb --weights flash --images 48
+python fomo_lowbit.py ; python fomo_lowbit.py --chip-only --board s3 --port /dev/ttyACM1 --usb --weights flash
+python fomo_symbex.py --channels 32-32-128 --seeds 3 --board s3 --summary --popcount swar --tag dec14   # summary of measured runs
 python fomo_sizing.py --phase depth ; python fomo_sizing.py --phase width
 ```
 
@@ -184,6 +240,8 @@ python fomo_sizing.py --phase depth ; python fomo_sizing.py --phase width
 | `fomo_symbex.py` | train + export + measure on the board, per seed; summary in `results/<board>/symbex_seeds_<board>_<popcount>[_ram]_<name>.json` |
 | `fomo_tflite.py` | the same architecture in Keras → INT8 → TFLite Micro on the boards (`results/<pc|board>/tflite_*`) |
 | `fomo_sizing.py` | the sizing study (`results/sizing/fomo_sizing.json`) |
+| `fomo_espdl.py` | the FP32 network → ESP-DL INT8 (esp-ppq) → the boards (`results/<pc|board>/espdl_*`) |
+| `fomo_lowbit.py` | INT8 / INT4 / INT2 QAT from the FP32 network (tools/lowbit) and their C on ESP-NN on the boards |
 
 ## Future work
 
