@@ -11,6 +11,7 @@
 #include <stdint.h>                          /* SIZE_MAX */
 #include <string.h>
 #include "layers/conv/symbex_bool_vertical.h"
+#include "layers/conv/symbex_bool1d.h"
 #include "hal/symbex_hal.h"                  /* SYMBEX_FAST_CODE */
 
 #if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(SYMBEX_HAL_TEST_NO_PIE)
@@ -867,4 +868,175 @@ SYMBEX_FAST_CODE void symbex_bool_vstem_i8(const struct SymbexBoolNet* net, cons
             if (s->out_ch - g * 32 <= 16) transpose32_lo16(a); else transpose32(a);
             for (uint32_t j = 0; j < 32 && g * 32 + j < s->out_ch; j++) PLANE(out, ps, g * 32 + j)[i] = a[j];
         }
+}
+
+/* ================= the 1D layer (symbex_bool1d.h: symbex_bool1d_conv_vertical) =================
+   Moved here from benchmarks/experiments/vertical1d (Dec 2026): it shares the counting above. */
+/* the stream bits [bit, bit + n) (n <= 32), least significant first; reads one word past them at most */
+static inline uint32_t stream_bits(const uint32_t* s, uint32_t bit, int n) {
+    const uint32_t* p = s + (bit >> 5);
+    const uint32_t sh = bit & 31;
+    const uint32_t w = sh ? (p[0] >> sh) | (p[1] << (32 - sh)) : p[0];
+    return n == 32 ? w : w & ((1u << n) - 1u);
+}
+/* bits 0, 4, 8, ... 28 of x -> bits 0..7 */
+static inline uint32_t pack4(uint32_t x) {
+    x &= 0x11111111u;
+    x = (x | (x >> 3)) & 0x03030303u;
+    x = (x | (x >> 6)) & 0x000F000Fu;
+    return (x | (x >> 12)) & 0xFFu;
+}
+
+int symbex_bool1d_vertical_runs(const struct SymbexBool1D* L) {
+    return L && L->weights != NULL && L->weights_i8 == NULL && L->stride == 1 && L->kernel >= 1 && L->in_ch >= 1
+           && L->out_ch >= 1 && L->pool >= 1 && L->kernel * L->in_ch <= SYMBEX_BOOL1D_VERTICAL_MAX_N;
+}
+
+SYMBEX_FAST_CODE int symbex_bool1d_conv_vertical(const struct SymbexBool1D* L, const uint32_t* in, uint32_t* out,
+                                                 uint32_t* work) {
+    if (!symbex_bool1d_vertical_runs(L)) return -1;
+    const int cin = L->in_ch, cout = L->out_ch, kq = L->kernel, pool = L->pool, n = kq * cin, K8 = SYMBEX_BOOL1D_V_K8(n);
+    const int in_len = L->in_len, out_len = L->out_len, steps = out_len * pool, tiles = SYMBEX_BOOL1D_V_TILES(steps);
+    const int PW = SYMBEX_BOOL1D_V_PW(in_len, kq, steps);
+    const int pow2 = pool <= 32 && (pool & (pool - 1)) == 0;
+    /* carve the work block (the order of SYMBEX_BOOL1D_VERTICAL_WORDS) */
+    uint32_t* LTW = work;                                /* the list table first: the same place for every layer */
+    ListByte* lt = (ListByte*)LTW;
+    if (LTW[1280] != 0x56314431u) { list_table(lt); LTW[1280] = 0x56314431u; }
+    uint32_t* CP = work + 1284;
+    vplane_t* X = (vplane_t*)(CP + (size_t)cin * PW);
+    vplane_t* BA = X + K8;
+    vplane_t* BB = BA + K8 / 8 + 8;
+    vplane_t* CB = BB + K8 / 8 + 8;                     /* CB[0] = 0 (zeroed below, never written): CB = 2 count */
+    vplane_t* PXB = CB + 16;
+    vplane_t* AP = PXB + 16;                            /* 2048 - pcx */
+    vplane_t* BT = AP + EP;                         /* 2048 - E */
+    vplane_t* PO = BT + EP;                         /* one output plane */
+    uint32_t* OUTP = (uint32_t*)(PO + 1);                /* pooled output planes: cout x tiles x 4 words */
+    uint16_t* LIST = (uint16_t*)(OUTP + (size_t)cout * tiles * 4);
+    struct VCount S = {.ba = BA, .bb = BB};
+
+    /* 1. channel planes: bit t of plane c = stream bit t * cin + c (bits past in_len stay 0) */
+    memset(CP, 0, (size_t)cin * PW * 4);
+    if ((cin & 31) == 0) {
+        const int sw = cin / 32;
+        uint32_t a[32];
+        for (int b = 0; b * 32 < in_len; b++)
+            for (int cw = 0; cw < sw; cw++) {
+                for (int i = 0; i < 32; i++) a[i] = b * 32 + i < in_len ? in[(size_t)(b * 32 + i) * sw + cw] : 0;
+                transpose32(a);
+                for (int c = 0; c < 32; c++) CP[(size_t)(cw * 32 + c) * PW + b] = a[c];
+            }
+    } else {
+        for (int t = 0; t < in_len; t++)
+            for (int c0 = 0; c0 < cin; c0 += 32) {
+                const int m = cin - c0 < 32 ? cin - c0 : 32;
+                for (uint32_t v = stream_bits(in, (uint32_t)t * cin + c0, m); v; v &= v - 1) {
+                    const int c = c0 + __builtin_ctz(v);
+                    CP[(size_t)c * PW + (t >> 5)] |= 1u << (t & 31);
+                }
+            }
+    }
+    if (!pow2) memset(out, 0, (((size_t)out_len * cout + 31) / 32 + 1) * 4);
+    zero_planes(X + n, K8 - n);                      /* the planes past n and the zero plane of the lists */
+    zero_planes(CB, 1);                              /* other layers may share the block */
+    const ListByte* ltc = lt;
+    for (int t = 0; t < tiles; t++) {
+        const int t0 = t * 128;
+        /* 2. the shifted planes of this tile: plane k * cin + c = channel c at steps t0 + k .. t0 + k + 127 */
+        for (int k = 0; k < kq; k++) {
+            const int off = t0 + k, wi = off >> 5, sh = off & 31;
+            for (int c = 0; c < cin; c++) {
+                const uint32_t* p = CP + (size_t)c * PW + wi;
+                uint32_t* d = X[k * cin + c].w;
+                if (sh == 0) { d[0] = p[0]; d[1] = p[1]; d[2] = p[2]; d[3] = p[3]; }
+                else {
+                    const int r = 32 - sh;
+                    d[0] = (p[0] >> sh) | (p[1] << r); d[1] = (p[1] >> sh) | (p[2] << r);
+                    d[2] = (p[2] >> sh) | (p[3] << r); d[3] = (p[3] >> sh) | (p[4] << r);
+                }
+            }
+        }
+        /* 3. pcx, kept as 2048 - pcx = ~pcx + 1 with bit 11 flipped */
+        zero3(&S); hs_contig(&S, X, K8 / 8, BA); count_finish(&S, K8 / 8, PXB, EP);
+        for (int w = 0; w < 4; w++) {
+            uint32_t c = ~0u;
+            for (int i = 0; i < EP; i++) {
+                const uint32_t a = ~PXB[i].w[w], s = a ^ c;
+                c &= a;
+                AP[i].w[w] = i == EP - 1 ? ~s : s;
+            }
+        }
+        /* 4. every output channel: its list, count, threshold, pool */
+        for (int o = 0; o < cout; o++) {
+            uint32_t start;
+            const int cnt = make_list(L->weights + (size_t)o * L->row_words, SYMBEX_BOOL1D_V_KR(n), ltc, LIST + 1, &start);
+            const int n8 = (cnt + 7) & ~7;
+            int64_t thr = L->thresholds[o];
+            if (thr < -n) thr = -n;
+            if (thr > n + 1) thr = n + 1;
+            int64_t e = (thr + 2 * cnt - n + 1) >> 1;
+            if (e < -n) e = -n;
+            if (e > n + 1) e = n + 1;
+            const uint32_t B = (uint32_t)(2048 - e);
+            for (int i = 0; i < EP; i++) {
+                const uint32_t m = 0u - ((B >> i) & 1u);
+                BT[i].w[0] = m; BT[i].w[1] = m; BT[i].w[2] = m; BT[i].w[3] = m;
+            }
+            zero3(&S);
+            if (n8) hs_gather(&S, (const uint8_t*)X + start, LIST + 1, n8 / 8, BA);
+            count_finish(&S, cnt >= 8 ? n8 / 8 : 0, CB + 1, EP - 1);
+            epilogue3(AP, BT, CB, PO);
+            if (pow2) {
+                /* OR of `pool` lanes at the lanes that are multiples of pool, packed: 128 / pool bits per tile */
+                uint32_t* op = OUTP + ((size_t)o * tiles + t) * 4;
+                if (pool == 1) { op[0] = PO->w[0]; op[1] = PO->w[1]; op[2] = PO->w[2]; op[3] = PO->w[3]; }
+                else if (pool == 4) {
+                    uint32_t y[4];
+                    for (int w = 0; w < 4; w++) { uint32_t v = PO->w[w]; v |= v >> 1; v |= v >> 2; y[w] = pack4(v); }
+                    op[0] = y[0] | (y[1] << 8) | (y[2] << 16) | (y[3] << 24);
+                } else {
+                    const int per = 32 / pool;                 /* pooled bits per word: 128 / pool <= 64 per tile */
+                    op[0] = 0; op[1] = 0;
+                    for (int w = 0; w < 4; w++) {
+                        uint32_t v = PO->w[w];
+                        for (int s = 1; s < pool; s <<= 1) v |= v >> s;
+                        for (int i = 0; i < per; i++)
+                            if ((v >> (i * pool)) & 1u) { const int b = w * per + i; op[b >> 5] |= 1u << (b & 31); }
+                    }
+                }
+            } else {
+                for (int l = 0; l < 128 && t0 + l < steps; l++)
+                    if ((PO->w[l >> 5] >> (l & 31)) & 1u) {
+                        const uint32_t i = (uint32_t)((t0 + l) / pool) * cout + o;
+                        out[i >> 5] |= 1u << (i & 31);
+                    }
+            }
+        }
+    }
+    if (!pow2) return 0;
+    /* 5. the pooled planes back into the time-major stream: bit q * cout + o, q < out_len */
+    const int per_tile = 128 / pool;                                       /* pooled bits per tile */
+    const size_t out_words = ((size_t)out_len * cout + 31) / 32 + 1;
+#define V1D_OUTBIT(o, q) ((OUTP[((size_t)(o) * tiles + (q) / per_tile) * 4 + ((q) % per_tile) / 32] >> ((q) % per_tile % 32)) & 1u)
+    if ((cout & 31) == 0 && per_tile % 32 == 0) {
+        const int sw = cout / 32;
+        uint32_t a[32];
+        for (int b = 0; b * 32 < out_len; b++) {
+            const int q0 = b * 32, tile = q0 / per_tile, wq = (q0 % per_tile) / 32;
+            for (int cw = 0; cw < sw; cw++) {
+                for (int c = 0; c < 32; c++) a[c] = OUTP[((size_t)(cw * 32 + c) * tiles + tile) * 4 + wq];
+                transpose32(a);
+                for (int i = 0; i < 32 && q0 + i < out_len; i++) out[(size_t)(q0 + i) * sw + cw] = a[i];
+            }
+        }
+        out[out_words - 1] = 0;
+    } else {
+        memset(out, 0, out_words * 4);
+        for (int q = 0; q < out_len; q++)
+            for (int o = 0; o < cout; o++)
+                if (V1D_OUTBIT(o, q)) { const uint32_t i = (uint32_t)q * cout + o; out[i >> 5] |= 1u << (i & 31); }
+    }
+#undef V1D_OUTBIT
+    return 0;
 }

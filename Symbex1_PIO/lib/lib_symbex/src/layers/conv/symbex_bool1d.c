@@ -405,12 +405,21 @@ void symbex_bool1d_conv_u8(const struct SymbexBool1D* L, const uint8_t* in, uint
 #endif
     if (L->weights_i8) {
 #if defined(CONFIG_IDF_TARGET_ESP32S3)
-        conv_u8_i8_pie(L, in, out, workspace, scratch);
+        if (symbex_s8_conv1d_bits(in, L->in_len, L->in_ch, L->kernel, L->stride, L->pool, L->out_len, L->weights_i8,
+                                  L->thresholds, L->out_ch, out) != 0)   /* 16 channels per instruction, else rows */
+            conv_u8_i8_pie(L, in, out, workspace, scratch);
 #else
         conv_u8_i8(L, in, out);
 #endif
         return;
     }
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+    /* the 1-bit weights as +1 / -1 int8 lanes, 16 output channels per instruction (the short first-layer windows,
+       9-48 taps, fill only part of a 128-bit bit plane); refused (n > 48, 20-bit check): the bit planes below */
+    if (symbex_s8_conv1d_bits_pm1(in, L->in_len, L->in_ch, L->kernel, L->stride, L->pool, L->out_len, L->weights,
+                                  L->row_words, L->thresholds, L->out_ch, out) == 0)
+        return;
+#endif
 #if defined(BOOL1D_INLINE)
     conv_u8_planes(L, in, out, (uint32_t*)workspace);
     (void)scratch;

@@ -15,7 +15,9 @@ Rungs (median ms, mean ± sample std over the seeds found; "-" when not measured
     bits        SYMBEX, all binary, first layer as bit planes
     ±1 bytes    SYMBEX, all binary, first-layer weights as +1 / -1 bytes (only measured on the December library for HAR)
     int8 first  SYMBEX with an int8 first layer
-SYMBEX results are the December library: chip_*_mac16.json (ESP32 MAC16 first layer) when present, else *_dec13.json.
+    vertical    SYMBEX vertical 1D engine (S3 only, weights in flash, *_vertical_v1d.json): bits / int8 first
+SYMBEX results are the December library: chip_*_v1d.json (library with the vertical 1D engine, Dec 13), else *_pie1d.json
+(S3 PIE 1D int8 first layer), else *_mac16.json (ESP32 MAC16 first layer), else *_dec13.json.
 Every SYMBEX run must be 100 % equal to the simulation and every TFLite run equal to the PC interpreter; others are
 flagged with [X].
 """
@@ -100,14 +102,14 @@ def qat(res, chip, net, sfx):
     return out
 
 
-def symbex(res, chip, net, sfx, kind, weights):
-    """SYMBEX medians over the seeds, December library only"""
+def symbex(res, chip, net, sfx, kind, weights, engine=""):
+    """SYMBEX medians over the seeds, December library only; engine "_vertical" reads the vertical 1D engine"""
     out = []
     for seed in SEEDS:
         folder = {"bits": f"{net}_binary_e100_s{seed}{sfx}", "bytes": f"{net}_binary_e100_s{seed}_bytes",
                   "int8": f"{net}_int8_e100_s{seed}{sfx}"}[kind]
-        base = os.path.join(res, chip, folder, f"chip_{chip}_{POPCOUNT[chip][weights]}_{weights}_mask")
-        for tag in ("_mac16", "_dec13"):
+        base = os.path.join(res, chip, folder, f"chip_{chip}_{POPCOUNT[chip][weights]}_{weights}_mask{engine}")
+        for tag in (("_v1d",) if engine else ("_v1d", "_pie1d", "_mac16", "_dec13")):
             d = load(base + tag + ".json")
             if d:
                 if d["equal_simulation"] < 100.0:
@@ -127,7 +129,9 @@ def table(bench, weights):
         cols = ["Network"] + (["FP32"] if weights == "flash" else []) + ["TFLite INT8"]
         if weights == "flash" and esp:
             cols += ["ESP-DL", "QAT INT8 (s42)", "QAT INT4 (s42)", "QAT INT2 (s42)"]
-        cols += ["SYMBEX bits", "±1 bytes", "int8 first", "best SYMBEX vs TFLite INT8"]
+        vert = chip == "s3" and weights == "flash"
+        cols += ["SYMBEX bits", "±1 bytes", "int8 first"] + (["vertical bits", "vertical int8 first"] if vert else [])
+        cols += ["best SYMBEX vs TFLite INT8"]
         print(f"\n### {label}, weights in {weights} (median ms)\n")
         print("| " + " | ".join(cols) + " |")
         print("|" + "---|" * len(cols))
@@ -144,6 +148,11 @@ def table(bench, weights):
             best = []
             for kind in ("bits", "bytes", "int8"):
                 s, m = stat(symbex(res, chip, net, b["sfx"], kind, weights))
+                row.append(s)
+                if m is not None:
+                    best.append(m)
+            for kind in (("bits", "int8") if vert else ()):
+                s, m = stat(symbex(res, chip, net, b["sfx"], kind, weights, "_vertical"))
                 row.append(s)
                 if m is not None:
                     best.append(m)

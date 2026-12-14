@@ -78,18 +78,22 @@ def main():
     print(f"    header     : {header}  ({flash / 1024:.2f} KB of weights + thresholds, {ram / 1024:.2f} KB of buffers)")
     res.update(header=header, flash_bytes=flash, ram_buffers=ram, steps=steps, layers=shapes, images=n,
                first_bytes=args.first_bytes)
-    for native in (False, True):
-        equal, total, msg = bool1d.validate_c(header, LIB, x_u8, sim, native_popcount=native)
-        path = "inline two windows (-mpopcnt)" if native else "HAL row functions"
+    checks = [("exactness", False, False), ("exactness_native", True, False)]
+    if any(sh.get("vertical") for sh in shapes):         # layers on the vertical engine (-DSYMBEX_BOOL_VERTICAL)
+        checks.append(("exactness_vertical", False, True))
+    for key, native, vertical in checks:
+        equal, total, msg = bool1d.validate_c(header, LIB, x_u8, sim, native_popcount=native, vertical=vertical)
+        path = ("vertical engine (-DSYMBEX_BOOL_VERTICAL)" if vertical else
+                "inline two windows (-mpopcnt)" if native else "HAL row functions")
         if equal is None:
             print(f"    EXACTNESS  : not checked ({msg})")
         else:
             print(f"    EXACTNESS  : {100 * equal / total:.2f}%  of {total} beats, {path} (must be 100%) "
                   + ("OK" if equal == total else "[X]"))
-        res["exactness_native" if native else "exactness"] = None if equal is None else 100 * equal / total
+        res[key] = None if equal is None else 100 * equal / total
     json.dump(res, open(os.path.join(out, "export.json"), "w"), indent=1)
     print(f"    -> {os.path.join(out, 'export.json')}")
-    if any(res[k] != 100 for k in ("exactness", "exactness_native")):
+    if any(res[k] != 100 for k in ("exactness", "exactness_native", "exactness_vertical") if k in res):
         sys.exit("[X] the C header is not verified exact (100 %) against the integer simulation: do not use it on a chip")
 
 

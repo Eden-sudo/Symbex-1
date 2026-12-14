@@ -140,6 +140,20 @@ int symbex_s8_stem3_bits(const uint8_t* img, int in_h, int in_w, int stride, int
    SYMBEX_S8_STEM3_MAX_W, or the 20-bit check above). Stack: 3 image rows of 9 * in_w bytes + ~2 KB. */
 int symbex_s8_stem3_planes(const uint8_t* img, int in_h, int in_w, const int8_t* weights, int row_bytes,
                            const int32_t* thresholds, int out_ch, uint32_t* planes, int plane_stride);
+/* the 1D uint8 first layer with int8 weights (symbex_bool1d_conv_u8 with weights_i8), 16 output channels per
+   instruction: OR into out bit (t / pool) * out_ch + o, for every step t < out_len * pool, the bit
+   sum_{i < n} (in[t * stride * in_ch + i] - 128) * w[o * n + i] >= thresholds[o] - 128 * sum of w[o], n = kernel * in_ch
+   (= raw >= thresholds[o] with raw = sum of x * w). out must be cleared by the caller. 0 = done; -1 = nothing
+   written (n > SYMBEX_S8_CONV1D_MAX_TAPS, or the 20-bit check above). Stack: ~0.9 KB. */
+#define SYMBEX_S8_CONV1D_MAX_TAPS 48
+int symbex_s8_conv1d_bits(const uint8_t* in, int in_len, int in_ch, int kernel, int stride, int pool, int out_len,
+                          const int8_t* weights, const int32_t* thresholds, int out_ch, uint32_t* out);
+/* the same layer with 1-bit weights (symbex_bool1d_conv_u8 without weights_i8): weight i of row o = +1 where bit i of
+   rows + o * row_words is 1, -1 where it is 0, so raw = sum of x * (+1 / -1) as the bits path computes it. Same return
+   values and stack. */
+int symbex_s8_conv1d_bits_pm1(const uint8_t* in, int in_len, int in_ch, int kernel, int stride, int pool, int out_len,
+                              const uint32_t* rows, int row_words, const int32_t* thresholds, int out_ch,
+                              uint32_t* out);
 #endif
 
 #if defined(CONFIG_IDF_TARGET_ESP32)

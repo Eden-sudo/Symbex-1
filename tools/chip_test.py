@@ -83,7 +83,8 @@ def main():
                     help="fully binary conv headers: auto (default) = vertical on the ESP32-S3 when the header carries it, "
                          "standard elsewhere; the standard engine or the vertical one (fastest on the ESP32-S3); "
                          "vertical_prepared: its lists and thresholds prepared in RAM (more RAM, faster); "
-                         "vertical_compact: lists prepared, thresholds compact (about half that RAM)")
+                         "vertical_compact: lists prepared, thresholds compact (about half that RAM); "
+                         "1D headers (export/bool1d.py): vertical only, on their binary layers of enough steps")
     ap.add_argument("--code", choices=["flash", "ram"], default="flash",
                     help="where the engine's inner loops run (vertical engine): flash (default) or RAM (-DSYMBEX_CODE_IN_RAM)")
     ap.add_argument("--flash-config", choices=["default", "fast"], default="default",

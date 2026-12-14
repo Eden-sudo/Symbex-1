@@ -19,12 +19,14 @@ AUTO_VERTICAL_BOARDS = {"s3"}              # engine "auto": the vertical engine 
 
 def resolve_engine(engine, board, header_path):
     """engine "auto" -> "vertical" on the ESP32-S3 when the header carries the vertical engine (fully binary conv
-    networks it can run), else "standard"; any other engine is returned as it is."""
+    networks it can run, 2D or 1D), else "standard"; any other engine is returned as it is."""
     if engine != "auto":
         return engine
     with open(header_path) as f:
-        vertical = "symbex_bool_net_run_vertical" in f.read()
+        vertical = any(v in f.read() for v in VERTICAL_MARKS)
     return "vertical" if board in AUTO_VERTICAL_BOARDS and vertical else "standard"
+# a header carries the vertical engine: 2D networks (export/boolean.py), 1D layers (export/bool1d.py)
+VERTICAL_MARKS = ("symbex_bool_net_run_vertical", "symbex_bool1d_conv_vertical")
 RAM_CODE_SECTIONS = (".iram1.symbex", ".time_critical.symbex")   # SYMBEX_FAST_CODE with -DSYMBEX_CODE_IN_RAM
 
 
@@ -123,9 +125,12 @@ def generate_project(project_dir, header_path, lib_path, board, port, baud, popc
             if engine == "vertical_compact" and "SYMBEX_BOOL_VERTICAL_PREPARED_COMPACT" not in text:
                 raise ValueError("chip: --engine vertical_compact needs a header exported with the compact option "
                                  "(export again with the current CDT)")
-            if "symbex_bool_net_run_vertical" not in text:
+            if not any(v in text for v in VERTICAL_MARKS):
                 raise ValueError("chip: --engine vertical needs a fully binary conv header exported with vertical support "
-                                 "(export again with the current CDT; the header's #error says why a network has none)")
+                                 "(export again with the current CDT; the header's #error says why a network has none; "
+                                 "a 1D network has it when a binary layer has enough steps, export/bool1d.py)")
+            if engine != "vertical" and "symbex_bool_net_run_vertical" not in text:
+                raise ValueError(f"chip: --engine {engine} is for 2D networks; a 1D header runs --engine vertical")
         if board in AVR_BOARDS:
             raise ValueError("chip: the vertical engine is for 32-bit boards")
     extra = {"model_symbex.h": header_path}

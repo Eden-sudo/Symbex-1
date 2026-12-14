@@ -72,6 +72,35 @@ void symbex_bool1d_conv(const struct SymbexBool1D* layer, const uint32_t* in, ui
 void symbex_bool1d_conv_u8(const struct SymbexBool1D* layer, const uint8_t* in, uint32_t* out, uint8_t* workspace,
                            int32_t* scratch);
 
+/* ---- the vertical engine (symbex_bool_vertical.c, docs/en/vertical.md) for a binary layer ----
+   The same layer, input and output bits as symbex_bool1d_conv, the loops turned around: the input stream becomes
+   channel planes, then one plane per kernel tap and channel, 128 conv steps per 128-bit plane; per output channel the
+   planes of its weights that are 1 are added with carry-save adders (Harley-Seal), the threshold is a bit-sliced add,
+   the OR pool folds neighbouring lanes and the planes go back to the time-major stream. On the ESP32-S3 the counting
+   runs on PIE; elsewhere the same steps in portable C. Fastest on the S3 on long layers (HAR / ECG second convolution
+   2-4x, Dec 2026, benchmarks/experiments/vertical1d); a layer of a few steps uses few of the 128 lanes.
+   Runs: binary input (weights, no weights_i8), stride 1, kernel * in_ch <= SYMBEX_BOOL1D_VERTICAL_MAX_N; any channel
+   count, any pool (a power of two up to 32 is packed by lanes, others bit by bit).
+   work: SYMBEX_BOOL1D_VERTICAL_WORDS(...) words, 16-byte aligned, zeroed before the first call (static storage). The
+   layers of one network may share one block of the largest size: the list table (built on the first call) sits first,
+   the same place for all. Returns 0, or -1 (nothing written) for a layer it does not run. */
+#define SYMBEX_BOOL1D_VERTICAL_MAX_N 1016
+#define SYMBEX_BOOL1D_V_TILES(steps) (((steps) + 127) / 128)
+#define SYMBEX_BOOL1D_V_KR(n) (((n) + 7) / 8 * 8)                          /* n rounded up to 8: the zero plane */
+#define SYMBEX_BOOL1D_V_K8(n) (SYMBEX_BOOL1D_V_KR(n) + 8)                  /* planes per tile */
+#define SYMBEX_BOOL1D_V_PW(in_len, kernel, steps) \
+    (((((in_len) + SYMBEX_BOOL1D_V_TILES(steps) * 128 + (kernel) + 31) >> 5) + 2 + 3) & ~3)
+#define SYMBEX_BOOL1D_VERTICAL_WORDS(in_ch, out_ch, kernel, pool, in_len, out_len)                                \
+    (1280 + 4                                                     /* the list table and its flag: first, shared */ \
+     + (in_ch) * SYMBEX_BOOL1D_V_PW(in_len, kernel, (out_len) * (pool))             /* channel planes */          \
+     + SYMBEX_BOOL1D_V_K8((kernel) * (in_ch)) * 4                                   /* shifted planes, one tile */ \
+     + 2 * (SYMBEX_BOOL1D_V_K8((kernel) * (in_ch)) / 8 + 8) * 4                     /* eights, next level */      \
+     + (16 + 16 + 12 + 12 + 1) * 4                                  /* count, pcx, 2048 - pcx, 2048 - E, out */   \
+     + (out_ch) * SYMBEX_BOOL1D_V_TILES((out_len) * (pool)) * 4                     /* pooled output planes */    \
+     + ((SYMBEX_BOOL1D_V_K8((kernel) * (in_ch)) + 16) / 2 + 3) / 4 * 4)             /* the plane list */
+int symbex_bool1d_vertical_runs(const struct SymbexBool1D* layer);          /* 1: the vertical engine runs it */
+int symbex_bool1d_conv_vertical(const struct SymbexBool1D* layer, const uint32_t* in, uint32_t* out, uint32_t* work);
+
 #ifdef __cplusplus
 }
 #endif

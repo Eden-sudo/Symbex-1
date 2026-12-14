@@ -31,6 +31,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB = os.path.join(REPO, "Symbex1_PIO", "lib", "lib_symbex")
 FROZEN = os.path.join(LIB, "tests", "headers")
 SOURCES = [os.path.join(LIB, "src", *p) for p in (("layers", "conv", "symbex_bool.c"), ("layers", "conv", "symbex_bool1d.c"),
+                                                  ("layers", "conv", "symbex_bool_vertical.c"),
                                                   ("layers", "dense", "symbex_dense.c"), ("layers", "dense", "symbex_ternary.c"),
                                                   ("ops", "symbex_and.c"), ("hal", "generic", "symbex_hal_impl.c"))]
 WARNINGS = ["-Wall", "-Wextra", "-Werror"]
@@ -127,9 +128,9 @@ CASES = {"boolean_thermometer": lambda p: _boolean(p, "thermometer"),
 # build in C and C++ with -Werror, run, compare
 # ---------------------------------------------------------------------------------------------------
 
-def _run(header, x_u8, d, lang):
-    """the header + lib_symbex built with warnings as errors; main in C or C++ (the library is always C).
-    Returns the results it prints, or raises with the compiler's message."""
+def _run(header, x_u8, d, lang, defines=()):
+    """the header + lib_symbex built with warnings as errors; main in C or C++ (the library is always C); defines:
+    -D flags for main (the header). Returns the results it prints, or raises with the compiler's message."""
     inc = os.path.join(LIB, "include")
     shutil.copy(header, os.path.join(d, "model_symbex.h"))
     main = os.path.join(d, "main.c" if lang == "c" else "main.cpp")
@@ -142,7 +143,8 @@ def _run(header, x_u8, d, lang):
         objs.append(o)
     exe = os.path.join(d, f"check_{lang}")
     cc = ["gcc", "-std=gnu11"] if lang == "c" else ["g++", "-std=gnu++17"]
-    r = subprocess.run([*cc, "-O2", *WARNINGS, "-I", inc, "-I", d, main, *objs, "-o", exe], capture_output=True, text=True)
+    r = subprocess.run([*cc, "-O2", *WARNINGS, *(f"-D{x}" for x in defines), "-I", inc, "-I", d, main, *objs, "-o", exe],
+                       capture_output=True, text=True)
     assert r.returncode == 0, f"the header did not build in {lang} with -Werror:\n{r.stderr[-3000:]}"
     data = os.path.join(d, "x.u8")
     np.ascontiguousarray(x_u8, dtype=np.uint8).tofile(data)
@@ -177,6 +179,32 @@ def test_current_header_builds_in_c_and_cpp_and_equals_the_simulation(case, tmp_
         os.makedirs(out, exist_ok=True)
         shutil.copy(header, os.path.join(out, f"{case}.h"))
         np.savez_compressed(os.path.join(out, f"{case}.npz"), x_u8=x, expected=np.asarray(expected, dtype=np.int64))
+
+
+@needs_compilers
+def test_bool1d_vertical_header_builds_and_equals_the_simulation(tmp_path):
+    """a 1D network with binary layers long enough for the vertical engine (export/bool1d.py VERTICAL_MIN_STEPS):
+    the header in C and C++ with -Werror, without and with -DSYMBEX_BOOL_VERTICAL, equal to the simulation"""
+    rng = np.random.default_rng(3)
+    layers = [dict(w=_signs(rng, 8, 3, 5), thr=rng.integers(-300, 301, 8).astype(np.int64), k=5, stride=1, pool=1),
+              dict(w=_signs(rng, 12, 8, 5), thr=rng.integers(-8, 9, 12).astype(np.int64), k=5, stride=1, pool=2),
+              dict(w=_signs(rng, 16, 12, 3), thr=rng.integers(-6, 7, 16).astype(np.int64), k=3, stride=1, pool=4)]
+    length = (((160 - 4) - 4) // 2 - 2) // 4
+    net = dict(first="binary", layers=layers, length=length, fc_w=_signs(rng, 5, length * 16),
+               fc_scale=rng.integers(1, 2 ** 16, 5).astype(np.int64),
+               fc_bias=rng.integers(-2 ** 20, 2 ** 20, 5).astype(np.int64))
+    header = str(tmp_path / "model_symbex.h")
+    _, _, _, shapes = bool1d.write_header(net, header, in_len=160, in_ch=3)
+    assert [sh["vertical"] for sh in shapes] == [False, True, True]
+    assert "symbex_bool1d_conv_vertical" in open(header).read()
+    x8 = rng.integers(-128, 128, (N, 160, 3))
+    x, expected = (x8 + 128).astype(np.uint8).reshape(N, -1), bool1d.simulate(net, x8.astype(np.int8))
+    for lang in ("c", "cpp"):
+        for defines in ((), ("SYMBEX_BOOL_VERTICAL",)):
+            d = tmp_path / f"{lang}{len(defines)}"
+            d.mkdir()
+            got = _run(header, x, str(d), lang, defines)
+            assert np.array_equal(got, np.asarray(expected, dtype=np.int64)), f"{lang} {defines}"
 
 
 def test_the_format_numbers_agree():

@@ -1809,16 +1809,17 @@ int main(void) { int a[6]; static uint32_t m[32 * 32 * 4], w[8 * 16 * 256] __att
     return n, len(bad), (f"case {bad[0]}: got {got[bad[0]]}, expected {exp[bad[0]]}" if len(bad) else "")
 
 
-def bool1d_case(c, u8, i8=False):
+def bool1d_case(c, u8, i8=False, extra=60, stride=None):
     """one random 1D layer: (sizes, input, weights, thresholds, expected output words, int8 weights or None).
-    i8: the uint8 layer with int8 weights (weights_i8) instead of the 1-bit rows."""
+    i8: the uint8 layer with int8 weights (weights_i8) instead of the 1-bit rows. extra: the random part of the
+    length (longer streams: several 128-step tiles of the vertical engine); stride: fixed instead of 1..3."""
     k = pick(1, 16, c)
     ch = pick(1, 41, c) if not u8 else pick(1, 13, c)
     o = pick(1, 41, c)
-    s = int(RNG.integers(1, 4))
+    s = int(RNG.integers(1, 4)) if stride is None else stride
     p = int(RNG.integers(1, 5))
     n_pre_min = p                                            # at least one pooled output
-    length = k + s * (n_pre_min - 1) + pick(0, 60, c)
+    length = k + s * (n_pre_min - 1) + pick(0, extra, c)
     n_pre = (length - k) // s + 1
     out_len = n_pre // p
     n = k * ch
@@ -1882,6 +1883,50 @@ int main(void) { int a[11]; static uint32_t in[8192], out[8192], w[200 * 320] __
     flat = np.concatenate(exp)
     bad = np.nonzero(got != flat)[0]
     return n, len(bad), (f"value {bad[0]}: got {got[bad[0]]}, expected {flat[bad[0]]}" if len(bad) else "")
+
+
+def test_bool1d_vertical(hal, n):
+    """symbex_bool1d_conv_vertical (the vertical engine for a binary 1D layer) against numpy: stride 1, any kernel,
+    channel count and pool (powers of 2 and not), streams of several 128-step tiles; ONE work block shared by every
+    layer (as in a network) and each layer run twice in it; stride 2-3 must be refused (-1, nothing written)"""
+    exe = build("bool1dv", """
+#include "layers/conv/symbex_bool1d.h"
+int main(void) { int a[9]; static uint32_t in[16384], out[16384], w[200 * 320] __attribute__((aligned(16)));
+  static int32_t thr[256], cnt[256]; static uint32_t work[1 << 20] __attribute__((aligned(16)));
+  while (fread(a, 4, 9, stdin) == 9) {
+    int len = a[0], ch = a[1], o = a[2], k = a[3], s = a[4], p = a[5], ol = a[6], rw = a[7], form = a[8];
+    int in_w = (len * ch + 31) / 32 + 1, used = (ol * o + 31) / 32;
+    if (fread(in, 4, (size_t)in_w, stdin) != (size_t)in_w || fread(w, 4, (size_t)(o * rw), stdin) != (size_t)(o * rw)
+        || fread(cnt, 4, (size_t)o, stdin) != (size_t)o || fread(thr, 4, (size_t)o, stdin) != (size_t)o) return 1;
+    struct SymbexBool1D L = {(uint16_t)ch, (uint16_t)o, (uint16_t)k, (uint16_t)s, (uint16_t)p, (uint16_t)len,
+                             (uint16_t)ol, (uint16_t)rw, w, thr, cnt, NULL, 0};
+    if (SYMBEX_BOOL1D_VERTICAL_WORDS(ch, o, k, p, len, ol) > sizeof work / 4) return 2;
+    symbex_bool_force_mode = form;
+    for (int i = 0; i < used + 1; i++) out[i] = 0xDEADBEEFu;
+    int r = symbex_bool1d_conv_vertical(&L, in, out, work);
+    if (r == 0) r = symbex_bool1d_conv_vertical(&L, in, out, work);     /* twice: the block is reused */
+    if (r != 0) { int untouched = r == -1 && symbex_bool1d_vertical_runs(&L) == 0;
+      for (int i = 0; i < used + 1; i++) untouched &= out[i] == 0xDEADBEEFu;
+      printf("%d\\n", untouched ? -1 : -2); continue; }
+    uint32_t last = (ol * o) & 31 ? (1u << ((ol * o) & 31)) - 1u : ~0u;
+    for (int i = 0; i < used; i++) printf("%u ", i + 1 == used ? out[i] & last : out[i]);
+    printf("\\n"); }
+  return 0; }""", hal)
+    data, exp = Chunks(), []
+    for c in range(n):
+        stride = 1 if c % 8 else int(RNG.integers(2, 4))
+        (length, ch, o, k, s, p, ol, rw), in_data, rows, cnt, thr, e, _ = bool1d_case(c, 0, extra=400, stride=stride)
+        if k * ch > 1016:
+            continue
+        form = int(RNG.integers(1, 3))
+        exp.append(np.array([-1]) if s != 1 else e[:-(-ol * o // 32)])
+        data += i32(length, ch, o, k, s, p, ol, rw, form) + in_data + rows.tobytes() \
+            + cnt.astype(np.int32).tobytes() + thr.astype(np.int32).tobytes()
+    got = run(exe, data)
+    flat = np.concatenate(exp)
+    bad = np.nonzero(got != flat)[0] if len(got) == len(flat) else [0]
+    return len(exp), len(bad), (f"value {bad[0]}: got {got[bad[0]] if len(got) > bad[0] else None}, "
+                                f"expected {flat[bad[0]]}" if len(bad) else "")
 
 
 def test_ternary(hal, n):
@@ -1950,6 +1995,7 @@ TESTS = [("hal: popcount32", test_hal_popcount32), ("hal: name", test_hal_name),
          ("bool: per-cell head (FOMO) + grid checksum", test_bool_cell_head),
          ("bool: pooled int8 classifier (count planes x weight planes, windows 1..8, ties)", test_bool_pool_head),
          ("bool1d: 1D conv + fused OR pool, binary and uint8 input, AND and XOR forms", test_bool1d),
+         ("bool1d: vertical engine (symbex_bool1d_conv_vertical), one shared work block, stride > 1 refused", test_bool1d_vertical),
          ("ternary: forward (bits) and input_u8_mask (padding hidden by the mask)", test_ternary)]
 
 
