@@ -65,10 +65,13 @@ def calibrate(qnet, x_cal):
         qnet(x_cal[:BATCH])                                  # fixes qnet.scales for export()
 
 
-def integer_accuracy(layers, x, y, chunk=2000):
+INT_CHUNK = 2000                                     # images per integer-simulation call (smaller for big maps)
+
+
+def integer_accuracy(layers, x, y, chunk=None):
     """accuracy (%) of the integer simulation, and its predictions"""
     pred = np.concatenate([run_integer(layers, quantize_input(layers, xb.cpu().numpy())).reshape(len(xb), -1).argmax(1)
-                           for xb in _batches(x, chunk)])
+                           for xb in _batches(x, chunk or INT_CHUNK)])
     return 100 * float((pred == y.cpu().numpy()).mean()), pred
 
 
@@ -133,8 +136,9 @@ def _stats(v):
 
 
 def run(bench, model_fp32, data, bits=(8, 4, 2), seeds=(42, 43, 44), epochs=15, distill=True, out_dir="runs/lowbit",
-        ptq=True, class_weight=None):
-    """every method at every bit width; returns (and the caller saves) the results dict"""
+        ptq=True, class_weight=None, input_unsigned=False):
+    """every method at every bit width; returns (and the caller saves) the results dict; input_unsigned: pixel inputs
+    0..255 quantized as uint8 (TFLite's image input), see QNet"""
     os.makedirs(out_dir, exist_ok=True)
     model_fp32 = model_fp32.eval()
     ops = fold(model_fp32, data.x_train[:64])
@@ -159,13 +163,13 @@ def run(bench, model_fp32, data, bits=(8, 4, 2), seeds=(42, 43, 44), epochs=15, 
         out = {}
         if ptq:
             for method, init in (("ptq_maxabs", "maxabs"), ("ptq_mse", "mse")):
-                q = QNet(ops, b, init)
+                q = QNet(ops, b, init, input_unsigned=input_unsigned)
                 calibrate(q, x_cal)
                 out[method] = evaluate(method, q, data, os.path.join(out_dir, f"int{b}_{method}.npy"))
         runs = []
         for s in seeds:
             print(f"    qat, seed {s}, {epochs} epochs, {'distillation from FP32' if distill else 'labels only'}")
-            q = QNet(ops, b, "learned")
+            q = QNet(ops, b, "learned", input_unsigned=input_unsigned)
             calibrate(q, x_cal)
             q, hist = train_qat(q, teacher, data, epochs, s, distill, class_weight)
             r = evaluate(f"qat s{s}", q, data, os.path.join(out_dir, f"int{b}_qat{tag}_s{s}.npy"))

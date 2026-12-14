@@ -256,6 +256,23 @@ Profiles: `python ../../../tools/dev/fine_profile.py runs/w1_s44 --board s3` and
 | `resnet8_train.py` | evaluates a trained model on its own (`--check`) |
 | `resnet8_sizing.py` | the sizing study: variants, predicted latency, Pareto front (`results/sizing/sizing.json`; every variant's quick training in `results/sizing/`) |
 
+## Low-bit integer baselines (INT8, INT4, INT2): the plan, written before running (Dec 13, 2026)
+
+`resnet8_lowbit.py` quantizes the **official MLPerf Tiny FP32 ResNet-8** (the model whose INT8 version TFLite runs)
+with `tools/lowbit`: weights per output channel at 8, 4 and 2 bits, int8 activations, ESP-NN integer arithmetic.
+
+- **Fixed recipe, nothing chosen afterwards:** post-training (max-abs and MSE weight scales, 1,000 calibration
+  images) and quantization-aware training (QAT: Adam lr 1e-3, 15 epochs, cosine, batch 256, seeds 42 / 43 / 44), both
+  recipes (distillation from the FP32 model, and labels only), as in every lowbit study.
+- **Data:** validation = 5,000 of the 50,000 training images (fixed split, seed 42); QAT trains on the other 45,000.
+  MLPerf trained the FP32 model on all 50,000, so the FP32 and post-training validation numbers are optimistic.
+  The 10,000 test images are scored once per final model; no choice is made on them.
+- **Exact:** the C (ESP-NN kernels, TFLite's int8 add) must equal the integer simulation on 100 % of the images, on
+  the PC and on every board; weights in flash on every chip (INT4 / INT2 in RAM are not run: they are unpacked to int8
+  and run as INT8).
+- **What is reported:** validation and test, mean ± standard deviation over the 3 seeds, the weight bytes and the
+  latency; INT4 / INT2 are our library on ESP-NN kernels, not an official toolchain.
+
 ## Future work
 
 - **Accuracy:** distillation from the official floating-point MLPerf Tiny ResNet-8 as the teacher; twice the channels

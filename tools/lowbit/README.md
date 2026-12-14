@@ -14,8 +14,10 @@ standard integer method at the same bit budget.
 | export | `export_c.py` | C for the board: packed weights (2 or 4 codes per byte), unpacked to int8 for `esp_nn_fully_connected_per_ch_s8`, `esp_nn_conv_s8`, `esp_nn_max_pool_s8`; checked on the PC with ESP-NN's reference kernels against the simulation (**100 %**) |
 | measure | `export_c.py` | `tools/chip_test.py` on the board: latency per layer, RAM, and the board against the simulation (**100 %**) |
 
-Supported layers: Linear, Conv1d, Conv2d (BatchNorm right after them), ReLU, MaxPool1d / MaxPool2d, Flatten, Dropout.
-Networks with skip connections (ResNet-8) are not supported yet: `fold()` stops with a message.
+Supported layers: Linear, Conv1d, Conv2d (BatchNorm right after them), ReLU, MaxPool1d / MaxPool2d, AvgPool2d,
+ZeroPad2d, Flatten, Dropout, and skip connections through `quantize.Residual(main, shortcut, relu)` (ResNet-8): the two
+branches are added like TensorFlow Lite's int8 ADD (`esp_nn_add_elementwise_s8`, left shift 20), exact on the PC and in C.
+The input can be uint8 pixels (`input_unsigned=True`: zero point -128, as TFLite's quantized image input).
 
 ## In a benchmark
 
