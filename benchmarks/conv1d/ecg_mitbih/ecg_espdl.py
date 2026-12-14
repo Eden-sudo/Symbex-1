@@ -81,8 +81,11 @@ def main():
     from compiler_core.chip.provenance import provenance
     from compiler_core.results_layout import results_file   # results/<chip>/
     pc_file = results_file("results", f"espdl_pc_{name}{'' if target == 'esp32s3' else '_' + target}.json", "pc")
-    json.dump(dict(pc, provenance=provenance()), open(pc_file, "w"), indent=1)
-    print(f"[*] {pc_file}")
+    if args.profile and os.path.exists(pc_file):
+        print(f"[*] {pc_file} kept (--profile only adds the per-layer chip run)")
+    else:
+        json.dump(dict(pc, provenance=provenance()), open(pc_file, "w"), indent=1)
+        print(f"[*] {pc_file}")
     if not args.board:
         return
     har_espdl.measure(args, fe, pc, sim, espdl_path, len(CLASSES),

@@ -180,7 +180,7 @@ def measure(args, fe, pc, sim, espdl_path, n_classes, project, y_chip, score, ou
     from compiler_core.chip.provenance import platformio_packages, provenance
     q = sim["q_chip"].transpose(0, 2, 1).reshape(len(sim["q_chip"]), -1)
     fe.N_CLASSES = n_classes                     # fashion_espdl's firmware and reader read the class count from here
-    fe.espdl_project(project, args.board, args.port, args.baud, espdl_path, q, args.weights, args.usb)
+    fe.espdl_project(project, args.board, args.port, args.baud, espdl_path, q, args.weights, args.usb, args.profile)
     res = fe.measure_chip(project, args.port, args.baud, len(q), args.weights, not args.no_upload, args.usb)
     ref = sim["out_chip"]
     out = dict(pc, board=args.board, windows=len(q))
@@ -195,15 +195,34 @@ def measure(args, fe, pc, sim, espdl_path, n_classes, project, y_chip, score, ou
                       min_ms=float(r["us"].min() / 1000), equal_outputs=same_out, equal_classes=same_cls,
                       score_chip_windows=score(np.argmax(r["out"], 1), y_chip),
                       model_internal_ram=r.get("model_internal_ram"), stack_used=r.get("stack_used"))
+        if args.profile:
+            out[m]["layers"] = layer_table(r.get("layers", []))
+            for row in out[m]["layers"]:
+                print(f"      {row['median_us']:9.1f} us  {row['type']:<12} {row['name']}")
         print(f"    {m}: {out[m]['median_ms']:.3f} ms | outputs equal to the PC {same_out}/{len(q)}, classes "
               f"{same_cls}/{len(q)} | internal RAM taken by the model {r.get('model_internal_ram', 0) / 1024:.1f} KB")
         bad |= same_out != len(q)
     out["provenance"] = provenance(cpu_mhz=240, platform=platformio_packages(project))
+    if args.profile:
+        out_name = out_name.replace(".json", "_layers.json")   # the per-layer run never replaces the plain result
     name = out_name.replace(".json", "_MISMATCH.json") if bad else out_name
+    if os.path.exists(name):
+        sys.exit(f"[X] {name} exists: results are never overwritten (move it first)")
     json.dump(out, open(name, "w"), indent=1)
     print(f"[*] {name}")
     if bad:
         sys.exit("[X] the chip does not equal esp-ppq's simulation on every window: saved with _MISMATCH, not a result")
+    return out
+
+
+def layer_table(rows):
+    """per-module median over the profiled windows, in the order the chip printed them (ESP-DL's map: by name)"""
+    names = list(dict.fromkeys(r["name"] for r in rows))
+    out = []
+    for n in names:
+        us = [r["us"] for r in rows if r["name"] == n]
+        typ = next(r["type"] for r in rows if r["name"] == n)
+        out.append(dict(name=n, type=typ or "total", median_us=float(np.median(us)), passes=len(us)))
     return out
 
 
@@ -218,6 +237,8 @@ def common_args(ap):
     ap.add_argument("--weights", choices=("flash", "ram", "both"), default="flash")
     ap.add_argument("--windows", type=int, default=1000, help="validation windows run on the board")
     ap.add_argument("--no-upload", action="store_true")
+    ap.add_argument("--profile", type=int, default=0, metavar="N",
+                    help="also time every ESP-DL module (get_module_info) over the first N windows; saved as *_layers.json")
     ap.add_argument("--worker", help=argparse.SUPPRESS)
     ap.add_argument("--out", help=argparse.SUPPRESS)
     ap.add_argument("--target", help=argparse.SUPPRESS)
@@ -274,8 +295,11 @@ def main():
     from compiler_core.chip.provenance import provenance
     from compiler_core.results_layout import results_file   # results/<chip>/
     pc_file = results_file("results", f"espdl_pc_{name}{'' if target == 'esp32s3' else '_' + target}.json", "pc")
-    json.dump(dict(pc, provenance=provenance()), open(pc_file, "w"), indent=1)
-    print(f"[*] {pc_file}")
+    if args.profile and os.path.exists(pc_file):
+        print(f"[*] {pc_file} kept (--profile only adds the per-layer chip run)")
+    else:
+        json.dump(dict(pc, provenance=provenance()), open(pc_file, "w"), indent=1)
+        print(f"[*] {pc_file}")
     if not args.board:
         return
     measure(args, fe, pc, sim, espdl_path, CLASSES, os.path.join("runs", "espdl", f"fw_{args.board}_{name}"), yc, acc,

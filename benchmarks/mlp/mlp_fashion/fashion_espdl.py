@@ -204,6 +204,15 @@ static void run(bool param_copy) {
         printf("\n");
         if (n % 50 == 49) fflush(stdout);
     }
+#if PROFILE
+    /* time per module (ESP-DL's own get_module_info, esp_timer us): "P:pass,us,type,name" over PROFILE images */
+    for (int k = 0; k < PROFILE && k < N_IMG; k++) {
+        memcpy(in->data, images[k], N_IN);
+        for (auto& kv : model->get_module_info())
+            printf("P:%d,%u,%s,%s\n", k, (unsigned)kv.second.latency, kv.second.type.c_str(), kv.first.c_str());
+        fflush(stdout);
+    }
+#endif
     printf("M:%d,%u,%u,%u\n", (int)param_copy, (unsigned)used, (unsigned)uxTaskGetStackHighWaterMark(NULL),
            (unsigned)CONFIG_ESP_MAIN_TASK_STACK_SIZE);
     fflush(stdout);
@@ -248,7 +257,7 @@ def c_bytes(data, ctype, name, rows=None, cols=784):
     return f"#include <cstdint>\nalignas(16) extern const {ctype} {name}{dims} = {{\n{body}\n}};\n"
 
 
-def espdl_project(project_dir, board, port, baud, espdl_path, q_imgs, weights, usb):
+def espdl_project(project_dir, board, port, baud, espdl_path, q_imgs, weights, usb, profile=0):
     src = os.path.join(project_dir, "src")
     os.makedirs(src, exist_ok=True)
     for f in os.listdir(project_dir):
@@ -272,7 +281,7 @@ def espdl_project(project_dir, board, port, baud, espdl_path, q_imgs, weights, u
     w("src/model_data.cpp", c_bytes(np.frombuffer(open(espdl_path, "rb").read(), np.uint8), "uint8_t", "model_espdl"))
     w("src/images.cpp", c_bytes(q_imgs, "int8_t", "images", rows=len(q_imgs), cols=q_imgs.shape[1]))
     w("src/main.cpp", f"#define BAUD_RATE {baud}\n#define N_IMG {len(q_imgs)}\n#define N_IN {q_imgs.shape[1]}\n"
-                      f"#define N_CLS {N_CLASSES}\n"
+                      f"#define N_CLS {N_CLASSES}\n#define PROFILE {int(profile)}\n"
                       f"#define RUN_FLASH {int(weights in ('flash', 'both'))}\n#define RUN_RAM {int(weights in ('ram', 'both'))}\n"
                       + ("#define USB_SERIAL_JTAG 1\n" if usb else "") + MAIN_ESPDL)
 
@@ -310,9 +319,11 @@ def measure_chip(project_dir, port, baud, n_img, weights, upload, usb):
             sys.exit("[X] the board did not start (press EN/RST once)")
     modes = [m for m in ("flash", "ram") if weights in (m, "both")]
     res = {m: dict(out=np.zeros((n_img, N_CLASSES), np.int8), us=np.zeros(n_img, np.int64), seen=0) for m in modes}
-    cur, deadline = None, time.time() + 120 + n_img * 0.2
+    cur, deadline = None, time.time() + 120          # silence limit: renewed by every line (slow nets run for minutes)
     while True:
         l = s.readline().decode(errors="replace").strip()
+        if l:
+            deadline = time.time() + 120
         if l.startswith("B:"):
             pc, ei, eo = (int(v) for v in l[2:].split(","))
             cur = res["ram" if pc else "flash"]
@@ -324,6 +335,9 @@ def measure_chip(project_dir, port, baud, n_img, weights, upload, usb):
             cur["us"][i] = int(head[1])
             cur["out"][i] = np.array(vals.split(), dtype=np.int64)
             cur["seen"] += 1
+        elif l.startswith("P:") and cur is not None:
+            k, us, typ, mod = l[2:].split(",", 3)
+            cur.setdefault("layers", []).append(dict(image=int(k), us=int(us), type=typ, name=mod))
         elif l.startswith("M:"):
             pc, used, free_stack, stack = (int(v) for v in l[2:].split(","))
             res["ram" if pc else "flash"].update(model_internal_ram=used, stack_used=stack - free_stack)
@@ -332,7 +346,7 @@ def measure_chip(project_dir, port, baud, n_img, weights, upload, usb):
         if "abort()" in l or "Guru Meditation" in l:
             sys.exit(f"[X] the chip crashed: {l}")
         if time.time() > deadline:
-            sys.exit("[X] the chip stopped answering")
+            sys.exit("[X] the chip stopped answering (no line for 120 s)")
     s.close()
     for m, r in res.items():
         if r["seen"] != n_img:

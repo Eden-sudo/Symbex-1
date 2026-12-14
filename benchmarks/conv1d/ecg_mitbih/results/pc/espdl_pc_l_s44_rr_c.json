@@ -228,8 +228,8 @@
  },
  "provenance": {
   "date": "2026-12-13",
-  "commit": "fe13a3edb26c",
-  "lib_commit": "3f9b485c7b15",
-  "lib_dirty": false
+  "commit": "a49e34545027",
+  "lib_commit": "c64f4303a108",
+  "lib_dirty": true
  }
 }

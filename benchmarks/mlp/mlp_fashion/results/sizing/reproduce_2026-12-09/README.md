@@ -10,4 +10,4 @@ both recipes, then measured on four cores (labels-only exports; weights in flash
 
 Same as before except two numbers, updated in the benchmark README: ESP32 weights in flash 3.546 -> 3.404 ms, and the
 distillation test 86.83 +- 0.14 -> 86.99 +- 0.09 (the earlier one used the threshold start fixed in PR #218).
-The same models are on Hugging Face: https://huggingface.co/symbex-lab/symbex-mlp-fashion
+The same models are on Hugging Face: https://huggingface.co/symbex-lab/mlp-fashion

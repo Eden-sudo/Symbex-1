@@ -638,7 +638,7 @@ python ../../experiments/other_probes/poplut_probe.py --modelo runs/symbex_local
 measure, next to its INT8 model.
 
 **Download the trained models:** the 3 seeds of the MLP sized for binary (784-128-512-10, labels only) are on Hugging
-Face, [symbex-lab/symbex-mlp-fashion](https://huggingface.co/symbex-lab/symbex-mlp-fashion): the FP32 starting model,
+Face, [symbex-lab/mlp-fashion](https://huggingface.co/symbex-lab/mlp-fashion): the FP32 starting model,
 and per seed the binarized model (`.pth`), the C header, the configuration, the training / export summaries and the
 measurement on every board (S3, ESP32, both Pico 2 cores; weights in flash and in RAM; equal to the simulation 100 %),
 with its date (December 9, 2026) and the SYMBEX-1 commit (`4953550`). `SHA256SUMS` checks the files. Those
@@ -647,8 +647,8 @@ the December 11-12 library on the S3 and Hazard3 (section 5).
 
 ```
 pip install -U huggingface_hub
-hf download symbex-lab/symbex-mlp-fashion --local-dir symbex-mlp-fashion
-cd symbex-mlp-fashion && sha256sum -c SHA256SUMS
+hf download symbex-lab/mlp-fashion --local-dir mlp-fashion
+cd mlp-fashion && sha256sum -c SHA256SUMS
 ```
 
 | Script | What it does |

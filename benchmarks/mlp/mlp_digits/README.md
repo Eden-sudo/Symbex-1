@@ -196,15 +196,15 @@ With a strong teacher the picture flips: see `cnn_cifar_resnet20`, where distill
 measure, next to its INT8 model.
 
 **Download the trained models:** the 3 seeds of the main result are on Hugging Face,
-[symbex-lab/symbex-mlp-digits](https://huggingface.co/symbex-lab/symbex-mlp-digits): per seed the binarized model
+[symbex-lab/mlp-digits](https://huggingface.co/symbex-lab/mlp-digits): per seed the binarized model
 (`.pth`), the C headers for both arithmetics (AND, XNOR), the configuration, the training / export summaries and the
 measurement on every board (5 chips, both arithmetics, equal to the simulation 100 %), with its date (December 9,
 2026) and the SYMBEX-1 commit (`4953550`). `SHA256SUMS` checks the files.
 
 ```
 pip install -U huggingface_hub
-hf download symbex-lab/symbex-mlp-digits --local-dir symbex-mlp-digits
-cd symbex-mlp-digits && sha256sum -c SHA256SUMS
+hf download symbex-lab/mlp-digits --local-dir mlp-digits
+cd mlp-digits && sha256sum -c SHA256SUMS
 ```
 
 From `benchmarks/mlp/mlp_digits/` (environment `env_bench`).
