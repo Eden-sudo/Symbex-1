@@ -36,11 +36,11 @@ INT4 / INT2 in RAM are not run: ESP-NN unpacks them to int8, so they would take 
 
 | ESP32-S3, 240 MHz | F1, test (3 seeds) | Weights | RAM | Weights in flash | Weights in RAM | Same as its PC model |
 |---|---|---|---|---|---|---|
-| FP32 (PyTorch) | 30.33 ± 0.43 % | — | — | not measured | — | — |
+| FP32 (PyTorch) | 30.34 ± 0.45 % | — | — | not measured | — | — |
 | **SYMBEX binary** (vertical engine) | **30.17 ± 0.56 %** | **41.2 KB** | 206 KB | **49.45 ± 0.09 ms** | **48.40 ± 0.09 ms** (247 KB) | **100 %**, 3 seeds |
 | SYMBEX binary (standard engine) | 30.17 ± 0.56 % | 41.2 KB | **79 KB** | 126.35 ± 0.00 ms | 123.89 ± 0.00 ms (120 KB) | 100 %, 3 seeds |
 | INT8 TFLite Micro | 30.22 ± 0.71 % | 237.1 KB | 229 KB (arena) | 126.58 ± 0.00 ms | does not fit | 100 % (all 288 outputs) |
-| ESP-DL INT8 | 30.11 ± 0.28 % | 236 KB | 219 KB | 60.35 ± 0.23 ms | not run (rule) | 100 % (48 images) |
+| ESP-DL INT8 | 30.11 ± 0.28 % | 230 KB | 214 KB | 60.35 ± 0.23 ms | not run (rule) | 100 % (48 images) |
 | INT8 QAT (tools/lowbit) | 30.27 ± 0.58 % | 219.5 KB | — | 125.44 ms (seed 42) | not run (rule) | 100 % |
 | INT4 QAT | 30.04 ± 0.81 % | 113.0 KB | — | 119.71 ms (seed 42) | not run (rule) | 100 % |
 | INT2 QAT | 7.34 ± 12.35 % | 59.7 KB | — | 123.43 ms (seed 42) | not run (rule) | 100 % |
@@ -57,7 +57,7 @@ What this shows:
 
 - **Accuracy: a tie.** SYMBEX binary, FP32, INT8 TFLite, ESP-DL and INT8 / INT4 QAT all land at 30.0-30.3 % F1, within one
   seed spread of each other. Binarization costs nothing measurable on this task.
-- **Memory: SYMBEX is the smallest working detector.** 5.7× less flash than INT8 TFLite and, on the standard engine, 2.7× less RAM than its arena (the vertical engine trades
+- **Memory: SYMBEX is the smallest working detector.** 5.7× less flash than INT8 TFLite and, on the standard engine, 2.9× less RAM than its arena (the vertical engine trades
   RAM for speed: 206 KB).
   On the classic ESP32 it is the only method that fits.
 - **Speed on the S3: SYMBEX is the fastest.** The vertical engine (docs/en/vertical.md) now runs FOMO's map widths

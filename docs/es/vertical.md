@@ -216,7 +216,7 @@ los bits que pasan de `h·w` quedan a 0); mapas de salida de hasta 32768 píxele
 múltiplo de 8 y menor que 2048; un termómetro de como mucho 32 bits por píxel. ResNet-8 en CIFAR-10 las cumple todas,
 y FOMO también (96 → 48 → 24 → 12 de ancho): en el S3, pesos en flash, 3 semillas, exacto al 100 %, 49.45 ± 0.09 ms frente
 a 126.35 del motor estándar (2.56×) y 60.35 de ESP-DL, con 206 KB de RAM (48.40 ± 0.09 ms con los pesos también en RAM,
-247 KB; los modos compact y prepared piden 410 / 642 KB y no caben; al ESP32 clásico le faltan 43 KB, así que allí FOMO
+247 KB; los modos compact y prepared piden 410 / 642 KB y no caben; al ESP32 clásico le faltan 42 KB, así que allí FOMO
 sigue en el motor estándar). El stem int8 aún pide un ancho
 de salida que divida 32. Las redes 1D corren en el motor estándar.
 Los demás chips ejecutan los mismos pasos en C portable (correcto y exacto; la gran aceleración viene de los registros de
