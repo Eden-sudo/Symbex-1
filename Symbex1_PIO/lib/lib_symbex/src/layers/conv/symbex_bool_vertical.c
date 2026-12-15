@@ -258,18 +258,19 @@ const char* symbex_bool_vertical_check(const struct SymbexBoolNet* net) {
 static uint32_t map_words(int ch, int h, int w) { return (uint32_t)ch * symbex_bool_vplane_stride(h, w) + 4; }
 /* words of an HWC map in v->hwc, rounded up to 4 (what follows it stays 16-byte aligned) */
 static uint32_t hwc_words(int ch, int h, int w) { return ((uint32_t)h * w * ((ch + 31) / 32) + 3) & ~3u; }
-struct Sizes { uint32_t m[4], phases, xq, ap, km, bt, ba, list, tiles, hwc; };
+struct Sizes { uint32_t xq_tiles, m[4], phases, xq, ap, km, bt, ba, list, tiles, hwc; };
 static void conv_sizes(const struct SymbexBoolConv* L, struct Sizes* s) {
     const uint32_t nwo = ((uint32_t)L->out_h * L->out_w + 31) / 32, TL = (nwo + 3) / 4;
     const uint32_t K = (uint32_t)L->kernel * L->kernel * L->in_ch, K8 = (K + 1 + 7) / 8 * 8;
     const uint32_t ph = L->stride == 2 ? 4 * map_words(L->in_ch, L->out_h, L->out_w) : 0;
     const uint32_t ba = ((K8 / 8 + 7) & ~7u) + 8;
 #define UP(f, v) if ((v) > s->f) s->f = (v)
-    UP(phases, ph); UP(xq, TL * K8); UP(ap, TL * EP); UP(km, TL * MAX_KINDS); UP(bt, TL * EP);
+    UP(phases, ph); UP(xq, (s->xq_tiles && s->xq_tiles < TL ? s->xq_tiles : TL) * K8); UP(ap, TL * EP); UP(km, TL * MAX_KINDS); UP(bt, TL * EP);
     UP(ba, ba); UP(list, K + 18); UP(tiles, TL);
 }
-static void net_sizes(const struct SymbexBoolNet* net, struct Sizes* s) {
+static void net_sizes(const struct SymbexBoolNet* net, struct Sizes* s, uint32_t xq_tiles) {
     memset(s, 0, sizeof *s);
+    s->xq_tiles = xq_tiles;
     /* every map buffer sized by what symbex_bool_net_run_vertical writes into it: m[0] the thermometer, then the
        outputs of blocks 0, 2, 4...; m[1] the stem's output, then blocks 1, 3, 5...; m[2] the pooled shortcut inputs;
        m[3] the shortcut outputs */
@@ -300,10 +301,12 @@ static void net_sizes(const struct SymbexBoolNet* net, struct Sizes* s) {
         UP(hwc, hwc_words(last->out_ch, last->out_h, last->out_w) + (uint32_t)net->pool_head->n_planes * net->pool_head->row_words);
 #undef UP
 }
-/* the work block in order (16-byte pieces); with base NULL only the size */
-static size_t carve(const struct SymbexBoolNet* net, uint8_t* base, struct SymbexBoolVertical* v) {
+/* the work block in order (16-byte pieces); with base NULL only the size. xq_tiles: the tiles of shifted planes xq
+   holds at a time (0: every tile of the largest conv; else a conv runs its tiles in groups of xq_tiles, and the
+   phases get bytes of their own: they are read again by every group, after km and bt are written) */
+static size_t carve(const struct SymbexBoolNet* net, uint8_t* base, struct SymbexBoolVertical* v, uint32_t xq_tiles) {
     struct Sizes s;
-    net_sizes(net, &s);
+    net_sizes(net, &s, xq_tiles);
     size_t off = 0;
 #define TAKE(dst, type, bytes) do { if (base) (dst) = (type)(void*)(base + off); off += ((size_t)(bytes) + 15) & ~(size_t)15; } while (0)
     for (int i = 0; i < 4; i++) TAKE(v->maps[i], uint32_t*, s.m[i] * 4);
@@ -311,8 +314,12 @@ static size_t carve(const struct SymbexBoolNet* net, uint8_t* base, struct Symbe
     const size_t shared = off;                   /* the phases are only read in step 2 of a conv, km and bt only from */
     TAKE(v->km, uint32_t*, s.km * 16);           /* step 4 on (and never with prepared data): they share the bytes */
     TAKE(v->bt, uint32_t*, s.bt * 16);
-    if (base) v->phases = (uint32_t*)(void*)(base + shared);
-    if (shared + (size_t)s.phases * 4 > off) off = (shared + (size_t)s.phases * 4 + 15) & ~(size_t)15;
+    if (xq_tiles) {
+        TAKE(v->phases, uint32_t*, s.phases * 4);
+    } else {
+        if (base) v->phases = (uint32_t*)(void*)(base + shared);
+        if (shared + (size_t)s.phases * 4 > off) off = (shared + (size_t)s.phases * 4 + 15) & ~(size_t)15;
+    }
     TAKE(v->ap, uint32_t*, s.ap * 16);
     TAKE(v->ba, uint32_t*, s.ba * 16);
     TAKE(v->bb, uint32_t*, s.ba * 16);
@@ -332,13 +339,36 @@ static size_t carve(const struct SymbexBoolNet* net, uint8_t* base, struct Symbe
 size_t symbex_bool_vertical_work_bytes(const struct SymbexBoolNet* net) {
     if (symbex_bool_vertical_check(net)) return 0;
     struct SymbexBoolVertical v;
-    return carve(net, NULL, &v);
+    return carve(net, NULL, &v, 0);
+}
+size_t symbex_bool_vertical_low_ram_bytes(const struct SymbexBoolNet* net) {
+    if (symbex_bool_vertical_check(net)) return 0;
+    struct SymbexBoolVertical v;
+    const size_t full = carve(net, NULL, &v, 0), low = carve(net, NULL, &v, SYMBEX_BOOL_VERTICAL_LOW_RAM_TILES);
+    return low < full ? low : full;
 }
 int symbex_bool_vertical_init(const struct SymbexBoolNet* net, void* work, size_t bytes, struct SymbexBoolVertical* v) {
-    const size_t need = symbex_bool_vertical_work_bytes(net);
-    if (!need || bytes < need || ((uintptr_t)work & 15)) return -1;
+    const size_t full = symbex_bool_vertical_work_bytes(net);
+    if (!full || ((uintptr_t)work & 15)) return -1;
+    uint32_t T = 0;                              /* every tile at once if the block allows it, else the most tiles */
+    size_t need = full;                          /* per group that fit */
+    if (bytes < full) {
+        struct SymbexBoolVertical tmp;
+        uint32_t maxtl = 1;
+        const struct SymbexBoolConv* L = &net->stem;
+        for (int i = -1; i < 2 * (int)net->n_blocks; i++) {
+            if (i >= 0) L = (i & 1) ? net->blocks[i / 2].shortcut : &net->blocks[i / 2].conv;
+            if (!L || (i < 0 && net->stem_i8)) continue;
+            const uint32_t tl = (((uint32_t)L->out_h * L->out_w + 31) / 32 + 3) / 4;
+            if (tl > maxtl) maxtl = tl;
+        }
+        for (T = maxtl - 1; T >= 1; T--)
+            if ((need = carve(net, NULL, &tmp, T)) <= bytes) break;
+        if (T < 1) return -1;
+    }
     memset(work, 0, need);
-    carve(net, (uint8_t*)work, v);
+    carve(net, (uint8_t*)work, v, T);
+    v->xq_tiles = (uint16_t)T;
     list_table((ListByte*)v->list_table);
     v->net = net;
     v->prep = NULL;
@@ -479,11 +509,11 @@ SYMBEX_FAST_CODE static void shift_plane(const uint32_t* s, int off, uint32_t ma
     }
 }
 /* shift_plane for a width that does not divide 32: the column mask of word i is mask[i % P] */
-SYMBEX_FAST_CODE static void shift_plane_p(const uint32_t* s, int off, const uint32_t* mask, int P, uint32_t* d,
+SYMBEX_FAST_CODE static void shift_plane_p(const uint32_t* s, int off, const uint32_t* mask, int P, int k0, uint32_t* d,
                                            int nwo, int step) {
     const int a = off >> 5, b = off & 31, c = 32 - b;
     s += a;
-    for (int i = 0, k = 0; i < nwo; i++) {
+    for (int i = 0, k = k0; i < nwo; i++) {
         const uint32_t x = b ? (s[i] >> b) | (s[i + 1] << c) : s[i];
         d[(i >> 2) * step + (i & 3)] = x & mask[k];
         if (++k == P) k = 0;
@@ -792,7 +822,7 @@ SYMBEX_FAST_CODE static void shift_all(const struct SymbexBoolConv* L, const uin
                 const int off = sy * OW + sx;
                 for (int c = 0; c < cin; c++)
                     shift_plane_p(PLANE(src, sps, L->stride == 1 ? c : ph * cin + c) + w0, off, mm[sx + 1],
-                                  sx ? P : 1, (uint32_t*)(XQ + q * cin + c), nw, K8 * 4);
+                                  sx ? P : 1, sx ? w0 % P : 0, (uint32_t*)(XQ + q * cin + c), nw, K8 * 4);
             }
         return;
     }
@@ -866,13 +896,22 @@ SYMBEX_FAST_CODE void symbex_bool_vconv(const struct SymbexBoolConv* L, const ui
         }
         src = v->phases; sps = pso;
     }
+    const int pi = v->prep ? conv_index(v->net, L) : -1;
+    struct Kinds kd;
+    /* steps 2, 3 and 5 for the tiles [t0, t1): every tile at once, or groups of v->xq_tiles (less RAM: the lists and
+       threshold planes are then built again for every group) */
+    const int G = v->xq_tiles && v->xq_tiles < TL ? v->xq_tiles : TL;
+    for (int t0 = 0; t0 < TL; t0 += G) {
+    const int t1 = t0 + G < TL ? t0 + G : TL;
     /* 2. the shifted plane of every (kernel pixel q, channel c): plane q * cin + c of every tile (the order of the
        weight row bits); planes K..K8-1 are 0 (K is the zero plane of the lists) */
-    for (int t = 0; t < TL; t++) zero_planes(XQ + (size_t)t * K8 + K, K8 - K);
-    shift_all(L, src, sps, 0, nwo, XQ, K8);
+    for (int t = t0; t < t1; t++) zero_planes(XQ + (size_t)(t - t0) * K8 + K, K8 - K);
+    shift_all(L, src, sps, 4 * t0, (4 * t1 < nwo ? 4 * t1 : nwo) - 4 * t0, XQ, K8);
     /* 3. the bits of every window (pcx) */
-    for (int t = 0; t < TL; t++) window_bits(&S, XQ + (size_t)t * K8, K8, PXB, AP + t * EP);
-    const int pi = v->prep ? conv_index(v->net, L) : -1;
+    for (int t = t0; t < t1; t++) window_bits(&S, XQ + (size_t)(t - t0) * K8, K8, PXB, AP + t * EP);
+    /* 4. border kinds and tile types (the shape only), once per conv, unless prepared. After step 2: without
+       groups km shares its bytes with the phases */
+    if (pi < 0 && t0 == 0) border_kinds(L, v, &kd);
     if (pi >= 0) {
         /* 4-5 prepared: the tile types, lists and threshold planes read from the prepared block */
         const uint8_t* pb = (const uint8_t*)v->prep;
@@ -896,9 +935,9 @@ SYMBEX_FAST_CODE void symbex_bool_vconv(const struct SymbexBoolConv* L, const ui
                 kind_planes(bk, KB, NK, NTT, kmr, NULL, tk, tk + NTT * MAX_KINDS, BT);
                 bt = BT;
             }
-            for (int t = 0; t < TL; t++) {
+            for (int t = t0; t < t1; t++) {
                 zero3(&S);
-                if (n8) hs_gather(&S, (const uint8_t*)(XQ + (size_t)t * K8) + lp[0], lp + 2, n8 / 8, S.ba);
+                if (n8) hs_gather(&S, (const uint8_t*)(XQ + (size_t)(t - t0) * K8) + lp[0], lp + 2, n8 / 8, S.ba);
                 count_finish(&S, n >= 8 ? n8 / 8 : 0, CB + 1, EP - 1);
                 epilogue3(AP + t * EP, bt + tt[1 + t] * EP, CB, po + t);
             }
@@ -906,10 +945,6 @@ SYMBEX_FAST_CODE void symbex_bool_vconv(const struct SymbexBoolConv* L, const ui
             bt += NTT * EP;
         }
     } else {
-    /* 4. border kinds and tile types (the shape only) */
-    struct Kinds kd;
-    border_kinds(L, v, &kd);
-
     /* 5. every output channel: its list and threshold planes per tile type, built here, then every tile: count,
        threshold */
     const ListByte* lt = (const ListByte*)v->list_table;
@@ -919,12 +954,13 @@ SYMBEX_FAST_CODE void symbex_bool_vconv(const struct SymbexBoolConv* L, const ui
         const int n = make_list(L->weights + (size_t)o * L->row_words, K, lt, v->list, &start), n8 = (n + 7) & ~7;
         out_thresholds(L, o, &kd, v, BT);
         vplane_t* po = (vplane_t*)PLANE(out, pso, o);
-        for (int t = 0; t < TL; t++) {
+        for (int t = t0; t < t1; t++) {
             zero3(&S);
-            if (n8) hs_gather(&S, (const uint8_t*)(XQ + (size_t)t * K8) + start, v->list, n8 / 8, S.ba);
+            if (n8) hs_gather(&S, (const uint8_t*)(XQ + (size_t)(t - t0) * K8) + start, v->list, n8 / 8, S.ba);
             count_finish(&S, n >= 8 ? n8 / 8 : 0, CB + 1, EP - 1);   /* the epilogue reads CB[0..EP-1] */
             epilogue3(AP + t * EP, BT + TT[t] * EP, CB, po + t);
         }
+    }
     }
     }
     /* 6. the zero words of the output map: before plane 0, past the map in every plane and between the planes */

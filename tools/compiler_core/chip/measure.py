@@ -78,15 +78,17 @@ def ram_code_bytes(project_dir):
     return sum(size for n, size in {n: size for n, _, size in r[1] if n in marked}.items())
 
 
-def _build_flags(popcount, weights, first_layer, engine="standard", code="flash"):
+def _build_flags(popcount, weights, first_layer, engine="standard", code="flash", low_ram=False):
     """Compiler flags of the model test: popcount method, where the weights live, first-layer kernel (XNOR
     headers only; the AND arithmetic has a single one), engine of the fully binary conv headers (vertical:
     symbex_bool_vertical.h; vertical_prepared: the same with its lists and thresholds prepared in RAM;
     vertical_compact: the lists prepared, the thresholds compact), where the
-    engine's inner loops run (code="ram": -DSYMBEX_CODE_IN_RAM, see SYMBEX_FAST_CODE in hal/symbex_hal.h)."""
+    engine's inner loops run (code="ram": -DSYMBEX_CODE_IN_RAM, see SYMBEX_FAST_CODE in hal/symbex_hal.h);
+    low_ram=True (vertical engines): -DSYMBEX_BOOL_VERTICAL_LOW_RAM, the low-RAM work block (tiles in groups)."""
     return ((["-DSYMBEX_POPCOUNT_NO_LUT16"] if popcount == "swar" else [])
             + (["-DSYMBEX_CODE_IN_RAM"] if code == "ram" else [])
             + (["-DSYMBEX_BOOL_VERTICAL"] if engine in VERTICAL_ENGINES else [])
+            + (["-DSYMBEX_BOOL_VERTICAL_LOW_RAM"] if low_ram and engine in VERTICAL_ENGINES else [])
             + (["-DSYMBEX_BOOL_VERTICAL_PREPARED"] if engine == "vertical_prepared" else [])
             + (["-DSYMBEX_BOOL_VERTICAL_PREPARED_COMPACT"] if engine == "vertical_compact" else [])
             + (["-DSYMBEX_ROM="] if weights == "ram" else [])
@@ -105,7 +107,7 @@ FAST_FLASH_SDKCONFIG = {"esp32": "CONFIG_ESPTOOLPY_FLASHMODE_QIO=y\n",
 
 def generate_project(project_dir, header_path, lib_path, board, port, baud, popcount="lut16",
                      weights="flash", first_layer="mask", int8_path=None, usb=False, engine="standard", code="flash",
-                     flash_config="default"):
+                     flash_config="default", low_ram=False):
     """PlatformIO project: the exported header, the lib_symbex sources it needs, and the firmware (ESP-IDF on the
     ESP32 boards; Arduino on AVR boards, with the weights in flash: PROGMEM, read by the library; Arduino-Pico on the
     Pico 2, firmware/model_test_pico.cpp, the generic HAL: lut16 on the Cortex-M33, cpop on Hazard3).
@@ -116,6 +118,8 @@ def generate_project(project_dir, header_path, lib_path, board, port, baud, popc
         raise ValueError("chip: flash_config must be default or fast")
     if flash_config == "fast" and board not in FAST_FLASH_SDKCONFIG:
         raise ValueError(f"chip: --flash-config fast is for the ESP-IDF boards ({sorted(FAST_FLASH_SDKCONFIG)})")
+    if low_ram and engine not in VERTICAL_ENGINES:
+        raise ValueError("chip: --low-ram is an option of the vertical engines (--engine vertical / ...)")
     if engine in VERTICAL_ENGINES:
         with open(header_path) as f:
             text = f.read()
@@ -131,6 +135,9 @@ def generate_project(project_dir, header_path, lib_path, board, port, baud, popc
                                  "a 1D network has it when a binary layer has enough steps, export/bool1d.py)")
             if engine != "vertical" and "symbex_bool_net_run_vertical" not in text:
                 raise ValueError(f"chip: --engine {engine} is for 2D networks; a 1D header runs --engine vertical")
+        if low_ram and "SYMBEX_BOOL_VERTICAL_LOW_RAM" not in text:
+            raise ValueError("chip: --low-ram needs a header with a smaller low-RAM block (export again with the "
+                             "current CDT; a network whose block is already as small has no such option)")
         if board in AVR_BOARDS:
             raise ValueError("chip: the vertical engine is for 32-bit boards")
     extra = {"model_symbex.h": header_path}
@@ -146,7 +153,7 @@ def generate_project(project_dir, header_path, lib_path, board, port, baud, popc
                 raise ValueError("chip: this integer model runs on ESP-NN kernels (ESP32 boards only)")
         names = tuple(n for n in lib_sources(lib_path) if n not in ("symbex_hal_esp32s3.c", "symbex_hal_esp32.S"))
         write_project(project_dir, board, port, lib_sources(lib_path, names), "model_test_pico.cpp",
-                      {"BAUD_RATE": baud}, extra, _build_flags(popcount, weights, first_layer, engine, code),
+                      {"BAUD_RATE": baud}, extra, _build_flags(popcount, weights, first_layer, engine, code, low_ram),
                       lib_path=lib_path)
         return
     defines = {"BAUD_RATE": baud}
@@ -158,7 +165,7 @@ def generate_project(project_dir, header_path, lib_path, board, port, baud, popc
     if usb:
         defines.update(SYMBEX_USB_SERIAL_JTAG=1)
     write_project(project_dir, board, port, lib_sources(lib_path), "model_test.c", defines, extra,
-                  _build_flags(popcount, weights, first_layer, engine, code),
+                  _build_flags(popcount, weights, first_layer, engine, code, low_ram),
                   ["espressif/esp-nn"] if (int8_path or needs_esp_nn) else (),
                   ("CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y\n" if usb else "")
                   + (FAST_FLASH_SDKCONFIG[board] if flash_config == "fast" else ""), lib_path=lib_path)
@@ -231,7 +238,7 @@ def energy_phases(s, seconds, with_int8, verbose=True):
 def measure_on_chip(header_path, x, y, expected, project_dir, lib_path, board="esp32", port="/dev/ttyUSB0",
                   baud=921600, n=1000, upload=True, popcount="lut16", model_flash=None, verbose=True,
                   weights="flash", first_layer="mask", int8=None, usb=False, engine="standard", code="flash",
-                    flash_config="default", energy=0):
+                    flash_config="default", energy=0, low_ram=False):
     """Flashes the exported model and measures it on the board: equality with the integer simulation (must be
     100%), accuracy, latency (total and per layer) and RAM. x / y / expected: validation images (uint8), labels
     and the classes of the integer simulation. Returns a dict, or raises RuntimeError with what went wrong.
@@ -254,13 +261,14 @@ def measure_on_chip(header_path, x, y, expected, project_dir, lib_path, board="e
             print("    [!] Pico 2: the INT8 reference runs on ESP-NN (ESP32 boards only): not measured here")
         int8 = None
     generate_project(project_dir, header_path, lib_path, board, port, baud, popcount, weights, first_layer,
-                     int8["header"] if int8 else None, usb, engine, code, flash_config)
+                     int8["header"] if int8 else None, usb, engine, code, flash_config, low_ram)
     if upload:
         flash(project_dir, verbose, f"{BOARDS[board]} on {port} (popcount {popcount}, weights in {weights}, "
                                     f"first layer {first_layer}" + (", native USB" if usb else "")
                                     + (", vertical engine" if engine == "vertical" else "")
                                     + (", vertical engine, prepared" if engine == "vertical_prepared" else "")
                                     + (", vertical engine, compact" if engine == "vertical_compact" else "")
+                                    + (", low-RAM work block" if low_ram else "")
                                     + (", engine code in RAM" if code == "ram" else "")
                                     + (", fast flash and caches" if flash_config == "fast" else "") + ")")
     n = min(n, len(x))

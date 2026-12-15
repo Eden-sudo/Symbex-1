@@ -215,7 +215,7 @@ stride 2 with a 3×3 kernel and an input twice the output; map widths up to 127 
 `k·k·C_in` a multiple of 8 and below 2048; a thermometer of at most 32 bits per pixel. ResNet-8 on CIFAR-10 fits all of
 them, and so does FOMO (96 → 48 → 24 → 12 wide): on the S3, weights in flash, 3 seeds, exact 100 %, 49.45 ± 0.09 ms
 against 126.35 for the standard engine (2.56×) and 60.35 for ESP-DL, with 206 KB of RAM (48.40 ± 0.09 ms with the
-weights in RAM too, 247 KB; the compact and prepared modes need 420 / 658 KB and do not fit; the classic ESP32 is 43 KB
+weights in RAM too, 247 KB; the compact and prepared modes need 410 / 642 KB and do not fit; the classic ESP32 is 43 KB
 short, so FOMO stays on the standard engine there).
 The int8 stem still needs an output width that divides 32. The 1D networks run on the standard engine. Other chips run the same steps in portable C (correct and exact; the large speed-up comes from the S3's 128-bit
 registers, the Pico 2 is below). Separate instances share nothing (each call keeps its counting state on its own stack

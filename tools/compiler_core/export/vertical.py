@@ -5,6 +5,7 @@ library's own numbers.
 
     vertical_problem(convs, levels, in_size)        None if the engine runs these layers, else why not
     vertical_work_bytes(...)                        bytes of its work block
+    vertical_low_ram_bytes(...)                     bytes of its low-RAM work block (tiles in groups)
     vertical_prepared_bytes(convs, compact=False)   bytes of its prepared lists and thresholds
 An int8 stem (a conv with int8=True, first in convs) runs as in the standard engine, its output turned into planes;
 a pooled int8 classifier (pool_planes > 0) runs on the final map in HWC, its count planes after it.
@@ -57,9 +58,11 @@ def vertical_problem(convs, levels, in_size):
     return None
 
 
-def vertical_work_bytes(convs, blocks, levels, in_size, fc_rw, pool_planes=0):
+def vertical_work_bytes(convs, blocks, levels, in_size, fc_rw, pool_planes=0, xq_tiles=0):
     """bytes of the vertical engine's work block: symbex_bool_vertical_work_bytes (net_sizes + carve), the same sums.
-    pool_planes: the pooled int8 classifier's count planes (n_planes * its row words), 0 without it"""
+    pool_planes: the pooled int8 classifier's count planes (n_planes * its row words), 0 without it.
+    xq_tiles: 0 = every tile at once; T > 0 = tiles in groups of T (carve(net, ..., T) in the C: the windows of T
+    tiles at a time, the phases in bytes of their own)"""
     # every map buffer sized by what it holds (net_sizes in the C): m[0] the thermometer, then the outputs of blocks
     # 0, 2, 4...; m[1] the stem's output, then blocks 1, 3, 5...; m[2] the pooled shortcut inputs; m[3] the shortcut
     # outputs
@@ -77,7 +80,7 @@ def vertical_work_bytes(convs, blocks, levels, in_size, fc_rw, pool_planes=0):
         TL, K = (nwo + 3) // 4, c["k"] * c["k"] * c["cin"]
         K8 = (K + 8) // 8 * 8
         for key, v in (("phases", 4 * _vplane_words(c["cin"], c["oh"], c["oh"]) if c["s"] == 2 else 0),
-                       ("xq", TL * K8), ("ap", TL * 12), ("km", TL * 9), ("bt", TL * 12),
+                       ("xq", (xq_tiles if 0 < xq_tiles < TL else TL) * K8), ("ap", TL * 12), ("km", TL * 9), ("bt", TL * 12),
                        ("ba", ((K8 // 8 + 7) & ~7) + 8), ("list", K + 18), ("tiles", TL)):
             sz[key] = max(sz[key], v)
     for i, (ci, si, pool) in enumerate(blocks):
@@ -92,9 +95,20 @@ def vertical_work_bytes(convs, blocks, levels, in_size, fc_rw, pool_planes=0):
     if pool_planes:
         hwc = max(hwc, _hwc_words(last["cout"], last["oh"], last["oh"]) + pool_planes)
     r16 = lambda b: (b + 15) & ~15
-    shared = max(r16(sz["km"] * 16) + r16(sz["bt"] * 16), r16(sz["phases"] * 4))    # the phases share km and bt
+    shared = r16(sz["km"] * 16) + r16(sz["bt"] * 16)
+    if xq_tiles:                                   # in groups each group reads the phases again: bytes of their own
+        shared += r16(sz["phases"] * 4)
+    else:                                          # the phases share km and bt
+        shared = max(shared, r16(sz["phases"] * 4))
     return (sum(r16(x * 4) for x in m) + shared + r16(sz["xq"] * 16) + r16(sz["ap"] * 16) + 2 * r16(sz["ba"] * 16) + r16(16 * 16) + r16(15 * 16)
             + r16(sz["list"] * 2 + 4) + 3 * r16(sz["tiles"]) + r16(sz["tiles"] * 9) + r16(256 * 20) + r16(hwc * 4))
+
+
+def vertical_low_ram_bytes(convs, blocks, levels, in_size, fc_rw, pool_planes=0, tiles=4):
+    """symbex_bool_vertical_low_ram_bytes: the smaller of the full block and the block with tiles in groups of
+    SYMBEX_BOOL_VERTICAL_LOW_RAM_TILES (4)"""
+    args = (convs, blocks, levels, in_size, fc_rw, pool_planes)
+    return min(vertical_work_bytes(*args), vertical_work_bytes(*args, xq_tiles=tiles))
 
 
 def _vertical_tile_types(c, with_kinds=False):

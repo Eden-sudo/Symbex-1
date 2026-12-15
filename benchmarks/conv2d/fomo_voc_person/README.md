@@ -48,7 +48,7 @@ INT4 / INT2 in RAM are not run: ESP-NN unpacks them to int8, so they would take 
 | Classic ESP32, 240 MHz, no PSRAM | Weights in flash | Weights in RAM |
 |---|---|---|
 | **SYMBEX binary** (lut16 counting) | **226.32 ± 0.02 ms** (143 KB of RAM), 100 % equal | 210.74 ± 0.02 ms (184 KB), 100 % equal |
-| SYMBEX binary, vertical engine | does not fit: the static RAM overflows by 42,600 bytes (206 KB of buffers) | does not fit |
+| SYMBEX binary, vertical engine | does not fit: the static RAM overflows by 42,600 bytes (178 KB of buffers) | does not fit |
 | INT8 TFLite Micro | does not fit: the static RAM overflows by 97,224 bytes (230 KB arena) | does not fit |
 | ESP-DL INT8 | does not fit: it asks for 198 KB of internal RAM, the largest free block is 120 KB | — |
 | INT8 / INT4 / INT2 (tools/lowbit) | does not fit: the activation buffers (3 × 72 KB for the 48 × 48 × 32 map) fail to allocate at start | — |
@@ -63,7 +63,10 @@ What this shows:
 - **Speed on the S3: SYMBEX is the fastest.** The vertical engine (docs/en/vertical.md) now runs FOMO's map widths
   (96 → 48 → 24 → 12): 49.45 ms, 2.56× faster than TFLite Micro (126.58 ms) and 1.22× faster than ESP-DL (60.35 ms),
   exact on 1,000 images for every seed. It needs 206 KB of RAM (the standard engine 79 KB, 126.35 ms: a tie with
-  TFLite); with the weights in RAM too, 48.40 ms in 247 KB. Its compact and prepared modes (420 / 658 KB) do not fit the S3's internal RAM (every method here keeps
+  TFLite); with the weights in RAM too, 48.40 ms in 247 KB. A low-RAM option (`-DSYMBEX_BOOL_VERTICAL_LOW_RAM`,
+  `chip_test.py --low-ram`: the shifted planes built a few tiles at a time) needs 165 KB at 51.91 ± 0.13 ms, or 206 KB
+  at 50.86 ± 0.13 ms with the weights in RAM (exact, 3 seeds). On the classic ESP32 the vertical engine fits only with
+  one tile at a time, and is then slower than the standard engine (261.86 vs 226.32 ms). Its compact and prepared modes (410 / 642 KB) do not fit the S3's internal RAM (every method here keeps
   its buffers in internal SRAM, not in the board's 8 MB PSRAM: [why](../../../docs/en/methodology.md#internal-sram-first)). Half of its time is the
   thermometer stem at 96 × 96 (15 ms) and the last 128-channel block (11 ms). In November TFLite took 256.9 ms with
   an older model and library build; with the current libraries it takes 126.58 ms (the cause was not isolated).

@@ -1510,6 +1510,41 @@ int main(void) { int hdr[5]; static uint8_t img[96 * 96 * 3];
       const int c = symbex_bool_net_run_vertical(&net, &v, img);
       ok &= c == std_class && memcmp(v.hwc, std_map, (size_t)net.fc_words * 4) == 0;
     }
+    /* less RAM (optional): tiles in groups, the same bits. The low-RAM block, then groups of 1..3 tiles forced (any
+       group size must give the same bits), each built, prepared and compact; a block just below work_bytes gives the
+       most tiles per group that fit */
+    { const size_t low = symbex_bool_vertical_low_ram_bytes(&net);
+      ok &= low > 0 && low <= bytes;
+      const size_t sizes[2] = {low, bytes - 16};
+      for (int z = 0; z < 2; z++) {
+        void* w2 = aligned_alloc(16, (sizes[z] + 15) & ~(size_t)15);
+        struct SymbexBoolVertical v2;
+        const int r = symbex_bool_vertical_init(&net, w2, sizes[z], &v2);
+        if (z == 0) ok &= r == 0;
+        if (r == 0) {
+          ok &= (sizes[z] < bytes) == (v2.xq_tiles != 0);
+          const uint16_t g0 = v2.xq_tiles;
+          for (int g = 0; g < 4; g++) {
+            if (g && (!g0 || g >= g0)) break;
+            v2.xq_tiles = (uint16_t)(g ? g : g0); v2.prep = NULL; v2.prep_compact = 0;
+            for (int mode = 0; mode < 3; mode++) {
+              void* pp = NULL;
+              if (mode) {
+                const size_t n2 = mode == 1 ? symbex_bool_vertical_prepared_bytes(&v2) : symbex_bool_vertical_prepared_compact_bytes(&v2);
+                pp = aligned_alloc(16, (n2 + 15) & ~(size_t)15);
+                ok &= (mode == 1 ? symbex_bool_vertical_prepare(&v2, pp, n2) : symbex_bool_vertical_prepare_compact(&v2, pp, n2)) == 0;
+              }
+              for (int rep = 0; rep < 2; rep++) {
+                const int c = symbex_bool_net_run_vertical(&net, &v2, img);
+                ok &= c == std_class && memcmp(v2.hwc, std_map, (size_t)net.fc_words * 4) == 0;
+              }
+              v2.prep = NULL; v2.prep_compact = 0;
+              free(pp);
+            }
+          }
+        }
+        free(w2);
+      } }
     /* the tile cap (tile indices are bytes): an output map of 1024 x 32 (256 tiles of 128) runs, 1056 x 32 is refused */
     { struct SymbexBoolNet t = net; t.n_blocks = 0; t.stem_i8 = NULL; t.stem.in_ch = (uint16_t)(3 * t.levels); t.stem.kernel = 3; t.stem.stride = 1; t.in_w = t.stem.in_w = t.stem.out_w = 32;
       t.in_h = t.stem.in_h = t.stem.out_h = 1024; ok &= symbex_bool_vertical_check(&t) == NULL;

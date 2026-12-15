@@ -46,7 +46,7 @@ import torch
 import torch.nn.functional as F
 
 from . import c_build, c_header
-from .vertical import vertical_prepared_bytes, vertical_problem, vertical_work_bytes
+from .vertical import vertical_low_ram_bytes, vertical_prepared_bytes, vertical_problem, vertical_work_bytes
 from ..train.boolean import _augment, _evaluate, binary_weights, load_trained, train   # noqa: F401 (the old home)
 
 _words, _c_array = c_header.words, c_header.c_array   # the names these helpers had here before c_header.py
@@ -444,7 +444,15 @@ def write_header(net, path, in_size=32):
     v_why = vertical_problem(convs, net["levels"], in_size)
     v_bytes = None if v_why else vertical_work_bytes(convs, blocks, net["levels"], in_size, fc_rw,
                                                      n_planes * fc_rw if ph else 0)
+    v_low = None if v_why else vertical_low_ram_bytes(convs, blocks, net["levels"], in_size, fc_rw,
+                                                       n_planes * fc_rw if ph else 0)
     v_ram = None if v_why else v_bytes + 4 * (4 * 4 + 4 + 2 * max_out) + (fh * fh if cells else 0)
+
+    def v_buffers(b):                            # SYMBEX_MLP_BYTES_BUFFERS of a vertical build, low-RAM too if smaller
+        if v_low >= v_bytes:
+            return f"#define SYMBEX_MLP_BYTES_BUFFERS {b}u\n"
+        return (f"#if defined(SYMBEX_BOOL_VERTICAL_LOW_RAM)\n#define SYMBEX_MLP_BYTES_BUFFERS {b - v_bytes + v_low}u\n"
+                f"#else\n#define SYMBEX_MLP_BYTES_BUFFERS {b}u\n#endif\n")
     v_prep = None if v_why else vertical_prepared_bytes(convs)
     v_prep_c = None if v_why else vertical_prepared_bytes(convs, compact=True)
     guard = "SYMBEX_BOOL_MODEL_H"
@@ -524,16 +532,21 @@ def write_header(net, path, in_size=32):
         if not v_why:
             f.write(f"#if defined(SYMBEX_BOOL_VERTICAL)   /* the vertical engine: same data, same results */\n"
                     f"#include \"layers/conv/symbex_bool_vertical.h\"\n"
-                    f"static uint32_t B_VWORK[{v_bytes // 4}] __attribute__((aligned(16)));\n"
+                    + (f"#if defined(SYMBEX_BOOL_VERTICAL_LOW_RAM)   /* optional: tiles in groups (symbex_bool_vertical_"
+                       f"low_ram_bytes):\n   {(v_bytes - v_low) / 1024:.1f} KB less RAM, somewhat slower */\n"
+                       f"static uint32_t B_VWORK[{v_low // 4}] __attribute__((aligned(16)));\n#else\n"
+                       f"static uint32_t B_VWORK[{v_bytes // 4}] __attribute__((aligned(16)));\n#endif\n"
+                       if v_low < v_bytes else
+                       f"static uint32_t B_VWORK[{v_bytes // 4}] __attribute__((aligned(16)));\n") +
                     f"#if defined(SYMBEX_BOOL_VERTICAL_PREPARED_COMPACT)   /* optional: the lists built once into RAM, the\n"
                     f"   thresholds compact (symbex_bool_vertical_prepare_compact): {v_prep_c / 1024:.1f} KB more RAM, faster */\n"
-                    f"#define SYMBEX_MLP_BYTES_BUFFERS {v_ram + v_prep_c}u\n"
+                    + v_buffers(v_ram + v_prep_c) +
                     f"static uint32_t B_VPREP[{v_prep_c // 4}] __attribute__((aligned(16)));\n"
                     f"#elif defined(SYMBEX_BOOL_VERTICAL_PREPARED)   /* optional: the lists and thresholds built once into RAM\n"
                     f"   (symbex_bool_vertical_prepare): {v_prep / 1024:.1f} KB more RAM, faster still */\n"
-                    f"#define SYMBEX_MLP_BYTES_BUFFERS {v_ram + v_prep}u\n"
+                    + v_buffers(v_ram + v_prep) +
                     f"static uint32_t B_VPREP[{v_prep // 4}] __attribute__((aligned(16)));\n"
-                    f"#else\n#define SYMBEX_MLP_BYTES_BUFFERS {v_ram}u\n#endif\n"
+                    "#else\n" + v_buffers(v_ram) + "#endif\n"
                     "static struct SymbexBoolVertical B_V;\nstatic int B_V_READY;\n"
                     "static inline int symbex_mlp_infer(const uint8_t* x) {\n"
                     "    if (!B_V_READY) {                        /* once: carve the work block, build the list table */\n"
@@ -555,25 +568,30 @@ def write_header(net, path, in_size=32):
     return flash, ram, steps, shapes
 
 
-def validate_c(header_path, lib_path, x_u8, expected, vertical=False, prepared=False, sanitize=False):
+def validate_c(header_path, lib_path, x_u8, expected, vertical=False, prepared=False, sanitize=False, low_ram=False):
     """gcc on this PC: the header + lib_symbex (symbex_bool.c, the generic HAL) on x_u8; (equal, total, message).
     vertical=True: built with -DSYMBEX_BOOL_VERTICAL (the vertical engine, in its portable C form); prepared=True:
     also -DSYMBEX_BOOL_VERTICAL_PREPARED (its lists and thresholds prepared in RAM); prepared="compact":
     -DSYMBEX_BOOL_VERTICAL_PREPARED_COMPACT (the lists prepared, the thresholds compact). sanitize=True: built with
-    AddressSanitizer + UndefinedBehaviorSanitizer (c_build.SANITIZE): a read past a buffer becomes an error"""
+    AddressSanitizer + UndefinedBehaviorSanitizer (c_build.SANITIZE): a read past a buffer becomes an error.
+    low_ram=True (with vertical): also -DSYMBEX_BOOL_VERTICAL_LOW_RAM (the low-RAM work block: tiles in groups)"""
     pflag = ("-DSYMBEX_BOOL_VERTICAL_PREPARED_COMPACT" if prepared == "compact" else "-DSYMBEX_BOOL_VERTICAL_PREPARED")
     sources = ["layers/conv/symbex_bool.c", "hal/generic/symbex_hal_impl.c"]
     flags = []
     if vertical:
         sources.append("layers/conv/symbex_bool_vertical.c")
-        flags = ["-DSYMBEX_BOOL_VERTICAL"] + ([pflag] if prepared else [])
+        flags = ["-DSYMBEX_BOOL_VERTICAL"] + ([pflag] if prepared else []) + (["-DSYMBEX_BOOL_VERTICAL_LOW_RAM"] if low_ram else [])
 
     def sizes_match(build, d):                   # the header's buffers must be the sizes the library asks for, exactly
         open(os.path.join(d, "sizes.c"), "w").write(
             "#include <stdio.h>\n#include \"model_symbex.h\"\nint main(void) {\n"
             "    struct SymbexBoolVertical v;\n"
             "    if (symbex_bool_vertical_init(&symbex_net, B_VWORK, sizeof B_VWORK, &v)) return 1;\n"
+            "#if defined(SYMBEX_BOOL_VERTICAL_LOW_RAM)\n"
+            "    printf(\"%zu %zu\\n\", symbex_bool_vertical_low_ram_bytes(&symbex_net), sizeof B_VWORK);\n"
+            "#else\n"
             "    printf(\"%zu %zu\\n\", symbex_bool_vertical_work_bytes(&symbex_net), sizeof B_VWORK);\n"
+            "#endif\n"
             "#if defined(SYMBEX_BOOL_VERTICAL_PREPARED_COMPACT)\n"
             "    printf(\"%zu %zu\\n\", symbex_bool_vertical_prepared_compact_bytes(&v), sizeof B_VPREP);\n"
             "#elif defined(SYMBEX_BOOL_VERTICAL_PREPARED)\n"
@@ -665,6 +683,10 @@ def export_and_validate(model, val_ds, out_dir, lib_path, n_validation=2000):
                                else (None, 0, ""))
     c_equal, c_total, c_msg = (validate_c(header, lib_path, x_u8, p_sim, vertical=True, prepared="compact")
                                if has_vertical else (None, 0, ""))
+    with open(header) as f:                        # the low-RAM block (tiles in groups) only where it is smaller
+        has_low = has_vertical and "SYMBEX_BOOL_VERTICAL_LOW_RAM" in f.read()
+    l_equal, l_total, l_msg = (validate_c(header, lib_path, x_u8, p_sim, vertical=True, low_ram=True) if has_low
+                               else (None, 0, ""))
     n_san = min(len(x_u8), SANITIZE_SAMPLES)       # the sanitized builds are slower: a few samples find a bad read
     s_equal, s_total, s_msg = validate_c(header, lib_path, x_u8[:n_san], p_sim[:n_san], sanitize=True)
     sv_equal, sv_total, sv_msg = (validate_c(header, lib_path, x_u8[:n_san], p_sim[:n_san], vertical=True, sanitize=True)
@@ -673,6 +695,8 @@ def export_and_validate(model, val_ds, out_dir, lib_path, n_validation=2000):
                                              sanitize=True) if has_vertical else (None, 0, ""))
     sc_equal, sc_total, sc_msg = (validate_c(header, lib_path, x_u8[:n_san], p_sim[:n_san], vertical=True,
                                              prepared="compact", sanitize=True) if has_vertical else (None, 0, ""))
+    sl_equal, sl_total, sl_msg = (validate_c(header, lib_path, x_u8[:n_san], p_sim[:n_san], vertical=True, low_ram=True,
+                                             sanitize=True) if has_low else (None, 0, ""))
     save_validation(out_dir, x_u8.reshape(len(x_u8), -1), y, p_sim)
     acc_t, acc_s = 100 * (p_torch == y).mean(), 100 * (p_sim == y).mean()
     fid = 100 * (p_sim == p_torch).mean()
@@ -716,11 +740,18 @@ def export_and_validate(model, val_ds, out_dir, lib_path, n_validation=2000):
     elif has_vertical:
         print(f"    compact     : {100 * c_equal / c_total:.2f}%  (+ -DSYMBEX_BOOL_VERTICAL_PREPARED_COMPACT, lists prepared, "
               f"thresholds compact, vs. the integer simulation) " + ("OK" if c_equal == c_total else "[X]"))
+    if has_low and l_equal is None:
+        print(f"    low RAM     : not checked ({l_msg})")
+    elif has_low:
+        print(f"    low RAM     : {100 * l_equal / l_total:.2f}%  (+ -DSYMBEX_BOOL_VERTICAL_LOW_RAM, tiles in groups, vs. the "
+              f"integer simulation) " + ("OK" if l_equal == l_total else "[X]"))
     engines = {"sanitizer": "the standard engine", "sanitizer v": "the vertical engine",
-               "sanitizer vp": "the vertical engine, prepared", "sanitizer vc": "the vertical engine, compact"}
+               "sanitizer vp": "the vertical engine, prepared", "sanitizer vc": "the vertical engine, compact",
+               "sanitizer vl": "the vertical engine, low RAM"}
     for label, eq, tot, m in (("sanitizer", s_equal, s_total, s_msg), ("sanitizer v", sv_equal, sv_total, sv_msg),
-                              ("sanitizer vp", sp_equal, sp_total, sp_msg), ("sanitizer vc", sc_equal, sc_total, sc_msg)):
-        if label != "sanitizer" and not has_vertical:
+                              ("sanitizer vp", sp_equal, sp_total, sp_msg), ("sanitizer vc", sc_equal, sc_total, sc_msg),
+                              ("sanitizer vl", sl_equal, sl_total, sl_msg)):
+        if label != "sanitizer" and not has_vertical or label == "sanitizer vl" and not has_low:
             continue
         what = engines[label]
         print(f"    {label:12s}: " + (f"not checked or [X] ({m})" if eq is None else
@@ -732,6 +763,7 @@ def export_and_validate(model, val_ds, out_dir, lib_path, n_validation=2000):
                 exactness_vertical=None if v_equal is None else 100 * v_equal / v_total,
                 exactness_vertical_prepared=None if p_equal is None else 100 * p_equal / p_total,
                 exactness_vertical_compact=None if c_equal is None else 100 * c_equal / c_total,
+                exactness_vertical_low_ram=None if l_equal is None else 100 * l_equal / l_total,
                 layer_bits=bits, layer_bits_ok=bits_ok,
                 sanitizer=None if s_equal is None else 100 * s_equal / s_total, sanitizer_message=s_msg,
                 sanitizer_vertical=None if sv_equal is None else 100 * sv_equal / sv_total, sanitizer_vertical_message=sv_msg,
@@ -739,4 +771,6 @@ def export_and_validate(model, val_ds, out_dir, lib_path, n_validation=2000):
                 sanitizer_vertical_prepared_message=sp_msg,
                 sanitizer_vertical_compact=None if sc_equal is None else 100 * sc_equal / sc_total,
                 sanitizer_vertical_compact_message=sc_msg,
+                sanitizer_vertical_low_ram=None if sl_equal is None else 100 * sl_equal / sl_total,
+                sanitizer_vertical_low_ram_message=sl_msg,
                 _x_u8=x_u8.reshape(len(x_u8), -1), _y=y, _pred_sim=p_sim)

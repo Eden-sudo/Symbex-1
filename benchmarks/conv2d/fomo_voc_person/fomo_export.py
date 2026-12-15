@@ -64,10 +64,14 @@ def main():
     checks = np.array([boolean._grid_checksum(g) for g in grids[:n]])
     equal, total, msg = boolean.validate_c(header, LIB, x[:n], checks)
     with open(header) as f:                                    # the vertical engine, when the header carries it
-        has_vertical = "symbex_bool_net_run_vertical" in f.read()
-    vchecks = {name: boolean.validate_c(header, LIB, x[:n], checks, vertical=True, prepared=prep) if has_vertical
+        text = f.read()
+    has_vertical = "symbex_bool_net_run_vertical" in text
+    modes = [("vertical", {}), ("vertical_compact", dict(prepared="compact")), ("vertical_prepared", dict(prepared=True))]
+    if "SYMBEX_BOOL_VERTICAL_LOW_RAM" in text:                 # its low-RAM block (tiles in groups), where it is smaller
+        modes.append(("vertical_low_ram", dict(low_ram=True)))
+    vchecks = {name: boolean.validate_c(header, LIB, x[:n], checks, vertical=True, **kw) if has_vertical
                else (None, 0, "not available for this network (see the header's #error)")
-               for name, prep in (("vertical", False), ("vertical_compact", "compact"), ("vertical_prepared", True))}
+               for name, kw in modes}
     save_validation(args.run, x[:n].reshape(n, -1), checks, checks)
 
     print(f"\n    FOMO EXPORT  ({args.run})")

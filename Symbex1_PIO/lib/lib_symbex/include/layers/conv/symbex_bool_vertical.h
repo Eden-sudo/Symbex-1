@@ -57,6 +57,7 @@ struct SymbexBoolVertical {
     const struct SymbexBoolNet* net;         /* the network of symbex_bool_vertical_init */
     void* prep;                              /* the prepared lists and thresholds (NULL: built while running) */
     int prep_compact;                        /* 1: prep holds the compact thresholds (prepare_compact) */
+    uint16_t xq_tiles;                       /* tiles of shifted planes per group (0: every tile at once) */
 };
 
 /* words between two planes of an h x w map (the plane data, h * w bits, rounded up to a 128-bit tile, plus 4 zero
@@ -69,7 +70,15 @@ const char* symbex_bool_vertical_check(const struct SymbexBoolNet* net);
 /* bytes of the work block (0: the network is not supported) */
 size_t symbex_bool_vertical_work_bytes(const struct SymbexBoolNet* net);
 
-/* carves `work` (16-byte aligned, `bytes` long) into v and zeroes it; 0 = ready, -1 = not supported or too small */
+/* OPTIONAL, less RAM for some speed: the bytes of a work block whose shifted planes (xq, usually the largest buffer)
+   hold SYMBEX_BOOL_VERTICAL_LOW_RAM_TILES tiles of 128 pixels at a time; a conv with more tiles runs them in groups,
+   its plane lists and threshold planes built again for every group (the same bits). Never above work_bytes. A
+   header built with -DSYMBEX_BOOL_VERTICAL_LOW_RAM sizes its work block with it. */
+#define SYMBEX_BOOL_VERTICAL_LOW_RAM_TILES 4
+size_t symbex_bool_vertical_low_ram_bytes(const struct SymbexBoolNet* net);
+
+/* carves `work` (16-byte aligned, `bytes` long) into v and zeroes it; 0 = ready, -1 = not supported or too small.
+   With bytes below work_bytes it runs the tiles in groups: the most tiles per group that fit in `bytes` */
 int symbex_bool_vertical_init(const struct SymbexBoolNet* net, void* work, size_t bytes, struct SymbexBoolVertical* v);
 
 /* OPTIONAL, more RAM for more speed: every conv's plane lists and threshold planes, built once from the network's data

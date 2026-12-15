@@ -476,3 +476,33 @@ ResNet-8 48,320 -> 46,784 bytes. run_tests --stress (vertical) ALL OK; every re-
 
 Rule (within 1 %, exact): ADOPTED. Classic ESP32, FOMO vertical flash: still does not fit, DRAM overflows by
 42,600 bytes (was 107,752) -> fix 2.
+
+### Vertical engine RAM: fix 2 result (Dec 15, 2026)
+
+xq (the shifted planes) built per group of T tiles (`xq_tiles`), the lists and thresholds rebuilt per group; T = 0
+(default) keeps the whole xq. `symbex_bool_vertical_init` picks the largest T that fits the bytes it is given; the
+exporter writes the smaller block under `-DSYMBEX_BOOL_VERTICAL_LOW_RAM` (T = 4, `SYMBEX_BOOL_VERTICAL_LOW_RAM_TILES`)
+and checks it exact on the PC (+ sanitizers); `chip_test.py --low-ram`. For FOMO the T = 4 block lets init pick T = 7
+(xq = max(T x 296, 2 x 1160) words for T <= 7). run_tests --stress (vertical) ALL OK. S3 / ESP32 flash, 3 seeds, 1,000
+images, exact 100 % in every run (results/vertical_ram_fix2_xq_groups.json):
+
+| case | ms | vs fix 1 | RAM (chip, total) |
+|---|---|---|---|
+| ResNet-8 S3, T = 0 | 9.926 ± 0.017 | +1.3 % | 53,940 B |
+| ResNet-8 S3, code in RAM, fix 1 / fix 2 library | 9.514 ± 0.017 / 9.541 ± 0.017 | +0.3 % | |
+| ResNet-8 S3, low RAM (T = 4) | 10.459 ± 0.015 | +6.7 % | 46,900 B |
+| FOMO S3, T = 0 | 49.35 ± 0.09 | -0.2 % | 211,012 B |
+| FOMO S3, low RAM (T = 7) | 51.91 ± 0.13 | +5.0 % | 168,932 B |
+| FOMO S3, weights in RAM, low RAM (T = 7) | 50.86 ± 0.13 | +5.1 % (vs 48.40) | 211,164 B (was 247 KB) |
+| FOMO S3, T = 1 (hand-sized header) | 82.45 ± 0.76 | +67 % | 150,372 B |
+| FOMO ESP32, low RAM (T = 7) | does not fit: DRAM 520 bytes over | | |
+| FOMO ESP32, T = 1 (hand-sized header) | 261.86 ± 0.99 | standard engine 226.32: 1.16x SLOWER | 215,700 B |
+
+ResNet-8's +1.3 % at T = 0 is mostly code layout in the flash cache (code in RAM: +0.3 %, same per-layer times
+within 0.01 ms); FOMO's layers at T = 0 are unchanged. Low RAM costs only in the layers it splits (FOMO: stem +0.9,
+block 0 +1.75 ms; blocks 1-4 identical); T = 1 is slow in every layer (my reading, not measured apart: the weights
+are streamed once per group).
+Rule: the default path (T = 0) loses <= 3 % on both -> ADOPTED. Low RAM loses 5-7 % -> kept as an OPTION only
+(`-DSYMBEX_BOOL_VERTICAL_LOW_RAM`, off by default). Classic ESP32: the vertical engine fits FOMO only at T = 1 and is
+then slower than the standard engine -> FOMO stays on the standard engine there; LOW_RAM_TILES stays 4 (T = 1 not
+exposed). Useful case: S3 FOMO with weights in RAM in 211 KB instead of 247 KB (+5 %).
