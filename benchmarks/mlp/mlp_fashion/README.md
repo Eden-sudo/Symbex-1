@@ -4,7 +4,7 @@
 faster than the official INT8 model of the same network (TensorFlow Lite Micro, 11.45 ms), with 24 KB of flash
 instead of 187 KB.** That is the vertical engine, built for the S3; the standard engine runs it in 0.28 ms (41x) with
 4.7 KB of RAM. With the weights in RAM SYMBEX is also the fastest on the S3: 0.15 ms, 2.5x faster than TFLite (0.375
-ms) and 1.6x faster than Espressif's own kernels, ESP-DL (0.251 ms) and ESP-NN called directly (0.255 ms), which
+ms) and 1.6-1.7x faster than Espressif's own kernels, ESP-DL (0.251 ms) and ESP-NN called directly (0.255 ms), which
 need about 5x more RAM. It classifies Fashion-MNIST at 87.5 %; INT8 QAT of the same network, at 90.0 %. Every result
 on the chip is identical, image by image, to the integer simulation of its method. Section 0 has every precision, FP32
 to binary, on four chips (December 9, 2026; SYMBEX measured again on December 11-12 with the faster uint8 first layer
@@ -214,7 +214,7 @@ Every run equal to its PC reference 100 %. µs per image, mean.
 | Layer | TFLite INT8, RAM | TFLite INT8, flash | SYMBEX standard | SYMBEX vertical | SYMBEX vertical + `pipe2` first layer |
 |---|---|---|---|---|---|
 | 784 -> 128 (uint8 input) | **118.8** | 6614 | 268.9 | 269.0 | 126.0 |
-| 128 -> 512 (binary input) | 233.5 | 4471 | 130.7 | **13.6** | **13.6** |
+| 128 -> 512 (binary input) | 233.5 | 4471 | 130.6 | **13.6** | **13.6** |
 | 512 -> 10 | 10.6 | 350 | 10.3 | 10.3 | 10.2 |
 | Whole network | 375 ¹ | 11 453 | 409.6 | 292.7 | **149.7** |
 
@@ -250,7 +250,7 @@ runs as INT8, and ESP-DL is measured in RAM only on the S3.)
   ESP-DL, Espressif's own framework: 74x on the S3, 11x on the ESP32.
 - **Weights in RAM: SYMBEX is the fastest on every chip.** Against TFLite INT8: S3 2.5x, M33 2.1x, Hazard3 8.4x; on
   the classic ESP32 it is the fastest that fits (4.2x faster than INT2; INT8 does not fit, INT4 in RAM not run, it
-  would run as INT8). On the S3 it is also 1.6x faster than ESP-DL and ESP-NN called directly (0.153 vs 0.251 /
+  would run as INT8). On the S3 it is also 1.6-1.7x faster than ESP-DL and ESP-NN called directly (0.153 vs 0.251 /
   0.255 ms), with about 5x less RAM (about 35 KB vs 173 / 178 KB). Until the faster uint8 first layer (December 11),
   those two were 1.17x faster than SYMBEX here (0.251 vs 0.293 ms).
 - **Accuracy is the cost:** binary is 2.5 points below INT8 QAT on test (87.51 vs 89.97 %), 1.3 below INT2.
@@ -333,6 +333,10 @@ sd over 3 seeds:
 
 ## 2. Speed on the ESP32-S3
 
+**Measured in October 2026 with esp-nn 1.4.1** (TFLite INT8 and the ESP-NN rows): with esp-nn 1.6.0 (pinned since
+December 9) TFLite is much faster (784-128-512 in RAM 0.888 -> 0.375 ms), so the TFLite ratios below and the claim that
+SYMBEX x1 is the fastest in RAM are out of date; the current comparison is section 0.
+
 `earlier/lowbit_chip.py`. Accuracy: the distillation recipe of the table above (the network and its speed are the same with
 either recipe). RAM: model buffers, input, stack (and the weights, when they are in RAM), measured on the chip.
 SYMBEX runs in the counting mode `swar` (`--popcount swar`): the AND layers count with PIE and need no lookup table;
@@ -342,10 +346,10 @@ the 64 KB table of the default `lut16` mode gives the same speed here (measured,
 
 | Model | Test acc | Latency | vs. INT8 TFLite | Flash | RAM |
 |---|---|---|---|---|---|
-| **SYMBEX 1 bit x1** | 85.69 | **1.237 ms** | **12.8x** | **34.3 KB** | **3.7 KB** |
-| SYMBEX 1 bit x1.5 | 86.77 | 3.854 ms | 4.12x | 54.5 KB | 4.2 KB |
+| **SYMBEX 1 bit x1** | 85.69 | **1.253 ms** | **12.7x** | **34.3 KB** | **3.7 KB** |
+| SYMBEX 1 bit x1.5 | 86.77 | 3.852 ms | 4.12x | 54.5 KB | 4.2 KB |
 | SYMBEX 1 bit x2 | 87.02 | 5.389 ms | 2.95x | 76.5 KB | 4.7 KB |
-| ternary x1 | 86.13 | 14.589 ms | 1.09x | 59.9 KB | 66.5 KB (with a 64 KB count table) |
+| ternary x1 | 86.13 | 14.589 ms | 1.09x | 59.9 KB | 66.6 KB (with a 64 KB count table) |
 | ternary x1.5 | 86.80 | 22.400 ms | 0.71x | 95.8 KB | 67.1 KB (with a 64 KB count table) |
 | INT8 QAT x1, ESP-NN | 88.61 | 15.601 ms | 1.02x | 233.9 KB | 3.1 KB |
 | INT4 QAT x1, ESP-NN | 88.65 | 10.306 ms | 1.54x | 119.2 KB | 11.1 KB |
@@ -358,10 +362,10 @@ the 64 KB table of the default `lut16` mode gives the same speed here (measured,
 
 | Model | Latency | vs. INT8 TFLite | RAM |
 |---|---|---|---|
-| **SYMBEX 1 bit x1** | **0.525 ms** | **1.67x** | **38.0 KB** |
-| SYMBEX 1 bit x1.5 | 0.773 ms | 1.13x | 58.6 KB |
-| SYMBEX 1 bit x2 | 1.034 ms | 0.85x | 81.1 KB |
-| ternary x1 | 11.936 ms | 0.07x | 126.4 KB (with a 64 KB count table) |
+| **SYMBEX 1 bit x1** | **0.526 ms** | **1.67x** | **38.0 KB** |
+| SYMBEX 1 bit x1.5 | 0.775 ms | 1.13x | 58.6 KB |
+| SYMBEX 1 bit x2 | 1.037 ms | 0.84x | 81.1 KB |
+| ternary x1 | 11.936 ms | 0.07x | 126.6 KB (with a 64 KB count table) |
 | ternary x1.5 | 18.172 ms | 0.05x | 163.0 KB (with a 64 KB count table) |
 | INT8 QAT x1, ESP-NN | 0.556 ms | 1.58x | 242.6 KB |
 | INT4 QAT x1, ESP-NN (unpacked to int8 at the first call) | 0.556 ms | 1.58x | 240.3 KB |
@@ -400,7 +404,7 @@ RAM (same as before).
 | INT4 QAT x1, ESP-NN | 119.2 KB | 34.610 ms | 11.1 KB | does not start (same) |
 | INT8 QAT x1, ESP-NN | 233.9 KB | 41.377 ms | 3.1 KB | does not fit (DRAM overflowed by 74 KB) |
 | INT8 TFLite x1 | 242.2 KB | 41.966 ms | 4.8 KB (arena) | does not fit |
-| **SYMBEX 784-128-512** (sized for binary) | 27.3 KB | **3.404 ms** | 4.4 KB | **2.105 ms** (31.6 KB) |
+| **SYMBEX 784-128-512** (sized for binary) | 27.3 KB | **3.404 ms** | 4.4 KB | **2.107 ms** (31.6 KB) |
 | INT8 TFLite 784-128-512 (same shape) | 187 KB | 31.108 ms | 6.7 KB (arena) | not measured |
 
 - In flash, SYMBEX x1 is 4.6x faster than the fastest integer model (INT2) and 6.4x faster than TFLite INT8; the
@@ -433,6 +437,10 @@ run. The Hazard3 RISC-V cores count bits with their native instruction; the Cort
   helps most (2.89 ms against 9.61 ms with the reference kernels). INT8 is more accurate on the same 1000 images: 88.6 % against
   87.2 +- 0.5 % (SYMBEX seeds 42, 43, 44: 87.5, 87.4, 86.6 %).
 - The three SYMBEX seeds give the same latency to 0.003 ms.
+- **Dates:** these Pico 2 SYMBEX rows were measured in November with the models before the threshold fix (section 3b);
+  their files carry no date. The December 9 reproduction gives 4.410 / 4.560 / 1.400 / 1.527 ms
+  (`sizing/reproduce_2026-12-09/`), and the current models score 88.47 +- 0.46 % on the same 1000 images (88.1, 88.3,
+  89.0; `sizing/final_2026-12-12/`), a tie with INT8's 88.6 %.
 
 ### How the ESP32-S3 computes a binary layer
 
@@ -473,8 +481,8 @@ seeds 42-44; on the chip, the official TFLite Micro model, 100 % equal to the PC
 | 784-128-512-10 | Test, labels only | Test, distillation | Flash | ms flash | ms RAM | RAM |
 |---|---|---|---|---|---|---|
 | INT8 QAT | 89.81 +- 0.11 | 89.06 +- 0.02 | -- | -- | -- | -- |
-| INT8 TFLite Micro | -- (89.60 on the first 2,000) | -- | 187.0 KB | 11.671 | 0.887 | 6.7 KB (arena) |
-| **SYMBEX 1 bit** | 87.47 +- 0.09 | 86.99 +- 0.09 | **27.3 KB** | **0.420 (27.8x)** | **0.413 (2.15x)** | **4.6 KB** |
+| INT8 TFLite Micro | -- (89.60 on the first 2,000) | -- | 187.0 KB | 11.672 | 0.888 | 6.7 KB (arena) |
+| **SYMBEX 1 bit** | 87.47 +- 0.09 | 86.99 +- 0.09 | **27.3 KB** | **0.420 (27.8x)** | **0.414 (2.15x)** | **4.6 KB** |
 
 The binary network costs 2.3 points against INT8 of the same shape, and is 28x faster with the weights in flash,
 2.1x in RAM, with 6.8x less flash. **Measured again on December 9, 2026 (section 0):** TFLite INT8 now runs in 11.453 ms
