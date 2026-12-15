@@ -93,6 +93,10 @@ Every benchmark ticks this list. A box left empty is written in the benchmark's 
 - [ ] Stock clock (240 MHz on both ESP32s, 150 MHz on the Pico 2), one core, the median over 1000 inferences.
 - [ ] **Weights in flash first** (how a model is normally deployed), then weights in RAM. Every method compared has
       its weights in the same place.
+- [ ] **Working memory in the chip's internal SRAM** (activations, buffers), never in external PSRAM, for every method
+      (see [Internal SRAM first](#internal-sram-first)).
+- [ ] **RAM next to speed:** a faster engine or mode is reported with the RAM it costs, and a speed-up bought with RAM
+      is shown as a trade (ms and KB side by side), never as speed alone.
 - [ ] **Exact**: the board gives the same output as the integer simulation on 100 % of the inputs checked (the validation
       inputs), input by input, for SYMBEX and for the integer baselines.
 
@@ -109,6 +113,24 @@ Every benchmark ticks this list. A box left empty is written in the benchmark's 
       direction.
 - [ ] Whole board at the USB port (chip, regulator, USB bridge). On the ESP32-S3 the meter's USB-A port is used (its
       USB-C port reads about 20 % higher).
+
+## Internal SRAM first
+
+Every chip measured has a small internal SRAM next to the processor: roughly 300 KB usable for data on the ESP32 and
+the ESP32-S3, 520 KB in total on the Pico 2. Some ESP32-S3 modules (N16R8, the one used here) also carry external PSRAM (8 MB)
+in the same metal can, but it is a separate chip on a bus, read through a cache. Benchmarks keep the working memory
+(activations and the engine's buffers) in the internal SRAM, for four reasons:
+
+| Reason | Detail |
+|---|---|
+| Every chip has it | The classic ESP32 boards, the Pico 2 and many ESP32-S3 modules (N8, N16) have no PSRAM |
+| It is fast | PSRAM reads measured 40-60 MB/s on the ESP32-S3 (tiny_llm); internal SRAM keeps up with the processor |
+| The comparison stays equal | TensorFlow Lite Micro and ESP-DL also run from internal SRAM in our measurements |
+| It is how small models deploy | A model that fits inside the chip does not pay for PSRAM, and its board does not need one |
+
+So "does not fit" in a results table means "does not fit in the internal SRAM". A model can still run with its buffers
+in PSRAM; that would be slower (an estimate: not measured for any network here) and is future work. Large models that
+cannot fit inside (the 15.7 M language model in `benchmarks/experiments/tiny_llm`) use PSRAM and say so.
 
 ## Predict first, then measure
 

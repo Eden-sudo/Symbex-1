@@ -63,7 +63,8 @@ What this shows:
 - **Speed on the S3: SYMBEX is the fastest.** The vertical engine (docs/en/vertical.md) now runs FOMO's map widths
   (96 → 48 → 24 → 12): 49.45 ms, 2.56× faster than TFLite Micro (126.58 ms) and 1.22× faster than ESP-DL (60.35 ms),
   exact on 1,000 images for every seed. It needs 270 KB of RAM (the standard engine 79 KB, 126.35 ms: a tie with
-  TFLite). Its compact and prepared modes (485 / 723 KB) do not fit the S3's internal RAM. Half of its time is the
+  TFLite). Its compact and prepared modes (485 / 723 KB) do not fit the S3's internal RAM (every method here keeps
+  its buffers in internal SRAM, not in the board's 8 MB PSRAM: [why](../../../docs/en/methodology.md#internal-sram-first)). Half of its time is the
   thermometer stem at 96 × 96 (15 ms) and the last 128-channel block (11 ms). In November TFLite took 256.9 ms with
   an older model and library build; with the current libraries it takes 126.58 ms (the cause was not isolated).
 - **INT2 collapses.** Seed 42 reaches 21.6 %, seeds 43 and 44 fall to 0.3 % and 0.1 % (no person detected): with tools/lowbit's
