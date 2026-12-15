@@ -37,7 +37,7 @@ INT4 / INT2 in RAM are not run: ESP-NN unpacks them to int8, so they would take 
 | ESP32-S3, 240 MHz | F1, test (3 seeds) | Weights | RAM | Weights in flash | Weights in RAM | Same as its PC model |
 |---|---|---|---|---|---|---|
 | FP32 (PyTorch) | 30.33 ± 0.43 % | — | — | not measured | — | — |
-| **SYMBEX binary** (vertical engine) | **30.17 ± 0.56 %** | **41.2 KB** | 270 KB | **49.45 ± 0.09 ms** | does not fit (23 KB over) | **100 %**, 3 seeds |
+| **SYMBEX binary** (vertical engine) | **30.17 ± 0.56 %** | **41.2 KB** | 206 KB | **49.45 ± 0.09 ms** | **48.40 ± 0.09 ms** (247 KB) | **100 %**, 3 seeds |
 | SYMBEX binary (standard engine) | 30.17 ± 0.56 % | 41.2 KB | **79 KB** | 126.35 ± 0.00 ms | 123.89 ± 0.00 ms (120 KB) | 100 %, 3 seeds |
 | INT8 TFLite Micro | 30.22 ± 0.71 % | 237.1 KB | 229 KB (arena) | 126.58 ± 0.00 ms | does not fit | 100 % (all 288 outputs) |
 | ESP-DL INT8 | 30.11 ± 0.28 % | 236 KB | 219 KB | 60.35 ± 0.23 ms | not run (rule) | 100 % (48 images) |
@@ -48,7 +48,7 @@ INT4 / INT2 in RAM are not run: ESP-NN unpacks them to int8, so they would take 
 | Classic ESP32, 240 MHz, no PSRAM | Weights in flash | Weights in RAM |
 |---|---|---|
 | **SYMBEX binary** (lut16 counting) | **226.32 ± 0.02 ms** (143 KB of RAM), 100 % equal | 210.74 ± 0.02 ms (184 KB), 100 % equal |
-| SYMBEX binary, vertical engine | does not fit: the static RAM overflows by 107,752 bytes (270 KB of buffers) | does not fit |
+| SYMBEX binary, vertical engine | does not fit: the static RAM overflows by 42,600 bytes (206 KB of buffers) | does not fit |
 | INT8 TFLite Micro | does not fit: the static RAM overflows by 97,224 bytes (230 KB arena) | does not fit |
 | ESP-DL INT8 | does not fit: it asks for 198 KB of internal RAM, the largest free block is 120 KB | — |
 | INT8 / INT4 / INT2 (tools/lowbit) | does not fit: the activation buffers (3 × 72 KB for the 48 × 48 × 32 map) fail to allocate at start | — |
@@ -58,12 +58,12 @@ What this shows:
 - **Accuracy: a tie.** SYMBEX binary, FP32, INT8 TFLite, ESP-DL and INT8 / INT4 QAT all land at 30.0-30.3 % F1, within one
   seed spread of each other. Binarization costs nothing measurable on this task.
 - **Memory: SYMBEX is the smallest working detector.** 5.7× less flash than INT8 TFLite and, on the standard engine, 2.7× less RAM than its arena (the vertical engine trades
-  RAM for speed: 270 KB).
+  RAM for speed: 206 KB).
   On the classic ESP32 it is the only method that fits.
 - **Speed on the S3: SYMBEX is the fastest.** The vertical engine (docs/en/vertical.md) now runs FOMO's map widths
   (96 → 48 → 24 → 12): 49.45 ms, 2.56× faster than TFLite Micro (126.58 ms) and 1.22× faster than ESP-DL (60.35 ms),
-  exact on 1,000 images for every seed. It needs 270 KB of RAM (the standard engine 79 KB, 126.35 ms: a tie with
-  TFLite). Its compact and prepared modes (485 / 723 KB) do not fit the S3's internal RAM (every method here keeps
+  exact on 1,000 images for every seed. It needs 206 KB of RAM (the standard engine 79 KB, 126.35 ms: a tie with
+  TFLite); with the weights in RAM too, 48.40 ms in 247 KB. Its compact and prepared modes (420 / 658 KB) do not fit the S3's internal RAM (every method here keeps
   its buffers in internal SRAM, not in the board's 8 MB PSRAM: [why](../../../docs/en/methodology.md#internal-sram-first)). Half of its time is the
   thermometer stem at 96 × 96 (15 ms) and the last 128-channel block (11 ms). In November TFLite took 256.9 ms with
   an older model and library build; with the current libraries it takes 126.58 ms (the cause was not isolated).
@@ -75,7 +75,7 @@ Notes. The low-bit rungs run on the chip with seed 42 only: their time does not 
 layers and sizes for every seed). ESP-DL's time is the median over 48 test images per seed; the other times are over 1,000.
 FP32 on the chips is not measured yet. Libraries: esp-tflite-micro 1.4.1, ESP-NN 1.6.0, ESP-DL 3.3.16 (esp-ppq 1.3.16),
 ESP-IDF 6.1.0 through espressif32 7.1.3. The newer esp-tflite-micro 1.4.4 and ESP-DL 3.3.17, checked on
-`../cnn_cifar_resnet8`, changed the time by less than 1 %. Files: `results/<board>/symbex_seeds_*_dec14.json` (vertical: `results/s3/symbex_seeds_s3_swar_vertical_*_dec14.json`),
+`../cnn_cifar_resnet8`, changed the time by less than 1 %. Files: `results/<board>/symbex_seeds_*_dec14.json` (vertical: `results/s3/symbex_seeds_s3_swar_vertical_*_dec14.json`; with the smaller work block of Dec 15, flash and weights in RAM: `results/s3/symbex_seeds_s3_swar*_vertical_*_ramfix.json`),
 `results/<pc|s3>/tflite_*_pt.json` (INT8 from the PyTorch FP32 network), `results/<pc|s3>/espdl_*`,
 `results/pc/fp32_pc_*_pt.json`, `results/studies/lowbit.json`, `results/s3/lowbit_esp_nn_s3_flash.json`.
 

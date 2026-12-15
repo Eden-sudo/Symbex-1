@@ -459,3 +459,20 @@ planes of every tile), the rest 47 KB.
 - Fix 2, xq by groups of tiles (only if fix 1 is not enough for the classic ESP32): the lists and thresholds rebuilt
   per group. Rule: exact 100 %, 3 seeds; adopted only if S3 FOMO and ResNet-8 vertical lose <= 3 % each, or as an
   option that only runs where the full xq does not fit.
+
+### Vertical engine RAM: fix 1 result (Dec 15, 2026)
+
+Maps sized by their role (086aa3a). Work block computed and checked equal in C and Python: FOMO 245,840 -> 180,688 bytes,
+ResNet-8 48,320 -> 46,784 bytes. run_tests --stress (vertical) ALL OK; every re-exported header exact 100 % on the PC
+(standard, vertical, prepared, compact, sanitizers). S3 flash, swar, 1,000 images, 3 seeds, exact 100 % every run:
+
+| S3 | Dec 14 | fix 1 | change | RAM (chip, total) |
+|---|---|---|---|---|
+| FOMO vertical, weights in flash | 49.45 ± 0.09 ms | 49.45 ± 0.09 ms | 0.0 % | 270 -> 206 KB |
+| FOMO vertical, weights in RAM | did not fit (23 KB over) | 48.40 ± 0.09 ms | fits now | 247 KB |
+| ResNet-8 vertical | 9.794 ms | 9.803 ± 0.016 ms | +0.1 % | 53.9 KB |
+| ResNet-8 compact | 7.216 ms | 7.208 ± 0.018 ms | -0.1 % | 139.7 KB |
+| ResNet-8 prepared | 6.117 ms | 6.118 ± 0.012 ms | 0.0 % | 220.6 KB |
+
+Rule (within 1 %, exact): ADOPTED. Classic ESP32, FOMO vertical flash: still does not fit, DRAM overflows by
+42,600 bytes (was 107,752) -> fix 2.
