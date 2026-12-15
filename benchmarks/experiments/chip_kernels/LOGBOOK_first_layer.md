@@ -418,3 +418,12 @@ the border column mask (period 3 words for these widths), the OR pool and stride
 12 x 12 map (144 px, padded to 160), vertical.py's rules and sizes, run_tests widths (6 HALs), ResNet-8 unchanged.
 Rule, written first: exact 100 %, 3 seeds, flash, adopted only if >= 1.25x faster than the standard engine on the S3.
 ESTIMATE (not measured): S3 126 -> ~25-40 ms, ESP32 ~175 ms if the RAM fits; ~1 day of work.
+
+### Vertical engine for FOMO: rule (written Dec 14, 2026, before any code or measurement)
+
+Branch perf/fomo-vertical (from perf/first-layer 293ed8a). Goal: `symbex_bool_vertical` runs maps whose width does not
+divide 32 (FOMO 32-32-128 / 1-2-2: 96 -> 48 -> 24 -> 12).
+Rule: (1) every existing vertical result stays byte-identical in its outputs (run_tests 6 HALs + stress, pytest);
+ResNet-8 on the S3 vertical within 2 % of its _dec14 times (6.01 / 7.10 / 9.69 ms); (2) FOMO vertical exact 100 % on
+1,000 test images, 3 seeds, weights in flash; (3) adopted for FOMO only if >= 1.25x faster than the standard engine
+(126.35 ms) on the S3; the ESP32 is reported whatever it gives (and "does not fit" if the RAM does not).
