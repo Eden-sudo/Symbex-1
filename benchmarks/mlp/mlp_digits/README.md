@@ -6,7 +6,7 @@ network reaches on the same 1-bit input (94.4%). Every result on the chip is ide
 simulation on the PC.
 
 The task: scikit-learn Digits (1,797 images of 8x8 pixels, 17 grey levels, 10 classes). The original model is an FP32
-MLP 64 -> 128 -> 10 (98.33% on test, 38.9 KB of weights: it does not even fit the Uno's 32 KB of flash). SYMBEX turns
+MLP 64 -> 128 -> 10 (98.33% on test, 38.0 KB of weights: it does not even fit the Uno's 32 KB of flash). SYMBEX turns
 it into a binary network with the CDT (`tools/cdt.py`), trained on the same data, and runs it with `lib_symbex`.
 
 **Data split** (fixed for every seed and every method, `model.py`): test = 20% stratified (360 images), used once, at
@@ -60,7 +60,7 @@ would take the INT8 time.
 |---|---|---|---|
 | FP32 | 98.61% | 99.17% | 76.6 KB (.tflite) |
 | INT8, TFLite Micro (PTQ) | -- | 99.17% | 27.5 KB (.tflite) |
-| INT8, ESP-DL (PTQ) | 98.61% | 99.17% | 21.5 KB (.espdl) |
+| INT8, ESP-DL (PTQ) | 98.61% | 99.17% | 21.4 KB (.espdl) |
 | INT8 QAT | 98.84 +- 0.20% | 98.33 +- 0.00% | 18.5 KB |
 | INT4 QAT | 98.84 +- 0.20% | 98.33 +- 0.00% | 9.3 KB |
 | INT2 QAT | 98.50 +- 0.20% | 97.87 +- 0.32% | 4.6 KB |
@@ -148,15 +148,15 @@ Superseded by the precision ladder above (8-bit input, labels only, every method
 measured in October / December 9, 2026. Same 360 test images, weights in flash, 3 seeds for SYMBEX (x2, 4-bit input, distillation); TFLite Micro is the
 official INT8 conversion of the FP32 original (98.33%), 100% equal to the PC interpreter on both boards.
 
-| Board | INT8, TFLite Micro | SYMBEX | Speed | Flash: INT8 / SYMBEX |
+| Board | INT8, TFLite Micro (October build, esp-nn before 1.6.0) | SYMBEX | Speed | Flash: INT8 / SYMBEX |
 |---|---|---|---|---|
 | Arduino Uno | not supported (AVR); the FP32 model does not fit | **21.92 ms**, 97.41% | only SYMBEX runs | -- / 3.4 KB |
 | ESP32 | 0.763 ms, 98.33% | **0.382 ms**, 97.41% | **2.0x faster** | 14.7 / 5.5 KB |
 | ESP32-S3 | 0.110 ms, 98.33% | **0.109 ms**, 97.41% | a tie (1.01x) | 14.7 / 5.5 KB |
 
 SYMBEX runs AND on both ESP32 chips for this model (and on both cores of the Pico 2: 0.396 ms on the M33, 0.473 ms on
-the Hazard3; TFLite Micro on the Pico 2 is future work). The fully binary network of the main result is faster still:
-0.129 ms on the ESP32 (5.9x faster than INT8; December 13 library) at 94.5%. On the S3, where ESP-NN runs INT8 on the PIE SIMD unit,
+the Hazard3; TFLite Micro on the Pico 2 is in the ladder table above, for the 256-hidden network). The fully binary network of the main result is faster still:
+0.129 ms on the ESP32 (5.9x faster than that October INT8 build of the 128-hidden network; December 13 library) at 94.5%. On the S3, where ESP-NN runs INT8 on the PIE SIMD unit,
 this small network leaves SYMBEX no room: both take about 0.11 ms, and INT8 is 0.9 points more accurate.
 
 ### Where to cut the pixel (binary input)
