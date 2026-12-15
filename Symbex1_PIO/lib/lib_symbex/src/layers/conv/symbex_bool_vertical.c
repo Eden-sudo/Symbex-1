@@ -258,33 +258,39 @@ const char* symbex_bool_vertical_check(const struct SymbexBoolNet* net) {
 static uint32_t map_words(int ch, int h, int w) { return (uint32_t)ch * symbex_bool_vplane_stride(h, w) + 4; }
 /* words of an HWC map in v->hwc, rounded up to 4 (what follows it stays 16-byte aligned) */
 static uint32_t hwc_words(int ch, int h, int w) { return ((uint32_t)h * w * ((ch + 31) / 32) + 3) & ~3u; }
-struct Sizes { uint32_t map, phases, xq, ap, km, bt, ba, list, tiles, hwc; };
+struct Sizes { uint32_t m[4], phases, xq, ap, km, bt, ba, list, tiles, hwc; };
 static void conv_sizes(const struct SymbexBoolConv* L, struct Sizes* s) {
     const uint32_t nwo = ((uint32_t)L->out_h * L->out_w + 31) / 32, TL = (nwo + 3) / 4;
     const uint32_t K = (uint32_t)L->kernel * L->kernel * L->in_ch, K8 = (K + 1 + 7) / 8 * 8;
-    const uint32_t mo = map_words(L->out_ch, L->out_h, L->out_w), ph = L->stride == 2 ? 4 * map_words(L->in_ch, L->out_h, L->out_w) : 0;
+    const uint32_t ph = L->stride == 2 ? 4 * map_words(L->in_ch, L->out_h, L->out_w) : 0;
     const uint32_t ba = ((K8 / 8 + 7) & ~7u) + 8;
 #define UP(f, v) if ((v) > s->f) s->f = (v)
-    UP(map, mo); UP(phases, ph); UP(xq, TL * K8); UP(ap, TL * EP); UP(km, TL * MAX_KINDS); UP(bt, TL * EP);
+    UP(phases, ph); UP(xq, TL * K8); UP(ap, TL * EP); UP(km, TL * MAX_KINDS); UP(bt, TL * EP);
     UP(ba, ba); UP(list, K + 18); UP(tiles, TL);
 }
 static void net_sizes(const struct SymbexBoolNet* net, struct Sizes* s) {
     memset(s, 0, sizeof *s);
+    /* every map buffer sized by what symbex_bool_net_run_vertical writes into it: m[0] the thermometer, then the
+       outputs of blocks 0, 2, 4...; m[1] the stem's output, then blocks 1, 3, 5...; m[2] the pooled shortcut inputs;
+       m[3] the shortcut outputs */
     if (net->stem_i8) {                          /* its output map, its HWC copy and the 32-byte window after it */
         const struct SymbexBoolStemI8* st = net->stem_i8;
-        UP(map, map_words(st->out_ch, st->out_h, st->out_w));
+        UP(m[1], map_words(st->out_ch, st->out_h, st->out_w));
         UP(hwc, hwc_words(st->out_ch, st->out_h, st->out_w) + SYMBEX_BOOL_STEM_I8_WINDOW / 4);
     } else {
-        UP(map, map_words(3 * net->levels, net->in_h, net->in_w));
+        UP(m[0], map_words(3 * net->levels, net->in_h, net->in_w));
+        UP(m[1], map_words(net->stem.out_ch, net->stem.out_h, net->stem.out_w));
         conv_sizes(&net->stem, s);
     }
     const struct SymbexBoolConv* last = &net->stem;
     for (uint16_t i = 0; i < net->n_blocks; i++) {
         const struct SymbexBoolBlock* b = &net->blocks[i];
         conv_sizes(&b->conv, s);
+        UP(m[i & 1], map_words(b->conv.out_ch, b->conv.out_h, b->conv.out_w));
         if (b->shortcut) {
-            if (b->shortcut_pool) UP(map, map_words(b->conv.in_ch, b->conv.in_h / 2, b->conv.in_w / 2));
+            if (b->shortcut_pool) UP(m[2], map_words(b->conv.in_ch, b->conv.in_h / 2, b->conv.in_w / 2));
             conv_sizes(b->shortcut, s);
+            UP(m[3], map_words(b->shortcut->out_ch, b->shortcut->out_h, b->shortcut->out_w));
         }
         last = &b->conv;
     }
@@ -300,7 +306,7 @@ static size_t carve(const struct SymbexBoolNet* net, uint8_t* base, struct Symbe
     net_sizes(net, &s);
     size_t off = 0;
 #define TAKE(dst, type, bytes) do { if (base) (dst) = (type)(void*)(base + off); off += ((size_t)(bytes) + 15) & ~(size_t)15; } while (0)
-    for (int i = 0; i < 4; i++) TAKE(v->maps[i], uint32_t*, s.map * 4);
+    for (int i = 0; i < 4; i++) TAKE(v->maps[i], uint32_t*, s.m[i] * 4);
     TAKE(v->xq, uint32_t*, s.xq * 16);
     const size_t shared = off;                   /* the phases are only read in step 2 of a conv, km and bt only from */
     TAKE(v->km, uint32_t*, s.km * 16);           /* step 4 on (and never with prepared data): they share the bytes */

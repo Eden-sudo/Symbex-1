@@ -60,32 +60,40 @@ def vertical_problem(convs, levels, in_size):
 def vertical_work_bytes(convs, blocks, levels, in_size, fc_rw, pool_planes=0):
     """bytes of the vertical engine's work block: symbex_bool_vertical_work_bytes (net_sizes + carve), the same sums.
     pool_planes: the pooled int8 classifier's count planes (n_planes * its row words), 0 without it"""
-    sz = dict(map=_vplane_words(3 * levels, in_size, in_size), phases=0, xq=0, ap=0, km=0, bt=0, ba=0, list=0, tiles=0)
+    # every map buffer sized by what it holds (net_sizes in the C): m[0] the thermometer, then the outputs of blocks
+    # 0, 2, 4...; m[1] the stem's output, then blocks 1, 3, 5...; m[2] the pooled shortcut inputs; m[3] the shortcut
+    # outputs
+    sz = dict(phases=0, xq=0, ap=0, km=0, bt=0, ba=0, list=0, tiles=0)
+    m = [0, 0, 0, 0]
     hwc = 0
-    if convs and convs[0].get("int8"):             # its output planes, its HWC output and the 32-byte window
-        st = convs[0]
-        sz["map"] = _vplane_words(st["cout"], st["oh"], st["oh"])
+    st = convs[0]
+    m[1] = _vplane_words(st["cout"], st["oh"], st["oh"])
+    if st.get("int8"):                             # its output planes, its HWC output and the 32-byte window
         hwc = _hwc_words(st["cout"], st["oh"], st["oh"]) + 8
-    for c in (convs[1:] if convs and convs[0].get("int8") else convs):
+    else:
+        m[0] = _vplane_words(3 * levels, in_size, in_size)
+    for c in (convs[1:] if st.get("int8") else convs):
         nwo = (c["oh"] * c["oh"] + 31) // 32
         TL, K = (nwo + 3) // 4, c["k"] * c["k"] * c["cin"]
         K8 = (K + 8) // 8 * 8
-        for key, v in (("map", _vplane_words(c["cout"], c["oh"], c["oh"])),
-                       ("phases", 4 * _vplane_words(c["cin"], c["oh"], c["oh"]) if c["s"] == 2 else 0),
+        for key, v in (("phases", 4 * _vplane_words(c["cin"], c["oh"], c["oh"]) if c["s"] == 2 else 0),
                        ("xq", TL * K8), ("ap", TL * 12), ("km", TL * 9), ("bt", TL * 12),
                        ("ba", ((K8 // 8 + 7) & ~7) + 8), ("list", K + 18), ("tiles", TL)):
             sz[key] = max(sz[key], v)
-    for ci, si, pool in blocks:
-        if si is not None and pool:
-            c = convs[ci]
-            sz["map"] = max(sz["map"], _vplane_words(c["cin"], c["h"] // 2, c["h"] // 2))
+    for i, (ci, si, pool) in enumerate(blocks):
+        c = convs[ci]
+        m[i & 1] = max(m[i & 1], _vplane_words(c["cout"], c["oh"], c["oh"]))
+        if si is not None:
+            if pool:
+                m[2] = max(m[2], _vplane_words(c["cin"], c["h"] // 2, c["h"] // 2))
+            m[3] = max(m[3], _vplane_words(convs[si]["cout"], convs[si]["oh"], convs[si]["oh"]))
     last = convs[blocks[-1][0]] if blocks else convs[0]
     hwc = max(hwc, last["oh"] * last["oh"] * ((last["cout"] + 31) // 32) + fc_rw + 4)
     if pool_planes:
         hwc = max(hwc, _hwc_words(last["cout"], last["oh"], last["oh"]) + pool_planes)
     r16 = lambda b: (b + 15) & ~15
     shared = max(r16(sz["km"] * 16) + r16(sz["bt"] * 16), r16(sz["phases"] * 4))    # the phases share km and bt
-    return (4 * r16(sz["map"] * 4) + shared + r16(sz["xq"] * 16) + r16(sz["ap"] * 16) + 2 * r16(sz["ba"] * 16) + r16(16 * 16) + r16(15 * 16)
+    return (sum(r16(x * 4) for x in m) + shared + r16(sz["xq"] * 16) + r16(sz["ap"] * 16) + 2 * r16(sz["ba"] * 16) + r16(16 * 16) + r16(15 * 16)
             + r16(sz["list"] * 2 + 4) + 3 * r16(sz["tiles"]) + r16(sz["tiles"] * 9) + r16(256 * 20) + r16(hwc * 4))
 
 

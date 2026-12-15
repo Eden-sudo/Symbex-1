@@ -446,3 +446,16 @@ limit. Python sizes (export/vertical.py) follow; fomo_export.py checks the three
   The ESTIMATE (25-40 ms) was optimistic: the thermometer stem at 96x96 takes 15.0 ms (30 %), block 4 (128 ch, 12x12,
   half-empty lanes: 144 px over 2 tiles) 10.9 ms.
 Summary: results/s3/symbex_seeds_s3_swar_vertical_c32-32-128_b1-2-2_w40_e100_dec14.json.
+
+### Vertical engine RAM: rule (written Dec 15, 2026, before any measurement)
+
+Edén (Dec 14): memory efficiency is a goal too; the vertical engine's RAM was never optimized. Breakdown (computed from
+export/vertical.py, FOMO s42): 4 maps x 27.4 KB = 110 KB (all sized as the thermometer input), xq 83 KB (the shifted
+planes of every tile), the rest 47 KB.
+- Fix 1, maps sized by their role (m[0] thermometer + even blocks, m[1] stem + odd blocks, m[2] pooled shortcut inputs,
+  m[3] shortcut outputs). No change to any loop. ESTIMATE FOMO 240 -> 177 KB work block. Rule: run_tests 6 HALs +
+  stress, pytest; exact 100 %, 3 seeds, S3 flash; FOMO and ResNet-8 vertical times within 1 % of the Dec 14 runs
+  (no loop changes: any larger change means something else moved); adopted if so.
+- Fix 2, xq by groups of tiles (only if fix 1 is not enough for the classic ESP32): the lists and thresholds rebuilt
+  per group. Rule: exact 100 %, 3 seeds; adopted only if S3 FOMO and ResNet-8 vertical lose <= 3 % each, or as an
+  option that only runs where the full xq does not fit.
