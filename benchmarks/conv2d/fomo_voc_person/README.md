@@ -216,6 +216,18 @@ Inside the library (`tools/dev/fine_profile.py`): counting bits is ~73 % of the 
 **Without training:** [`reference/`](reference/README.md) holds seed 42 of the resized detector (32-32-128), ready to compile or
 measure, next to its INT8 model.
 
+**Download the trained models:** the 3 seeds of the binary detector (32-32-128 / 1-2-2, current split) are on
+Hugging Face, [symbex-lab/conv2d-fomo](https://huggingface.co/symbex-lab/conv2d-fomo): per seed the model (`.pth`),
+the C header (standard engine by default; the vertical engine and its low-RAM option with a compile flag), the
+training / export summaries and the measurement on the ESP32-S3 and the classic ESP32 (weights in flash and in RAM;
+equal to the simulation 100 %), each with its date and SYMBEX-1 commit. `SHA256SUMS` checks the files.
+
+```
+pip install -U huggingface_hub
+hf download symbex-lab/conv2d-fomo --local-dir conv2d-fomo
+cd conv2d-fomo && sha256sum -c SHA256SUMS
+```
+
 From this folder (environment `env_bench`, with PyTorch on CUDA and TensorFlow):
 
 ```

@@ -216,6 +216,19 @@ its data RAM (the linker reports 51 KB too many).
 **Without training:** [`reference/`](reference/README.md) holds seed 42 of the most accurate recipe, ready to
 compile or measure, next to the official INT8 model.
 
+**Download the trained models:** the 3 seeds of the most accurate recipe (int8 first layer + Bop + pooled int8
+classifier) are on Hugging Face, [symbex-lab/conv2d-resnet8](https://huggingface.co/symbex-lab/conv2d-resnet8): per
+seed the binarized model (`.pth`), the C header (standard engine by default; the vertical engine and its variants
+with a compile flag), the configuration, the training / export summaries and the measurement on the ESP32-S3 and the
+classic ESP32 for every engine (weights in flash and in RAM; equal to the simulation 100 %), each with its date and
+SYMBEX-1 commit. `SHA256SUMS` checks the files.
+
+```
+pip install -U huggingface_hub
+hf download symbex-lab/conv2d-resnet8 --local-dir conv2d-resnet8
+cd conv2d-resnet8 && sha256sum -c SHA256SUMS
+```
+
 From this folder (environment `env_bench`, with PyTorch on CUDA and TensorFlow):
 
 ```
