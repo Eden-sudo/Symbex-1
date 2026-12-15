@@ -37,9 +37,10 @@ INT4 / INT2 in RAM are not run: ESP-NN unpacks them to int8, so they would take 
 | ESP32-S3, 240 MHz | F1, test (3 seeds) | Weights | RAM | Weights in flash | Weights in RAM | Same as its PC model |
 |---|---|---|---|---|---|---|
 | FP32 (PyTorch) | 30.33 ± 0.43 % | — | — | not measured | — | — |
-| **SYMBEX binary** (standard engine) | **30.17 ± 0.56 %** | **41.2 KB** | **79 KB** | **126.35 ± 0.00 ms** | 123.89 ± 0.00 ms (120 KB) | **100 %**, 3 seeds |
+| **SYMBEX binary** (vertical engine) | **30.17 ± 0.56 %** | **41.2 KB** | 270 KB | **49.45 ± 0.09 ms** | does not fit (23 KB over) | **100 %**, 3 seeds |
+| SYMBEX binary (standard engine) | 30.17 ± 0.56 % | 41.2 KB | **79 KB** | 126.35 ± 0.00 ms | 123.89 ± 0.00 ms (120 KB) | 100 %, 3 seeds |
 | INT8 TFLite Micro | 30.22 ± 0.71 % | 237.1 KB | 229 KB (arena) | 126.58 ± 0.00 ms | does not fit | 100 % (all 288 outputs) |
-| ESP-DL INT8 | 30.11 ± 0.28 % | 236 KB | 219 KB | **60.35 ± 0.23 ms** | not run (rule) | 100 % (48 images) |
+| ESP-DL INT8 | 30.11 ± 0.28 % | 236 KB | 219 KB | 60.35 ± 0.23 ms | not run (rule) | 100 % (48 images) |
 | INT8 QAT (tools/lowbit) | 30.27 ± 0.58 % | 219.5 KB | — | 125.44 ms (seed 42) | not run (rule) | 100 % |
 | INT4 QAT | 30.04 ± 0.81 % | 113.0 KB | — | 119.71 ms (seed 42) | not run (rule) | 100 % |
 | INT2 QAT | 7.34 ± 12.35 % | 59.7 KB | — | 123.43 ms (seed 42) | not run (rule) | 100 % |
@@ -47,6 +48,7 @@ INT4 / INT2 in RAM are not run: ESP-NN unpacks them to int8, so they would take 
 | Classic ESP32, 240 MHz, no PSRAM | Weights in flash | Weights in RAM |
 |---|---|---|
 | **SYMBEX binary** (lut16 counting) | **226.32 ± 0.02 ms** (143 KB of RAM), 100 % equal | 210.74 ± 0.02 ms (184 KB), 100 % equal |
+| SYMBEX binary, vertical engine | does not fit: the static RAM overflows by 107,752 bytes (270 KB of buffers) | does not fit |
 | INT8 TFLite Micro | does not fit: the static RAM overflows by 97,224 bytes (230 KB arena) | does not fit |
 | ESP-DL INT8 | does not fit: it asks for 198 KB of internal RAM, the largest free block is 120 KB | — |
 | INT8 / INT4 / INT2 (tools/lowbit) | does not fit: the activation buffers (3 × 72 KB for the 48 × 48 × 32 map) fail to allocate at start | — |
@@ -55,11 +57,15 @@ What this shows:
 
 - **Accuracy: a tie.** SYMBEX binary, FP32, INT8 TFLite, ESP-DL and INT8 / INT4 QAT all land at 30.0-30.3 % F1, within one
   seed spread of each other. Binarization costs nothing measurable on this task.
-- **Memory: SYMBEX is the smallest working detector.** 5.7× less flash than INT8 TFLite and 2.7× less RAM than its arena.
+- **Memory: SYMBEX is the smallest working detector.** 5.7× less flash than INT8 TFLite and, on the standard engine, 2.7× less RAM than its arena (the vertical engine trades
+  RAM for speed: 270 KB).
   On the classic ESP32 it is the only method that fits.
-- **Speed on the S3: SYMBEX ties TFLite Micro, and ESP-DL is 2.1× faster than both.** In November TFLite took 256.9 ms with
-  an older model and library build; with the current libraries it takes 126.58 ms (the cause was not isolated). SYMBEX
-  runs FOMO on its standard engine; the vertical engine, the fast one for ResNet-8, has not been tried on FOMO yet.
+- **Speed on the S3: SYMBEX is the fastest.** The vertical engine (docs/en/vertical.md) now runs FOMO's map widths
+  (96 → 48 → 24 → 12): 49.45 ms, 2.56× faster than TFLite Micro (126.58 ms) and 1.22× faster than ESP-DL (60.35 ms),
+  exact on 1,000 images for every seed. It needs 270 KB of RAM (the standard engine 79 KB, 126.35 ms: a tie with
+  TFLite). Its compact and prepared modes (485 / 723 KB) do not fit the S3's internal RAM. Half of its time is the
+  thermometer stem at 96 × 96 (15 ms) and the last 128-channel block (11 ms). In November TFLite took 256.9 ms with
+  an older model and library build; with the current libraries it takes 126.58 ms (the cause was not isolated).
 - **INT2 collapses.** Seed 42 reaches 21.6 %, seeds 43 and 44 fall to 0.3 % and 0.1 % (no person detected): with tools/lowbit's
   15-epoch recipe INT2 fails on FOMO. The best INT2 without training (post-training quantization with an MSE fit):
   15.84 ± 1.40 %. Its chip time uses seed 42, the one that did not collapse.
@@ -68,7 +74,7 @@ Notes. The low-bit rungs run on the chip with seed 42 only: their time does not 
 layers and sizes for every seed). ESP-DL's time is the median over 48 test images per seed; the other times are over 1,000.
 FP32 on the chips is not measured yet. Libraries: esp-tflite-micro 1.4.1, ESP-NN 1.6.0, ESP-DL 3.3.16 (esp-ppq 1.3.16),
 ESP-IDF 6.1.0 through espressif32 7.1.3. The newer esp-tflite-micro 1.4.4 and ESP-DL 3.3.17, checked on
-`../cnn_cifar_resnet8`, changed the time by less than 1 %. Files: `results/<board>/symbex_seeds_*_dec14.json`,
+`../cnn_cifar_resnet8`, changed the time by less than 1 %. Files: `results/<board>/symbex_seeds_*_dec14.json` (vertical: `results/s3/symbex_seeds_s3_swar_vertical_*_dec14.json`),
 `results/<pc|s3>/tflite_*_pt.json` (INT8 from the PyTorch FP32 network), `results/<pc|s3>/espdl_*`,
 `results/pc/fp32_pc_*_pt.json`, `results/studies/lowbit.json`, `results/s3/lowbit_esp_nn_s3_flash.json`.
 
@@ -228,6 +234,7 @@ python fomo_tflite.py --from-torch runs/fp32_c32-32-128_b1-2-2_w40_e100_s42 --bo
 python fomo_espdl.py --ppq-python <esp-ppq python> --seed 42 --board s3 --port /dev/ttyACM1 --usb --weights flash --images 48
 python fomo_lowbit.py ; python fomo_lowbit.py --chip-only --board s3 --port /dev/ttyACM1 --usb --weights flash
 python fomo_symbex.py --channels 32-32-128 --seeds 3 --board s3 --summary --popcount swar --tag dec14   # summary of measured runs
+python fomo_symbex.py --channels 32-32-128 --seeds 3 --board s3 --port /dev/ttyACM0 --usb --popcount swar --engine vertical   # the vertical engine
 python fomo_sizing.py --phase depth ; python fomo_sizing.py --phase width
 ```
 
@@ -237,7 +244,7 @@ python fomo_sizing.py --phase depth ; python fomo_sizing.py --phase width
 | `model.py` | the binary detector (the binary pieces of `../cnn_cifar_resnet8/model.py`), its float version, the F1 score |
 | `fomo_train.py` | trains a detector (binary or `--fp32`) and calibrates its threshold |
 | `fomo_export.py` | the binary detector into lib_symbex through the CDT exporter, checked against the simulation |
-| `fomo_symbex.py` | train + export + measure on the board, per seed; summary in `results/<board>/symbex_seeds_<board>_<popcount>[_ram]_<name>.json` |
+| `fomo_symbex.py` | train + export + measure on the board, per seed; summary in `results/<board>/symbex_seeds_<board>_<popcount>[_ram][_<engine>]_<name>.json` (`--engine vertical`) |
 | `fomo_tflite.py` | the same architecture in Keras → INT8 → TFLite Micro on the boards (`results/<pc|board>/tflite_*`) |
 | `fomo_sizing.py` | the sizing study (`results/sizing/fomo_sizing.json`) |
 | `fomo_espdl.py` | the FP32 network → ESP-DL INT8 (esp-ppq) → the boards (`results/<pc|board>/espdl_*`) |

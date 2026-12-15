@@ -210,11 +210,13 @@ RAM: `.time_critical` on the RP2350, IRAM on the ESP32 chips (4.9 KB of IRAM on 
 by about 3 % (int8 stem recipe: 9.73 → 9.43 ms by default, 6.03 → 5.91 ms prepared, table below); on the Pico 2 it removes the dependence on the 16 KB flash cache (see [Other chips](#other-chips-pico-2-and-the-classic-esp32)).
 
 Shapes it runs (`symbex_bool_vertical_check` says which part of a network is not): kernels 1×1 and 3×3; stride 1, or
-stride 2 with a 3×3 kernel and an input twice the output; map widths that divide 32 and `h·w` a multiple of 32;
-output maps up to 32768 pixels (256 tiles of 128);
+stride 2 with a 3×3 kernel and an input twice the output; map widths up to 127 whose column pattern repeats within 32 words
+(`w / gcd(w, 32) ≤ 32`; widths that divide 32 take a faster path; the bits past `h·w` are kept at 0); output maps up to 32768 pixels (256 tiles of 128);
 `k·k·C_in` a multiple of 8 and below 2048; a thermometer of at most 32 bits per pixel. ResNet-8 on CIFAR-10 fits all of
-them. FOMO's maps (48, 24 and 12 wide) and the 1D networks are outside these shapes, so they run on the
-standard engine. Other chips run the same steps in portable C (correct and exact; the large speed-up comes from the S3's 128-bit
+them, and so does FOMO (96 → 48 → 24 → 12 wide): on the S3, weights in flash, 3 seeds, exact 100 %, 49.45 ± 0.09 ms
+against 126.35 for the standard engine (2.56×) and 60.35 for ESP-DL, with 270 KB of RAM (the compact and prepared
+modes need 485 / 723 KB and do not fit; the classic ESP32 is 108 KB short, so FOMO stays on the standard engine there).
+The int8 stem still needs an output width that divides 32. The 1D networks run on the standard engine. Other chips run the same steps in portable C (correct and exact; the large speed-up comes from the S3's 128-bit
 registers, the Pico 2 is below). Separate instances share nothing (each call keeps its counting state on its own stack
 and work block), so two networks can run at the same time on two cores, or in two tasks (on the S3, two tasks on one
 core also need the RTOS to save the PIE registers on a task switch).

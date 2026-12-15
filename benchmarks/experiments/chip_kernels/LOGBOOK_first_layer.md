@@ -427,3 +427,22 @@ Rule: (1) every existing vertical result stays byte-identical in its outputs (ru
 ResNet-8 on the S3 vertical within 2 % of its _dec14 times (6.01 / 7.10 / 9.69 ms); (2) FOMO vertical exact 100 % on
 1,000 test images, 3 seeds, weights in flash; (3) adopted for FOMO only if >= 1.25x faster than the standard engine
 (126.35 ms) on the S3; the ESP32 is reported whatever it gives (and "does not fit" if the RAM does not).
+
+### Vertical engine for FOMO: result (Dec 14, 2026)
+
+Code: `symbex_bool_vertical.c` keeps the old path when the width divides 32 and adds a general one: a periodic column mask
+(P = w / gcd(w, 32) words, P <= 32, widths <= 127), ceil(h·w / 32) words per plane with the bits past h·w kept at 0,
+stride-2 phases and OR pool across words (get_bits / put_bits), border kinds lane by lane. The int8 stem keeps the old
+limit. Python sizes (export/vertical.py) follow; fomo_export.py checks the three vertical modes; fomo_symbex.py --engine.
+- (1) run_tests 6 HALs ALL OK; `--stress` found one UBSan shift (rm / om computed for widths > 32, unused): fixed
+  (`>= 32`). ResNet-8 S3 flash, 3 seeds, exact 100 %: vertical 9.794 ± 0.010 / compact 7.216 ± 0.018 / prepared
+  6.117 ± 0.012 ms vs _dec14 9.691 / 7.103 / 6.013 -> +1.06 / +1.58 / +1.72 %: PASSES (< 2 %), but a real cost
+  (sd 0.01), cause not isolated (extra branches or code layout: unmeasured).
+- (2) FOMO PC: 3 seeds x 3 modes exact 100 % on 1,000 images; the standard part of the header byte-identical.
+  S3 vertical flash: 49.434 / 49.544 / 49.367 ms = 49.45 ± 0.09 ms, exact 100 % (RAM 270 KB). Re-run after the UBSan
+  fix: +0.01 ms, exact. Compact (485 KB) and prepared (723 KB) do not fit the S3 (DRAM over by 219 / 457 KB); weights
+  in RAM do not fit (23 KB over). Classic ESP32: does not fit (107,752 bytes over).
+- (3) 126.35 / 49.45 = **2.56x >= 1.25x: ADOPTED** on the S3 (1.22x faster than ESP-DL 60.35, 2.56x TFLite 126.58).
+  The ESTIMATE (25-40 ms) was optimistic: the thermometer stem at 96x96 takes 15.0 ms (30 %), block 4 (128 ch, 12x12,
+  half-empty lanes: 144 px over 2 tiles) 10.9 ms.
+Summary: results/s3/symbex_seeds_s3_swar_vertical_c32-32-128_b1-2-2_w40_e100_dec14.json.

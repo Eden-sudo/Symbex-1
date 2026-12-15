@@ -11,7 +11,8 @@ Run from benchmarks/conv2d/fomo_voc_person/ (main environment). With the CDT's e
                 calibrated F1: FIDELITY = cells with the same class)
     header      model_symbex.h for symbex_bool_net_run with the per-cell head; the chip reports a checksum of the 12 x 12
                 grid of every image, so "equal to the simulation" covers every cell
-    C check     the header + lib_symbex compiled on this PC must give the same grids (EXACTNESS 100%)
+    C check     the header + lib_symbex compiled on this PC must give the same grids (EXACTNESS 100%); the vertical engine
+                too (default, compact, prepared: chip_test.py --engine vertical | vertical_compact | vertical_prepared)
 Writes into the run folder: model_symbex.h, validation_x.u8 (the first --images test images), the expected checksums,
 and export.json.
 """
@@ -62,6 +63,11 @@ def main():
     n = min(args.images, len(x))
     checks = np.array([boolean._grid_checksum(g) for g in grids[:n]])
     equal, total, msg = boolean.validate_c(header, LIB, x[:n], checks)
+    with open(header) as f:                                    # the vertical engine, when the header carries it
+        has_vertical = "symbex_bool_net_run_vertical" in f.read()
+    vchecks = {name: boolean.validate_c(header, LIB, x[:n], checks, vertical=True, prepared=prep) if has_vertical
+               else (None, 0, "not available for this network (see the header's #error)")
+               for name, prep in (("vertical", False), ("vertical_compact", "compact"), ("vertical_prepared", True))}
     save_validation(args.run, x[:n].reshape(n, -1), checks, checks)
 
     print(f"\n    FOMO EXPORT  ({args.run})")
@@ -77,9 +83,16 @@ def main():
     else:
         print(f"    EXACTNESS   : {100 * equal / total:.2f}%  of {total} grids (compiled C vs. integer simulation, must be 100%) "
               + ("OK" if equal == total else "[X]"))
+    for name, (v_equal, v_total, v_msg) in vchecks.items():
+        if v_equal is None:
+            print(f"    {name:<18}: not checked ({v_msg})")
+        else:
+            print(f"    {name:<18}: {100 * v_equal / v_total:.2f}%  of {v_total} grids (the vertical engine vs. the integer "
+                  "simulation, must be 100%) " + ("OK" if v_equal == v_total else f"[X] {v_msg}"))
     json.dump(dict(method="boolean", task="fomo", header=header, flash_bytes=flash, ram_buffers=ram, steps=steps,
                    layers=shapes, threshold=th, f1_torch=s_torch, f1_sim=s_int, fidelity=fid,
-                   exactness=None if equal is None else 100 * equal / total, images=n),
+                   exactness=None if equal is None else 100 * equal / total, images=n,
+                   **{f"exactness_{k}": None if e is None else 100 * e / t for k, (e, t, _) in vchecks.items()}),
               open(os.path.join(args.run, "export.json"), "w"), indent=1)
     print(f"    -> {os.path.join(args.run, 'export.json')}")
 

@@ -22,8 +22,9 @@
  * turned into channel planes (symbex_bool_vstem_i8): the blocks after it run vertically.
  *
  * Shapes it runs (symbex_bool_vertical_check tells which part of a network is not): kernel 1 or 3; stride 1 (same
- * size) or 2 (3 x 3, input = 2 x output); map widths that divide 32 (1, 2, 4, 8, 16, 32) and h * w a multiple of 32,
- * output maps up to 32768 pixels (256 tiles of 128);
+ * size) or 2 (3 x 3, input = 2 x output); output map widths up to 127 whose column pattern repeats within 32 words
+ * (w / gcd(w, 32) <= 32: every width up to 32, and e.g. 48, 96; any h, the bits past h * w kept 0; widths that
+ * divide 32 take the faster path of one row per part of a word), output maps up to 32768 pixels (256 tiles of 128);
  * k * k * in_ch a multiple of 8 and below 2048; thermometer with 3 * levels <= 32 bits (an int8 stem: its output
  * width divides 32 and h * w is a multiple of 32). Exact: every output bit equals
  * symbex_bool_net_run's (tests/run_tests.py, and chip_test.py --engine vertical on the board).
@@ -58,8 +59,9 @@ struct SymbexBoolVertical {
     int prep_compact;                        /* 1: prep holds the compact thresholds (prepare_compact) */
 };
 
-/* words between two planes of an h x w map (the plane data rounded up to a 128-bit tile, plus 4 zero words) */
-static inline uint32_t symbex_bool_vplane_stride(uint32_t h, uint32_t w) { return ((h * w / 32 + 3) & ~3u) + 4; }
+/* words between two planes of an h x w map (the plane data, h * w bits, rounded up to a 128-bit tile, plus 4 zero
+   words) */
+static inline uint32_t symbex_bool_vplane_stride(uint32_t h, uint32_t w) { return (((h * w + 31) / 32 + 3) & ~3u) + 4; }
 
 /* NULL if the vertical engine runs this network, else what it does not support (for a message) */
 const char* symbex_bool_vertical_check(const struct SymbexBoolNet* net);

@@ -1426,7 +1426,7 @@ def test_bool_net_vertical(hal, n):
     Every second network has an int8 stem (stem_i8) instead of thermometer + binary stem, every other pair a pooled
     int8 classifier (pool_head) instead of the binary one"""
     exe = build("boolnetv", """
-static uint32_t pool32[1 << 19] __attribute__((aligned(16))); static size_t np32;   /* pooled head: 8 x 10 x 2048 */
+static uint32_t pool32[1 << 20] __attribute__((aligned(16))); static size_t np32;   /* pooled head: 8 x 10 x 4608 */
 static int32_t poolI[1 << 15]; static size_t nI; static int16_t pool16[1 << 15]; static size_t n16;
 static uint32_t* take_w(int n) { uint32_t* p = &pool32[np32]; if (fread(p, 4, n, stdin) != (size_t)n) exit(2); np32 += (n + 3) / 4 * 4; return p; }
 static int32_t* take_i(int n) { int32_t* p = &poolI[nI]; if (fread(p, 4, n, stdin) != (size_t)n) exit(2); nI += n; return p; }
@@ -1435,10 +1435,10 @@ static void read_conv(struct SymbexBoolConv* L) { int a[8]; if (fread(a, 4, 8, s
   L->in_ch = a[0]; L->out_ch = a[1]; L->kernel = a[2]; L->stride = a[3]; L->in_h = a[4]; L->in_w = a[5];
   L->out_h = (a[4] + 2 * (a[2] / 2) - a[2]) / a[3] + 1; L->out_w = (a[5] + 2 * (a[2] / 2) - a[2]) / a[3] + 1;
   L->row_words = a[6]; L->weights = take_w(a[1] * a[6]); L->thresholds = take_i(a[1]); L->weight_counts = take_c(a[1] * a[2] * a[2]); (void)a[7]; }
-static uint32_t M[4][32 * 32 * 2] __attribute__((aligned(16))), WIN[4096] __attribute__((aligned(16)));   /* the pooled head's count planes too */ static int32_t SCR[512];
+static uint32_t M[4][96 * 96 + 64] __attribute__((aligned(16))), WIN[16384] __attribute__((aligned(16)));   /* the pooled head's count planes too */ static int32_t SCR[512];
 static struct SymbexBoolBlock B[8]; static struct SymbexBoolConv SC[8];
 static int8_t W8[64 * 28] __attribute__((aligned(16))); static int32_t T8[64], PSC[16], PBI[16];
-int main(void) { int hdr[5]; static uint8_t img[32 * 32 * 3];
+int main(void) { int hdr[5]; static uint8_t img[96 * 96 * 3];
   while (fread(hdr, 4, 5, stdin) == 5) {
     np32 = nI = n16 = 0;
     struct SymbexBoolNet net; memset(&net, 0, sizeof net);
@@ -1511,7 +1511,7 @@ int main(void) { int hdr[5]; static uint8_t img[32 * 32 * 3];
       ok &= c == std_class && memcmp(v.hwc, std_map, (size_t)net.fc_words * 4) == 0;
     }
     /* the tile cap (tile indices are bytes): an output map of 1024 x 32 (256 tiles of 128) runs, 1056 x 32 is refused */
-    { struct SymbexBoolNet t = net; t.n_blocks = 0; t.stem_i8 = NULL; t.stem.in_ch = (uint16_t)(3 * t.levels); t.in_w = t.stem.in_w = t.stem.out_w = 32;
+    { struct SymbexBoolNet t = net; t.n_blocks = 0; t.stem_i8 = NULL; t.stem.in_ch = (uint16_t)(3 * t.levels); t.stem.kernel = 3; t.stem.stride = 1; t.in_w = t.stem.in_w = t.stem.out_w = 32;
       t.in_h = t.stem.in_h = t.stem.out_h = 1024; ok &= symbex_bool_vertical_check(&t) == NULL;
       t.in_h = t.stem.in_h = t.stem.out_h = 1056; ok &= symbex_bool_vertical_check(&t) != NULL; }
     printf("%d %d\\n", std_class, ok);
@@ -1530,7 +1530,9 @@ int main(void) { int hdr[5]; static uint8_t img[32 * 32 * 3];
 
     for c_ in range(n):
         flags = c_ % 4                                       # bit 0: int8 stem, bit 1: pooled int8 classifier
-        size = int(RNG.choice([8, 16, 32]))
+        # widths that divide 32, and (binary stem only: the int8 stem's planes need them) widths that do not: rows
+        # across words, h * w not a multiple of 32 (6, 12, 20), FOMO's 96 -> 48 -> 24 -> 12
+        size = int(RNG.choice([8, 16, 32] if flags & 1 else [8, 16, 32, 6, 12, 20, 24, 48, 96]))
         lv = 8                                               # k * k * 3 * levels a multiple of 8
         c0 = int(RNG.choice([8, 16, 24]))
         img = u8_data(size * size * 3, c_).reshape(size, size, 3)
@@ -1547,13 +1549,14 @@ int main(void) { int hdr[5]; static uint8_t img[32 * 32 * 3];
         else:
             thr_t = (np.arange(lv) + 1) * 256 // (lv + 1)
             x = (img[:, :, :, None] >= thr_t[None, None, None, :]).reshape(size, size, 3 * lv).astype(np.int64)
-            blob, wb, thr = conv_bytes(3 * lv, c0, 3, 1, size, size, c_)
+            s0 = 2 if size == 96 or (size % 4 == 0 and size >= 12 and c_ % 3 == 2) else 1   # stride 2 stem (FOMO's)
+            blob, wb, thr = conv_bytes(3 * lv, c0, 3, s0, size, size, c_)
             body = blob
-            x = bool_conv_ref(x, wb, thr, 3, 1)
+            x = bool_conv_ref(x, wb, thr, 3, s0)
         n_blocks = int(RNG.integers(1, 5))
-        ch, h = c0, size
+        ch, h = c0, x.shape[0]
         for i in range(n_blocks):
-            mode = int(RNG.integers(0, 3)) if h >= 16 else int(RNG.choice([0, 2]))   # the output keeps h * w >= 32
+            mode = int(RNG.integers(0, 3)) if h % 2 == 0 and h >= 6 else int(RNG.choice([0, 2]))   # stride 2: even h
             cout = ch if mode == 0 else int(RNG.choice([8, 16, 32, 64]))
             s = 2 if mode == 1 else 1
             blob, wb, thr = conv_bytes(ch, cout, 3, s, h, h, c_ + i + 1)

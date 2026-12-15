@@ -14,7 +14,17 @@ import numpy as np
 
 def _vplane_words(ch, h, w):
     """words of a channel-plane map of the vertical engine (symbex_bool_vertical.h: plane stride + 4 zero words)"""
-    return ch * (((h * w // 32 + 3) & ~3) + 4) + 4
+    return ch * ((((h * w + 31) // 32 + 3) & ~3) + 4) + 4
+
+
+def _divides32(w):
+    return 1 <= w <= 32 and 32 % w == 0
+
+
+def _width_ok(w):
+    """an output map width the vertical engine's shifts run (width_ok in the C): at most 127, the column pattern
+    repeating within 32 words (w / gcd(w, 32) <= 32: every width up to 32, and e.g. 48, 96)"""
+    return 1 <= w <= 127 and w // min(w & -w, 32) <= 32
 
 
 def _hwc_words(ch, h, w):
@@ -32,16 +42,14 @@ def vertical_problem(convs, levels, in_size):
     else:
         if 3 * levels > 32:
             return "thermometer with more than 32 bits per pixel"
-        if 32 % in_size or in_size * in_size % 32:
-            return "input size (width must divide 32, h * w a multiple of 32)"
     for c in convs:
         k, s, h, oh, K = c["k"], c["s"], c["h"], c["oh"], c["k"] * c["k"] * c["cin"]
         if k not in (1, 3):
             return "kernel other than 1 x 1 or 3 x 3"
         if (s == 1 and oh != h) or (s == 2 and (k != 3 or h != 2 * oh)) or s not in (1, 2):
             return f"stride {s} with kernel {k} ({h} -> {oh})"
-        if 32 % h or 32 % oh or h * h % 32 or oh * oh % 32:
-            return f"map size {h} -> {oh} (width must divide 32, h * w a multiple of 32)"
+        if not _width_ok(oh):
+            return f"map size {h} -> {oh} (output width above 127, or its columns repeat over more than 32 words)"
         if oh * oh > 256 * 128:
             return f"output map {oh} x {oh} above 32768 pixels (more than 256 tiles of 128)"
         if K % 8 or K >= 2048:
@@ -59,7 +67,7 @@ def vertical_work_bytes(convs, blocks, levels, in_size, fc_rw, pool_planes=0):
         sz["map"] = _vplane_words(st["cout"], st["oh"], st["oh"])
         hwc = _hwc_words(st["cout"], st["oh"], st["oh"]) + 8
     for c in (convs[1:] if convs and convs[0].get("int8") else convs):
-        nwo = c["oh"] * c["oh"] // 32
+        nwo = (c["oh"] * c["oh"] + 31) // 32
         TL, K = (nwo + 3) // 4, c["k"] * c["k"] * c["cin"]
         K8 = (K + 8) // 8 * 8
         for key, v in (("map", _vplane_words(c["cout"], c["oh"], c["oh"])),
@@ -86,7 +94,7 @@ def _vertical_tile_types(c, with_kinds=False):
     pixels with the same border-kind masks), the same steps; with_kinds: (tile types, border kinds)"""
     k, s, H, OH = c["k"], c["s"], c["h"], c["oh"]
     pad, OW, W = k // 2, OH, H
-    nwo = OH * OW // 32
+    nwo = (OH * OW + 31) // 32
     TL = (nwo + 3) // 4
 
     def valid(o, n):
@@ -109,8 +117,15 @@ def _vertical_tile_types(c, with_kinds=False):
             cmask[cv.index(valid(ox, W))] |= 1 << j
     nc, NK = len(cv), len(rv) * len(cv)
     kbase = cc.index(max(cc)) + rc.index(max(rc)) * nc       # the first commonest, as the C
-    rows_per_word, rowbits = 32 // OW, (1 << OW) - 1
     km = [[[0] * 4 for _ in range(NK)] for _ in range(TL)]
+    if not _divides32(OW) or OH * OW % 32:              # lane by lane (rows across words, a part word at the end)
+        n = OH * OW
+        for p in range(128 * TL):
+            kd = (rv.index(valid(p // OW, H)) * nc + cv.index(valid(p % OW, W))) if p < n else kbase
+            km[p >> 7][kd][(p >> 5) & 3] |= 1 << (p & 31)
+        ntt = len({tuple(tuple(m) for m in tile) for tile in km})
+        return (ntt, NK) if with_kinds else ntt
+    rows_per_word, rowbits = 32 // OW, (1 << OW) - 1
     for wd in range(4 * TL):
         t, j = divmod(wd, 4)
         if wd >= nwo:
@@ -142,5 +157,5 @@ def vertical_prepared_bytes(convs, compact=False):
             total += c["cout"] * ntt * 12 * 16
         ones = [sum(bin(int(w)).count("1") for w in row) for row in np.asarray(c["rows"]).reshape(c["cout"], -1)]
         total += r16(sum(2 * (2 + (n + 7) // 8 * 8) for n in ones))
-        total += r16(1 + (c["oh"] * c["oh"] // 32 + 3) // 4)     # NTT and the type of every tile
+        total += r16(1 + ((c["oh"] * c["oh"] + 31) // 32 + 3) // 4)     # NTT and the type of every tile
     return total

@@ -216,6 +216,12 @@ static int make_list(const uint32_t* row, int K, const ListByte* lt, uint16_t* d
 
 /* ================= shapes and work buffers ================= */
 static int divides32(int w) { return w >= 1 && w <= 32 && (32 % w) == 0; }
+/* words after which the column pattern of a w-wide map repeats: w / gcd(w, 32) (1 when w divides 32) */
+static int col_period(int w) { const int g = (w & -w) < 32 ? (w & -w) : 32; return w / g; }
+#define VMAXP 32                    /* the longest column pattern the shifts keep (words) */
+/* an output map width the shifts run: a row shift (w + 1 bits) reaches at most the 4 zero words before a plane, and
+   the column pattern repeats within VMAXP words (every width up to 32, and e.g. 48, 96) */
+static int width_ok(int w) { return w >= 1 && w <= 127 && col_period(w) <= VMAXP; }
 static const char* check_conv(const struct SymbexBoolConv* L) {
     const int K = L->kernel * L->kernel * L->in_ch;
     if (L->kernel != 1 && L->kernel != 3) return "kernel other than 1 x 1 or 3 x 3";
@@ -226,8 +232,7 @@ static const char* check_conv(const struct SymbexBoolConv* L) {
     } else {
         return "stride other than 1 or 2";
     }
-    if (!divides32(L->in_w) || !divides32(L->out_w)) return "map width that does not divide 32";
-    if (((uint32_t)L->in_h * L->in_w) % 32 || ((uint32_t)L->out_h * L->out_w) % 32) return "map with h * w not a multiple of 32";
+    if (!width_ok(L->out_w)) return "map width above 127, or whose columns repeat over more than 32 words";
     if ((uint32_t)L->out_h * L->out_w > 256u * 128) return "output map above 32768 pixels (more than 256 tiles of 128)";
     if (K % 8 || K >= 2048) return "k * k * in_ch not a multiple of 8 or not below 2048";
     return NULL;
@@ -240,7 +245,6 @@ const char* symbex_bool_vertical_check(const struct SymbexBoolNet* net) {
             return "int8 stem output size (width must divide 32, h * w a multiple of 32)";
     } else {
         if (3 * net->levels > 32) return "thermometer with more than 32 bits per pixel";
-        if (!divides32(net->in_w) || ((uint32_t)net->in_h * net->in_w) % 32) return "input size (width must divide 32, h * w a multiple of 32)";
         if ((e = check_conv(&net->stem))) return e;
     }
     for (uint16_t i = 0; i < net->n_blocks; i++) {
@@ -256,7 +260,7 @@ static uint32_t map_words(int ch, int h, int w) { return (uint32_t)ch * symbex_b
 static uint32_t hwc_words(int ch, int h, int w) { return ((uint32_t)h * w * ((ch + 31) / 32) + 3) & ~3u; }
 struct Sizes { uint32_t map, phases, xq, ap, km, bt, ba, list, tiles, hwc; };
 static void conv_sizes(const struct SymbexBoolConv* L, struct Sizes* s) {
-    const uint32_t nwo = (uint32_t)L->out_h * L->out_w / 32, TL = (nwo + 3) / 4;
+    const uint32_t nwo = ((uint32_t)L->out_h * L->out_w + 31) / 32, TL = (nwo + 3) / 4;
     const uint32_t K = (uint32_t)L->kernel * L->kernel * L->in_ch, K8 = (K + 1 + 7) / 8 * 8;
     const uint32_t mo = map_words(L->out_ch, L->out_h, L->out_w), ph = L->stride == 2 ? 4 * map_words(L->in_ch, L->out_h, L->out_w) : 0;
     const uint32_t ba = ((K8 / 8 + 7) & ~7u) + 8;
@@ -348,6 +352,20 @@ static inline uint32_t unshuffle(uint32_t x) {
     t = (x ^ (x >> 8)) & 0x0000FF00u; x ^= t ^ (t << 8);
     return x;
 }
+/* the plane bits [bit, bit + n) (1 <= n <= 32), least significant first; reads one word past them at most (the zero
+   words after every plane) */
+static inline uint32_t get_bits(const uint32_t* s, uint32_t bit, int n) {
+    const uint32_t* p = s + (bit >> 5);
+    const uint32_t sh = bit & 31;
+    const uint32_t w = sh ? (p[0] >> sh) | (p[1] << (32 - sh)) : p[0];
+    return n == 32 ? w : w & ((1u << n) - 1u);
+}
+/* ORs the n <= 16 bits of x (no bits above them) into the plane at bit `bit`, over a word boundary if needed */
+static inline void put_bits(uint32_t* d, uint32_t bit, uint32_t x, int n) {
+    const uint32_t sh = bit & 31;
+    d[bit >> 5] |= x << sh;
+    if (sh + (uint32_t)n > 32) d[(bit >> 5) + 1] |= x >> (32 - sh);
+}
 /* the 32 x 32 bit matrix a (row r = a[r], column c = bit c) transposed in place */
 SYMBEX_FAST_CODE static void transpose32(uint32_t a[32]) {
     uint32_t m = 0x0000FFFFu;
@@ -386,8 +404,9 @@ SYMBEX_FAST_CODE void symbex_bool_vthermometer(const uint8_t* img, uint16_t h, u
     }
     memset(out, 0, map_words(nch, h, w) * 4);
     uint32_t a[32];
-    for (uint32_t b = 0; b < n / 32; b++) {      /* 32 pixels: their bits, transposed into one word per channel */
+    for (uint32_t b = 0; b < (n + 31) / 32; b++) {   /* 32 pixels: their bits, transposed into one word per channel */
         for (int j = 0; j < 32; j++) {
+            if (b * 32 + j >= n) { a[j] = 0; continue; }   /* past the map (h * w not a multiple of 32): 0 */
             const uint8_t* px = &img[(b * 32 + j) * 3];
             a[j] = lut[px[0]] | (lut[px[1]] << levels) | (l2 < 32 ? lut[px[2]] << l2 : 0);
         }
@@ -399,8 +418,23 @@ SYMBEX_FAST_CODE void symbex_bool_vthermometer(const uint8_t* img, uint16_t h, u
 SYMBEX_FAST_CODE void symbex_bool_vor_pool(const uint32_t* in, uint32_t* out, uint16_t ch, uint16_t h, uint16_t w) {
     const int oh = h / 2, ow = w / 2;
     const uint32_t psi = symbex_bool_vplane_stride(h, w), pso = symbex_bool_vplane_stride(oh, ow);
-    const uint32_t rm = w == 32 ? ~0u : (1u << w) - 1, om = ow == 32 ? ~0u : (1u << ow) - 1;
+    /* rm / om: the fast path only (w divides 32); >= keeps the shift defined for the wider maps of the general path */
+    const uint32_t rm = w >= 32 ? ~0u : (1u << w) - 1, om = ow >= 32 ? ~0u : (1u << ow) - 1;
     memset(out, 0, map_words(ch, oh, ow) * 4);
+    if (!divides32(w)) {                         /* rows across words: 32 input bits (16 output bits) at a time */
+        for (int c = 0; c < ch; c++) {
+            const uint32_t* s = PLANE(in, psi, c);
+            uint32_t* d = PLANE(out, pso, c);
+            for (int y = 0; y < oh; y++)
+                for (int k = 0; k < w; k += 32) {
+                    const int nb = w - k < 32 ? w - k : 32;
+                    const uint32_t u = unshuffle(get_bits(s, (uint32_t)(2 * y * w + k), nb)
+                                                 | get_bits(s, (uint32_t)((2 * y + 1) * w + k), nb));
+                    put_bits(d, (uint32_t)(y * ow + k / 2), (u | (u >> 16)) & ((1u << (nb / 2)) - 1), nb / 2);
+                }
+        }
+        return;
+    }
     for (int c = 0; c < ch; c++) {
         const uint32_t* s = PLANE(in, psi, c);
         uint32_t* d = PLANE(out, pso, c);
@@ -438,12 +472,35 @@ SYMBEX_FAST_CODE static void shift_plane(const uint32_t* s, int off, uint32_t ma
         for (int i = 0; i < nwo - full; i++) d[i] = ((s[i] >> b) | (s[i + 1] << c)) & mask;
     }
 }
+/* shift_plane for a width that does not divide 32: the column mask of word i is mask[i % P] */
+SYMBEX_FAST_CODE static void shift_plane_p(const uint32_t* s, int off, const uint32_t* mask, int P, uint32_t* d,
+                                           int nwo, int step) {
+    const int a = off >> 5, b = off & 31, c = 32 - b;
+    s += a;
+    for (int i = 0, k = 0; i < nwo; i++) {
+        const uint32_t x = b ? (s[i] >> b) | (s[i + 1] << c) : s[i];
+        d[(i >> 2) * step + (i & 3)] = x & mask[k];
+        if (++k == P) k = 0;
+    }
+}
 /* the lanes of a word whose column is 0 (sx = -1) or ow - 1 (sx = +1) cleared: their source is outside the image */
 static uint32_t colmask(int sx, int ow) {
     if (sx == 0) return ~0u;
     uint32_t p = 0;
     for (int j = 0; j < 32; j += ow) p |= 1u << j;
     return sx < 0 ? ~p : ~(p << (ow - 1));
+}
+/* colmask for any width: the masks of the P = col_period(ow) words after which the pattern repeats */
+static void colmasks(int sx, int ow, int P, uint32_t* m) {
+    for (int i = 0; i < P; i++) {
+        uint32_t x = ~0u;
+        int col = (int)(((uint32_t)i * 32) % (uint32_t)ow);
+        for (int j = 0; j < 32 && sx; j++) {
+            if (col == (sx < 0 ? 0 : ow - 1)) x &= ~(1u << j);
+            if (++col == ow) col = 0;
+        }
+        m[i] = x;
+    }
 }
 /* the kernel rows (columns) of output row oy (column ox) that fall inside the image, as a bit mask */
 static uint32_t valid_mask(int o, int s, int pad, int k, int n) {
@@ -466,7 +523,7 @@ static int find_or_add(uint32_t* vals, int* cnt, int* n, uint32_t v) {
 struct Kinds { uint32_t rv[3], cv[3]; int nr, nc, NK, KBASE, NTT, nvk[MAX_KINDS]; };
 static void border_kinds(const struct SymbexBoolConv* L, struct SymbexBoolVertical* v, struct Kinds* kd) {
     const int kq = L->kernel, pad = kq / 2, sd = L->stride, H = L->in_h, W = L->in_w, OH = L->out_h, OW = L->out_w;
-    const int nwo = OH * OW / 32, TL = (nwo + 3) / 4;
+    const int nwo = (OH * OW + 31) / 32, TL = (nwo + 3) / 4;
     vplane_t* KM = (vplane_t*)v->km;
     uint32_t *rv = kd->rv, *cv = kd->cv;
     int rc[3], cc[3], nr = 0, nc = 0;
@@ -482,6 +539,25 @@ static void border_kinds(const struct SymbexBoolConv* L, struct SymbexBoolVertic
     for (int i = 1; i < nc; i++) if (cc[i] > cc[cbk]) cbk = i;
     const int KBASE = rb * nc + cbk;
     zero_planes(KM, TL * NK);
+    if (!divides32(OW) || (OH * OW) % 32) {       /* rows across words or a part word at the end: lane by lane */
+        uint8_t ck[128];                         /* the column kind of every column (width_ok: OW <= 127) */
+        for (int ox = 0; ox < OW; ox++) {
+            int k = 0;
+            while (cv[k] != valid_mask(ox, sd, pad, kq, W)) k++;
+            ck[ox] = (uint8_t)k;
+        }
+        const int n = OH * OW;
+        int ox = 0, oy = 0, ra = 0;
+        while (rv[ra] != valid_mask(0, sd, pad, kq, H)) ra++;
+        for (int p = 0; p < 128 * TL; p++) {
+            const int k = p < n ? ra * nc + ck[ox] : KBASE;   /* the lanes past the map: the base kind */
+            KM[(p >> 7) * NK + k].w[(p >> 5) & 3] |= 1u << (p & 31);
+            if (p < n && ++ox == OW) {
+                ox = 0;
+                if (++oy < OH) { ra = 0; while (rv[ra] != valid_mask(oy, sd, pad, kq, H)) ra++; }
+            }
+        }
+    } else {
     const int rows_per_word = 32 / OW;
     const uint32_t rowbits = OW == 32 ? ~0u : (1u << OW) - 1;
     for (int wd = 0; wd < 4 * TL; wd++) {
@@ -497,6 +573,7 @@ static void border_kinds(const struct SymbexBoolConv* L, struct SymbexBoolVertic
         }
         for (int a = 0; a < nr; a++)
             for (int b = 0; b < nc; b++) KM[t * NK + a * nc + b].w[j] = rbits[a] & cmask[b];
+    }
     }
     uint8_t *TT = v->tile_type, *REP = v->tile_rep, *TK = v->tile_kinds, *TKN = v->tile_nkinds;
     int NTT = 0;
@@ -658,7 +735,7 @@ static size_t prepare_walk(struct SymbexBoolVertical* v, uint8_t* base, int comp
             lb += (size_t)(2 + n8) * 2;
         }
         off += (lb + 15) & ~(size_t)15;
-        const int TL = (L->out_h * L->out_w / 32 + 3) / 4;
+        const int TL = ((L->out_h * L->out_w + 31) / 32 + 3) / 4;
         if (base) {
             ((uint32_t*)base)[3 * ci + 2] = (uint32_t)off;
             base[off] = (uint8_t)kd.NTT;
@@ -696,6 +773,23 @@ int symbex_bool_vertical_prepare_compact(struct SymbexBoolVertical* v, void* buf
 SYMBEX_FAST_CODE static void shift_all(const struct SymbexBoolConv* L, const uint32_t* src, uint32_t sps, int w0,
                                        int nw, vplane_t* XQ, int K8) {
     const int cin = L->in_ch, kq = L->kernel, pad = kq / 2, OW = L->out_w;
+    if (!divides32(OW)) {                        /* a column mask per word, repeating every P words */
+        const int P = col_period(OW);
+        uint32_t mm[3][VMAXP];
+        for (int sx = -1; sx <= 1; sx++) colmasks(sx, OW, P, mm[sx + 1]);
+        for (int kh = 0; kh < kq; kh++)
+            for (int kw = 0; kw < kq; kw++) {
+                const int q = kh * kq + kw;
+                int sy, sx, ph = 0;
+                if (L->stride == 1) { sy = kh - pad; sx = kw - pad; }
+                else { sy = (kh - pad) >> 1; sx = (kw - pad) >> 1; ph = ((kh - pad) & 1) * 2 + ((kw - pad) & 1); }
+                const int off = sy * OW + sx;
+                for (int c = 0; c < cin; c++)
+                    shift_plane_p(PLANE(src, sps, L->stride == 1 ? c : ph * cin + c) + w0, off, mm[sx + 1],
+                                  sx ? P : 1, (uint32_t*)(XQ + q * cin + c), nw, K8 * 4);
+            }
+        return;
+    }
     for (int kh = 0; kh < kq; kh++)
         for (int kw = 0; kw < kq; kw++) {
             const int q = kh * kq + kw;
@@ -727,7 +821,7 @@ SYMBEX_FAST_CODE void symbex_bool_vconv(const struct SymbexBoolConv* L, const ui
                                         struct SymbexBoolVertical* v) {
     const int cin = L->in_ch, cout = L->out_ch, kq = L->kernel, kk = kq * kq, sd = L->stride;
     const int H = L->in_h, W = L->in_w, OH = L->out_h, OW = L->out_w;
-    const int nwo = OH * OW / 32, TL = (nwo + 3) / 4, K = kk * cin, K8 = (K + 1 + 7) / 8 * 8;
+    const int nwo = (OH * OW + 31) / 32, TL = (nwo + 3) / 4, K = kk * cin, K8 = (K + 1 + 7) / 8 * 8;
     const uint32_t psi = symbex_bool_vplane_stride(H, W), pso = symbex_bool_vplane_stride(OH, OW);
     vplane_t *XQ = (vplane_t*)v->xq, *AP = (vplane_t*)v->ap, *BT = (vplane_t*)v->bt;
     vplane_t *CB = (vplane_t*)v->cb, *PXB = (vplane_t*)v->pxb;
@@ -737,9 +831,22 @@ SYMBEX_FAST_CODE void symbex_bool_vconv(const struct SymbexBoolConv* L, const ui
     const uint32_t* src = in;
     uint32_t sps = psi;
     if (sd == 2) {
-        const uint32_t om = OW == 32 ? ~0u : (1u << OW) - 1, rm = W == 32 ? ~0u : (1u << W) - 1;
+        const uint32_t om = OW >= 32 ? ~0u : (1u << OW) - 1, rm = W >= 32 ? ~0u : (1u << W) - 1;
         memset(v->phases, 0, (size_t)4 * map_words(cin, OH, OW) * 4);
-        for (int c = 0; c < cin; c++) {
+        for (int c = 0; c < cin && !divides32(W); c++) {   /* rows across words: 32 input bits at a time */
+            const uint32_t* s = PLANE(in, psi, c);
+            for (int y = 0; y < H; y++) {
+                uint32_t *ev = PLANE(v->phases, pso, ((y & 1) * 2) * cin + c), *od = PLANE(v->phases, pso, ((y & 1) * 2 + 1) * cin + c);
+                for (int k = 0; k < W; k += 32) {
+                    const int nb = W - k < 32 ? W - k : 32;
+                    const uint32_t u = unshuffle(get_bits(s, (uint32_t)(y * W + k), nb)), hm = (1u << (nb / 2)) - 1;
+                    const uint32_t ob = (uint32_t)((y >> 1) * OW + k / 2);
+                    put_bits(ev, ob, u & hm, nb / 2);
+                    put_bits(od, ob, (u >> 16) & hm, nb / 2);
+                }
+            }
+        }
+        for (int c = 0; c < cin && divides32(W); c++) {
             const uint32_t* s = PLANE(in, psi, c);
             uint32_t* ph[4];
             for (int r = 0; r < 4; r++) ph[r] = PLANE(v->phases, pso, r * cin + c);
@@ -818,6 +925,7 @@ SYMBEX_FAST_CODE void symbex_bool_vconv(const struct SymbexBoolConv* L, const ui
     out[0] = out[1] = out[2] = out[3] = 0;
     for (int o = 0; o < cout; o++) {
         uint32_t* p = PLANE(out, pso, o);
+        if ((OH * OW) % 32) p[nwo - 1] &= (1u << ((OH * OW) % 32)) - 1;   /* the bits past the map */
         for (uint32_t i = (uint32_t)nwo; i < pso; i++) p[i] = 0;
     }
 }
@@ -829,11 +937,11 @@ SYMBEX_FAST_CODE int symbex_bool_vhead(const struct SymbexBoolNet* net, const ui
     memset(hwc + (size_t)n * ppx, 0, (size_t)net->fc_row_words * 4);
     uint32_t a[32];                              /* planes -> HWC (pixel p, channel c: bit c % 32 of word p * ppx + c / 32): */
     for (uint32_t g = 0; g < ppx; g++)           /* 32 channels x 32 pixels at a time, transposed */
-        for (uint32_t i = 0; i < n / 32; i++) {
+        for (uint32_t i = 0; i < (n + 31) / 32; i++) {
             for (uint32_t j = 0; j < 32; j++) a[j] = g * 32 + j < ch ? PLANE(map, ps, g * 32 + j)[i] : 0;
             transpose32(a);
             uint32_t* dst = hwc + (size_t)i * 32 * ppx + g;
-            for (int px = 0; px < 32; px++) dst[(size_t)px * ppx] = a[px];
+            for (uint32_t px = 0; px < 32 && i * 32 + px < n; px++) dst[(size_t)px * ppx] = a[px];
         }
     if (net->pool_head)
         return symbex_bool_pool_head(net->pool_head, hwc, hwc + hwc_words(ch, h, w), net->scratch);
