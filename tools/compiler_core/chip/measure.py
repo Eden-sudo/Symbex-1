@@ -15,6 +15,8 @@ AVR_BAUD = 115200                          # an ATmega328P at 16 MHz is reliable
 
 VERTICAL_ENGINES = ("vertical", "vertical_prepared", "vertical_compact")   # chip_test.py --engine, besides standard
 AUTO_VERTICAL_BOARDS = {"s3"}              # engine "auto": the vertical engine where it is the fastest (the S3's PIE)
+# a header carries the vertical engine: 2D networks (export/boolean.py), 1D layers (export/bool1d.py)
+VERTICAL_MARKS = ("symbex_bool_net_run_vertical", "symbex_bool1d_conv_vertical")
 
 
 def resolve_engine(engine, board, header_path):
@@ -23,10 +25,9 @@ def resolve_engine(engine, board, header_path):
     if engine != "auto":
         return engine
     with open(header_path) as f:
-        vertical = any(v in f.read() for v in VERTICAL_MARKS)
+        text = f.read()                   # read once: a second f.read() would return '' and miss the 1D mark
+    vertical = any(v in text for v in VERTICAL_MARKS)
     return "vertical" if board in AUTO_VERTICAL_BOARDS and vertical else "standard"
-# a header carries the vertical engine: 2D networks (export/boolean.py), 1D layers (export/bool1d.py)
-VERTICAL_MARKS = ("symbex_bool_net_run_vertical", "symbex_bool1d_conv_vertical")
 RAM_CODE_SECTIONS = (".iram1.symbex", ".time_critical.symbex")   # SYMBEX_FAST_CODE with -DSYMBEX_CODE_IN_RAM
 
 
