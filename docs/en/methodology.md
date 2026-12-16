@@ -22,32 +22,22 @@ flowchart LR
 The result of a benchmark is therefore a **Pareto front** per chip: accuracy against latency (and against flash and
 RAM). A method is worth using where nothing else on the chart is both more accurate and cheaper.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../assets/pareto_mlp_dark.svg">
-  <img alt="Accuracy against latency for the MLP on the ESP32-S3: SYMBEX against INT8, INT4 and INT2, weights in flash and in RAM" src="../assets/pareto_mlp.svg">
-</picture>
+One benchmark as an example, mlp_fashion on the ESP32-S3, **one network for every method** (784-128-512-10, validation
+accuracy, mean ± sd of 3 seeds, the same recipe: 15 epochs, labels only; latency of seed 42, December 2026 libraries,
+section 0 of [mlp_fashion](../../benchmarks/mlp/mlp_fashion/README.md)):
 
-The first chart drawn this way, mlp_fashion on the ESP32-S3 (validation accuracy, mean ± sd of 3 seeds, the same
-recipe for every method; INT8 / INT4 / INT2 = 784-256-128 with quantization-aware training on ESP-NN kernels, latency
-of seed 42; SYMBEX = the networks sized for binary; FP32 ceiling 89.0 %):
+| Method | Validation | ms, weights in flash | ms, weights in RAM |
+|---|---|---|---|
+| INT8 QAT (ESP-NN called directly) | 90.17 ± 0.20 % | 11.29 | 0.255 |
+| INT4 QAT (ESP-NN) | 90.18 ± 0.27 % | 6.84 | 0.251 |
+| INT2 QAT (ESP-NN) | 89.31 ± 0.24 % | 9.58 | 0.251 |
+| INT8 TFLite Micro (the official toolchain) | 88.60 % (one model, 1,000 images) | 11.45 | 0.375 |
+| SYMBEX, fully binary, standard engine | 87.91 ± 0.38 % | **0.279** | 0.273 |
 
-| Method | Network | Validation | ms, weights in flash | ms, weights in RAM |
-|---|---|---|---|---|
-| INT8 | 784-256-128 | 89.18 ± 0.03 % | 15.6 | 0.56 |
-| INT4 | 784-256-128 | 89.04 ± 0.18 % | 10.3 | 0.56 |
-| INT2 | 784-256-128 | 88.43 ± 0.33 % | 13.4 | 0.56 |
-| SYMBEX | 784-128-512 | 87.28 ± 0.22 % | **0.42** | **0.41** |
-| SYMBEX | 784-256-512 | 87.92 ± 0.22 % | 3.53 | 0.67 |
-| SYMBEX | 784-384-512 | 87.90 ± 0.16 % | 5.10 | 0.93 |
-| SYMBEX | 784-512-256 | 87.34 ± 1.00 % | 5.37 | 1.04 |
-
-What it says, plainly: with the weights in flash, one bit owns the fast end of the curve (784-128-512 is 37× faster
-than INT8 for 1.9 points less) and INT4 beats INT2 on both axes (unpacking 2-bit codes costs more than it saves);
-with the weights in RAM the gap closes to 1.34× (0.556 against 0.414 ms; the table rounds them) for the same 1.9 points, and INT8 beats every larger SYMBEX network.
-The other benchmarks get the same chart as their INT4 / INT2 baselines are measured (see the last table).
-This table is from October 2026 (ESP-NN 1.4.1, the October library). The December ladder of every precision on the
-current libraries, on four chips, is section 0 of [mlp_fashion](../../benchmarks/mlp/mlp_fashion/README.md); there
-SYMBEX's standard engine takes 0.279 / 0.273 ms (flash / RAM) and INT8 TFLite Micro 11.45 / 0.375 ms.
+What it says, plainly: with the weights in flash one bit is the fastest by far (40× INT8) for 2.3 points of accuracy;
+with the weights in RAM the integer kernels catch up (ESP-NN 0.255 against 0.273 ms: 1.07× faster than SYMBEX's
+standard engine, with about 5× more RAM). An earlier version of this page drew a chart that put the 784-256-128
+integer networks next to SYMBEX networks of other shapes; it was removed: methods are compared on the same network.
 
 ## Three kinds of reference, three questions
 

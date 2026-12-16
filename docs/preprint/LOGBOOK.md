@@ -65,6 +65,7 @@ Newest at the bottom of each list.
 | 56 | §3.1 ResNet-8 fully binary | November numbers only; no vertical engines on the ESP32 | Dec 15 check: S3 seed 42 within 3 % of November (no re-measurement); ESP32 3 seeds, exact: vertical 50.47 ms, compact 44.94 ms (2.67×), standard 63.25 ms (results/esp32/*_w1_vertical*_dec15.json, results/studies/w1_dec15_check.json) | this commit |
 | 57 | §3.3 energy (Open N, presentation) | November energy shown like a result | labelled "preliminary measurements": measured, data shown, incomplete for lack of a proper meter (USB meter read by eye, one run per network); the re-measurement stays open (N) | this commit |
 | 58 | Figures (Open O) | speed-up / flash / cost / ResNet-8 Pareto charts plotted October numbers | redrawn by docs_charts.py from the December JSONs; ResNet-8 Pareto shows fully binary and mixed points | this commit |
+| 59 | Figures, README, methodology (Open Q) | the MLP accuracy-latency chart (pareto_mlp) put the 784-256-128 integer networks next to SYMBEX networks of other shapes, with October latencies (checked Dec 16 on the S3, seed 42, ESP-NN 1.6.0, exact: flash unchanged, RAM 0.556 -> 0.22 ms, results/s3/lowbit_esp_nn_s3_*_dec16.json) | chart removed (Edén, Dec 16) from README en / es and methodology en / es; methodology shows the same-network table (784-128-512, December); README paragraph updated to December | this commit |
 
 ## Open
 
@@ -74,7 +75,6 @@ Newest at the bottom of each list.
 | H | §3.1 Digits | the Uno runs one benchmark only; it was the first target chip | ESTIMATE (to verify): HAR min (0.7 KB weights) and ECG s (1.3 KB) may fit 32 KB flash / 2 KB RAM; MLP Fashion does not (4.6 KB RAM) |
 | M | §2.2, §3.1 MLP | INT8 accuracy from the QAT (Brevitas) model, latency from the converter's PTQ model of the same shape: a reviewer may ask for one model | export the QAT model to `.tflite` and measure its latency (S3, ESP32, M33) |
 | N | §3.1 energy, conclusions | energy measured Nov 14-15 against the pre-1.6.0 ESP-NN | measure again (same meter, one run per network) against the December kernels |
-| Q | Figures (docs, README) | the MLP accuracy-latency chart (pareto_mlp) plots October latencies. Dec 16, S3, seed 42, ESP-NN 1.6.0, 100 % equal (results/s3/lowbit_esp_nn_s3_*_dec16.json): flash INT8 / INT4 / INT2 15.73 / 9.97 / 13.04 ms (October 15.60 / 10.31 / 13.38: same); RAM 0.219 / 0.221 / 0.221 ms (October 0.556: 2.5x faster), so in RAM INT8 (784-256-128) is now faster than SYMBEX standard 128-512 (0.273 ms, December) | the SYMBEX points (fashion_sizing.json, 4 shapes, October) measured again with the December library, then redraw; the chart is NOT redrawn until both sides are December |
 
 ## Verified against the source (no change)
 

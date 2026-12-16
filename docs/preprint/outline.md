@@ -166,10 +166,11 @@ the datasets (CIFAR-10, Fashion-MNIST, PASCAL VOC, UniMiB-SHAR, MIT-BIH) and the
 - Repository, one script per benchmark (`*_symbex.py`, `*_tflite.py`), `tools/chip_test.py`, Docker image for GVSoC.
 - Every result JSON in `benchmarks/*/results/`; `tools/dev/docs_charts.py` draws the figures from them.
 
-## Figures (from docs_charts.py, to REDRAW with the December 2026 numbers: the current SVGs plot October; removed from the docs and the draft until then)
+## Figures (from docs_charts.py, redrawn Dec 15 with the December 2026 numbers; to be put back in the draft)
 
 1. ResNet-8 accuracy vs latency Pareto (S3 and ESP32): `docs/assets/pareto_resnet8.svg`
-2. MLP accuracy vs latency, binary vs INT8 / INT4 / INT2: `docs/assets/pareto_mlp.svg`
+2. ~~MLP accuracy vs latency~~ dropped Dec 16: `pareto_mlp.svg` put the 784-256-128 integer networks next to SYMBEX
+   networks of other shapes; the same-network table (784-128-512, mlp_fashion section 0) replaces it
 3. Speed-up per benchmark and chip: `docs/assets/speedup.svg`; flash per model: `docs/assets/flash.svg`
 4. Accuracy cost per benchmark (points) against speed-up: `docs/assets/cost.svg` (done Nov 11; activity recognition
    left out: its SYMBEX chip times are in runs/, not results/); the chain diagram: mermaid in draft.md section 2.1

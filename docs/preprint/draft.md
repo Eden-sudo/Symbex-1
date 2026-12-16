@@ -681,8 +681,9 @@ scikit-learn and its Digits set [pedregosa2011sklearn].
 
 ## Not written yet
 
-- Redraw the figures from the December result files (`docs_charts.py`): the speed-up per benchmark, the cost
-  against the speed-up and the ResNet-8 accuracy-latency plane, removed from this draft until then.
+- Put the figures back (redrawn from the December result files by `docs_charts.py`): the speed-up per benchmark, the
+  cost against the speed-up and the ResNet-8 accuracy-latency plane. The MLP accuracy-latency plane is dropped (it
+  mixed network shapes).
 - Energy against the current kernels (the November runs used the earlier ESP-NN).
 - MLP: export the QAT (Brevitas) INT8 model to `.tflite` and measure its latency, so accuracy and latency come from one
   model.
