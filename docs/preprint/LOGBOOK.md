@@ -67,6 +67,10 @@ Newest at the bottom of each list.
 | 58 | Figures (Open O) | speed-up / flash / cost / ResNet-8 Pareto charts plotted October numbers | redrawn by docs_charts.py from the December JSONs; ResNet-8 Pareto shows fully binary and mixed points | this commit |
 | 59 | Figures, README, methodology (Open Q) | the MLP accuracy-latency chart (pareto_mlp) put the 784-256-128 integer networks next to SYMBEX networks of other shapes, with October latencies (checked Dec 16 on the S3, seed 42, ESP-NN 1.6.0, exact: flash unchanged, RAM 0.556 -> 0.22 ms, results/s3/lowbit_esp_nn_s3_*_dec16.json) | chart removed (Edén, Dec 16) from README en / es and methodology en / es; methodology shows the same-network table (784-128-512, December); README paragraph updated to December | this commit |
 | 60 | §3.1 MLP (Open M) | INT8 accuracy from the QAT model, latency from the PTQ model | QAT model exported to .tflite (same integers), 3 seeds, exact on S3 / ESP32 / M33: S3 11.43 / 0.327 ms, ESP32 31.10, M33 31.36 / 2.90; ratios use it (S3 RAM 1.37× -> 1.20×); PTQ re-measured Dec 16 on the S3 (same as Dec 9) | d477622 + this commit |
+| 61 | Intro | ranges 2.0-5.3× / 1.1-5.1× (default and mixed) and "10 points on CIFAR-10" disagreed with the abstract; "only ties" on the S3 (ResNet-8 standard is 0.80×) | fully binary 1.9-5.2× / 1.1-4.9×; "16 points (10 with an int8 first layer and classifier)"; "ties or loses" | this commit |
+| 62 | §2.2, §3.3 | MLP INT8 accuracy and latency "from two models" (outdated by #60) | one model: the QAT network written to .tflite; the §3.3 bullet removed | this commit |
+| 63 | Intro, §3.1 MLP, §3.2, §4 | dense vertical "an experiment, not yet in the library", 0.153 ms; in future work | in lib_symbex (symbex_dense_vertical, 960d27e); December 16, 3 seeds, exact: S3 0.157 ms flash and RAM (1.60× ESP-DL RAM, 2.1× TFLite RAM); ESP32 / M33 / Hazard3 flash 1.23 / 1.34 / 1.28×, RAM 1.03-1.06× (chip_kernels/results/dense_vertical_whole_fashion/); dropped from future work | this commit |
+| 64 | Abstract | ~268 words (limit 250, to confirm with the venue) | 247 words: shorter sentences, same numbers | this commit |
 
 ## Open
 

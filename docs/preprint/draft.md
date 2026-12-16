@@ -12,23 +12,22 @@ against the INT8 toolchain.
 **Authors.** Carlos Duarte, Obed Gonzales, Abrahan Aparicio. Universidad Latina de Panamá, Licenciatura en Mecatrónica.
 `[order and contribution lines: to be decided]`
 
-**Last updated.** December 15, 2026.
+**Last updated.** December 16, 2026.
 
-**Abstract.** Microcontrollers run neural networks mostly in INT8, through TensorFlow Lite Micro and the vendor's
-kernels. Binary networks, with one bit per weight and per activation, promise eight times smaller weights and
-multiply-free arithmetic, but are rarely measured against that toolchain on commercial chips. We present SYMBEX-1, an
-open, end-to-end chain that trains a binary network in PyTorch, compiles it to portable integer C and checks it
-against its integer simulation: every model reported gives the class of its simulation on 100 % of the validation
-inputs checked, on the PC and on the board. We measured the same networks, binary and INT8, on five tasks (CIFAR-10,
-person detection, Fashion-MNIST, activity recognition, ECG beats) on four processor cores of three commercial chips,
-plus a digit classifier on an 8-bit Arduino Uno, with three seeds, the test set used once and the current vendor
-libraries. On the classic ESP32 (no SIMD) binary networks run 1.5-9.1 times faster than INT8, and the INT8 person
-detector does not fit; on the Cortex-M33 (INT8 on DSP instructions) 2.0-7.9 times. On the ESP32-S3, whose SIMD unit
-INT8 uses, our standard engine ties or loses to INT8 on the convolutional networks; a second, bit-sliced engine
-written for that unit runs them 1.9-5.2 times faster than INT8 and 1.1-4.9 times faster than Espressif's ESP-DL. Binary models
-need 3-10 times less flash. The accuracy cost depends on the task: no measured loss for person detection and ECG
-beats, 1.1-2.5 points on Fashion-MNIST, 16 on CIFAR-10 (10 with an int8 first layer and classifier) and 9-23 on
-activity recognition. All figures are for fully binary networks unless labelled mixed.
+**Abstract.** Microcontrollers run neural networks mostly in INT8, through TensorFlow Lite Micro. Binary networks
+promise eight times smaller weights and multiply-free arithmetic but are rarely measured against that toolchain on
+commercial chips. We present SYMBEX-1, an open, end-to-end chain that trains a binary network in PyTorch, compiles it
+to portable integer C and checks it against its integer simulation: every model reported matches its simulation on 100
+% of the inputs checked, on the PC and on the board. We measured the same networks, binary and INT8, on five tasks
+(CIFAR-10, person detection, Fashion-MNIST, activity recognition, ECG beats) on four processor cores of three
+commercial chips, plus a digit classifier on an 8-bit Arduino Uno, with three seeds and the test set used once. On the
+classic ESP32 (no SIMD) binary networks run 1.5-9.1 times faster than INT8, and the INT8 person detector does not fit;
+on the Cortex-M33 (INT8 on DSP instructions) 2.0-7.9 times. On the ESP32-S3, whose SIMD unit INT8 uses, our standard
+engine ties or loses to INT8 on the convolutional networks; a bit-sliced engine for that unit runs them 1.9-5.2 times
+faster than INT8 and 1.1-4.9 times faster than Espressif's ESP-DL. Binary models need 3-10 times less flash. The
+accuracy cost depends on the task: no measured loss for person detection and ECG beats, 1.1-2.5 points on
+Fashion-MNIST, 16 on CIFAR-10 (10 with an int8 first layer and classifier) and 9-23 on activity recognition. All
+figures are for fully binary networks unless labelled mixed.
 
 **Keywords.** binary neural networks, microcontrollers, quantization, TinyML, edge inference.
 
@@ -73,13 +72,14 @@ ECG), to a digit classifier on an 8-bit Arduino (AVR, a fourth instruction set, 
 **What we found.** Binary pays most where the chip has no SIMD: on the classic ESP32 whole networks run 1.5 to 9.1
 times faster than INT8 on the current vendor kernels (ESP-NN 1.6.0), with 3 to 10 times less flash, and the INT8
 person detector does not fit at all. On the Cortex-M33, whose INT8 kernels use its DSP instructions, binary runs 2.0
-to 7.9 times faster. Where the chip has an int8 SIMD unit that INT8 uses (the ESP32-S3) the standard engine only ties
-INT8 on the convolutional networks (41 times faster on the dense network with its weights in flash, where INT8 pays
-for every byte read; 1.20 times with both in RAM), and the speed-up comes from a second engine that counts 128 windows
-at once: 2.0 to 5.3 times faster than INT8 on every convolutional network, 1D and 2D, and 1.1 to 5.1 times faster
-than the vendor's other INT8 library, ESP-DL. The accuracy cost is the task's, not the method's: no measured loss on
+to 7.9 times faster. Where the chip has an int8 SIMD unit that INT8 uses (the ESP32-S3) the standard engine ties or
+loses to INT8 on the convolutional networks (41 times faster on the dense network with its weights in flash, where
+INT8 pays for every byte read; 1.20 times with both in RAM), and the speed-up comes from a second engine that counts
+128 windows at once: 1.9 to 5.2 times faster than INT8 on every fully binary convolutional network, 1D and 2D, and
+1.1 to 4.9 times faster than the vendor's other INT8 library, ESP-DL; its dense form runs the MLP 2.1 times faster
+than INT8 with both in RAM. The accuracy cost is the task's, not the method's: no measured loss on
 person detection, on the ECG beats (tied within one standard deviation) and on the 1-bit digits, 1.1 to 2.5 points
-on Fashion-MNIST, 10 points on CIFAR-10, where a study shows the binary network loses by capacity, not by training,
+on Fashion-MNIST, 16 points on CIFAR-10 (10 with an int8 first layer and classifier), where a study shows the binary network loses by capacity, not by training,
 and 9 to 23 points on activity recognition, worst on the smallest network. An 8-bit first layer and a pooled 8-bit
 classifier recover five of the CIFAR-10 points at a small cost.
 
@@ -268,8 +268,9 @@ December 2026 versions (esp-tflite-micro 1.4.4 with ESP-NN 1.6.0); the Pico 2's 
 was built in November 2026. The INT8 models are quantized after training with the
 official converter (full-integer post-training quantization, representative training data), the way the toolchain is
 used; ResNet-8 is the published MLPerf Tiny model. The MLP's INT8 accuracy is the higher one of quantization-aware
-training (Brevitas, the best INT8 accuracy we obtained for that shape, so the binary cost is not understated); its
-latency is the converter's model of the same shape, which runs the same int8 arithmetic. INT8 is the
+training (Brevitas, the best INT8 accuracy we obtained for that shape, so the binary cost is not understated); that
+model is written to `.tflite` with its own integers and timed by TensorFlow Lite Micro, so accuracy and latency come
+from one model (section 3.1). INT8 is the
 comparison because it is what everyone deploys; it is built for accuracy, not for the smallest cost, so binary and
 INT8 are expected to sit at different points of the accuracy–cost curve. Espressif's ESP-DL (3.3), the most optimized
 INT8 path we know on the ESP32-S3, is the second INT8 reference on every benchmark (post-training quantization with
@@ -429,10 +430,13 @@ tflite_*_int8_qat_*.json`). Its latency matches the post-training model everywhe
 likely cause, not measured. The ratios use the QAT model.
 
 The 41× is a flash effect, not an arithmetic one: the INT8 model reads 8× more bytes through the flash cache. With
-both models in RAM the gap is 1.20×, and ESP-DL is 1.09× faster than SYMBEX's standard engine. A dense version of the
-vertical engine (one lane per output neuron; an experiment, not yet in the library) runs the MLP in 0.153 ms with the
-weights in flash or in RAM, 1.64× faster than ESP-DL in RAM, 1.67× faster than ESP-NN called directly (0.255 ms) and
-2.1× faster than TFLite Micro (QAT model, 0.327 ms).
+both models in RAM the gap is 1.20×, and ESP-DL is 1.09× faster than SYMBEX's standard engine. The dense form of the
+vertical engine (`symbex_dense_vertical` in lib_symbex: one lane per output neuron, used for the 128 -> 512 layer; same
+export, chosen at build time) runs the MLP in 0.157 ms with the weights in flash or in RAM (3 seeds, exact), 1.60×
+faster than ESP-DL in RAM, 1.62× faster than ESP-NN called directly (0.255 ms) and 2.1× faster than TFLite Micro
+(QAT model, 0.327 ms). Off the S3 it helps mostly in flash, where it reads only the weight planes of the input bits
+that are 1: ESP32 3.46 -> 2.82 ms (1.23×), Cortex-M33 4.56 -> 3.40 ms (1.34×), Hazard3 4.32 -> 3.37 ms (1.28×); with
+the weights in RAM 1.03-1.06× (`experiments/chip_kernels/results/dense_vertical_whole_fashion/`, December 16).
 
 The low-bit study on the official shape (784-256-128-10, `mlp_fashion/results/lowbit/`) answers the question of
 section 2.2, bits for bits: per byte, the low-bit integers are more accurate. INT2 QAT (57.3 KB) reaches
@@ -569,7 +573,7 @@ that unit, the vertical engine: 1.9-5.2× faster than TFLite Micro on every full
 2D, and 1.1-4.9× faster than ESP-DL, its default mode with less RAM than ESP-DL on ResNet-8 (62.6 against 70.6 KB). The exception is the MLP
 in flash (41× on the S3, 6.9× on the M33), which is a memory effect: the binary weights fit the flash cache and the
 INT8 ones do not. With both in RAM the S3 gap is 1.20× and ESP-DL is 1.09× faster than the standard engine (the dense
-vertical experiment is 1.64× faster than ESP-DL); the large ECG network shows the same effect on the M33 (12.6× in
+vertical engine is 1.60× faster than ESP-DL); the large ECG network shows the same effect on the M33 (12.6× in
 flash, 3.0× with both in RAM). A sub-byte INT4 / INT2 model does not recover that, because the kernels unpack it to
 int8 before multiplying.
 
@@ -646,8 +650,6 @@ disagreed with its simulation was a bug to fix, never a result to report.
   Micro with CMSIS-NN, November 2026), the fully binary ResNet-8 on the S3 and the Pico 2 (November 2026, one seed
   checked in December) and the energy runs (November 2026, against the earlier ESP-NN); the dates are
   under each table.
-- **The MLP's INT8 accuracy and latency come from two models of the same shape**: quantization-aware training
-  (Brevitas) for the accuracy, the converter's post-training model for the latency (section 2.2).
 
 ## 4. Conclusions
 
@@ -679,7 +681,7 @@ the task tolerates it and the chip lacks SIMD, or where memory decides; INT8 sta
 task decides.
 
 **Future work.** Energy measured again against the current INT8 kernels, on the Pico 2 too, with a meter the PC
-can read; the dense vertical engine into the library; keyword spotting, which needs binary depthwise layers; more
+can read; keyword spotting, which needs binary depthwise layers; more
 chips; and the open items of section 3.3.
 
 ## 5. References
