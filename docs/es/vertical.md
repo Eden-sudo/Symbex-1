@@ -1,48 +1,52 @@
-# El motor vertical: ResNet-8 en 6.4 ms en el ESP32-S3
+# El motor vertical: ResNet-8 en 6.0 ms en el ESP32-S3
 
 *[Read in English](../en/vertical.md)*
 
-El motor vertical es una segunda forma de ejecutar las redes convolucionales totalmente binarias de SYMBEX-1
-(`layers/conv/symbex_bool`). Ejecuta **la misma red exportada, con los mismos datos en flash y los mismos bits de
-salida**, pero da la vuelta a los bucles: en lugar de contar los bits de una ventana a la vez, cuenta **128 ventanas a la
-vez**, un bit de cada una en un registro de 128 bits. En el ESP32-S3 esto usa la unidad SIMD PIE para lo que mejor hace
-(lógica de 128 bits), y la ResNet-8 totalmente binaria corre **3.8× más rápido que el motor estándar y 1.43× más rápido
-que ESP-DL INT8 de Espressif** con los pesos en flash. Dos modos opcionales construyen una vez en RAM, al arrancar, las
-listas de planos y los umbrales del motor: **preparado** (6.44 ms, 1.52× más rápido que ESP-DL con sus pesos en RAM,
-238 KB de RAM) y **compacto** (7.70 ms, 1.27× más rápido que ESP-DL en RAM con casi la misma RAM: 151 KB frente a
-147 KB). Lo elige quien despliega la red.
+El motor vertical es una segunda forma de ejecutar las redes convolucionales binarias de SYMBEX-1 (`layers/conv/symbex_bool`).
+Ejecuta **la misma red exportada, con los mismos datos en flash y los mismos bits de salida**, pero invierte los bucles:
+en lugar de contar los bits de una ventana a la vez, cuenta **128 ventanas a la vez**, un bit de cada una en un registro de
+128 bits. En el ESP32-S3, esto utiliza la unidad SIMD PIE para lo que hace mejor (128 bits de lógica). Con la receta actual
+de ResNet-8 (un stem int8 y un clasificador int8 con pooling, todas las demás capas binarias; 76.68 ± 0.34 % en el conjunto de test)
+se ejecuta en **9.69 ms con los pesos en flash: 3.3× más rápido que el motor estándar, 3.2× más rápido que TensorFlow Lite
+Micro INT8 y 1.54× más rápido que ESP-DL INT8 de Espressif**. Dos modos opcionales construyen las listas de planos y umbrales del
+motor una vez en RAM al inicio: **compacto** (7.10 ms, 137.9 KB de RAM) y **preparado** (**6.01 ms**, 216.9 KB:
+5.2× más rápido que TFLite Micro, 2.49× más rápido que ESP-DL). Lo elige quien despliega la red.
+
+En el S3, el motor vertical es lo que hace que SYMBEX sea más rápido que INT8: desde ESP-NN 1.6.0, TFLite Micro ejecuta ResNet-8 en
+31.28 ms y el motor estándar de SYMBEX (32.33 ms) solo empata con él.
 
 ## Resultados
 
-ResNet-8 en CIFAR-10, la forma de MLPerf Tiny (16-32-64 canales), en el ESP32-S3 a 240 MHz, mediana de 1000 imágenes de
-validación, cada imagen **100 % igual a la simulación entera**. SYMBEX: media ± desviación estándar sobre las 3 semillas
-(42, 43, 44), modo de conteo `swar` (el motor vertical no usa la tabla de 64 KB):
+ResNet-8 en CIFAR-10, la forma MLPerf Tiny (16-32-64 canales), receta actual, en el ESP32-S3 a 240 MHz, pesos en flash, diciembre de 2026 (TFLite Micro con ESP-NN 1.6.0, ESP-DL 3.3), mediana de 1000 imágenes, cada imagen **100 % igual a la simulación entera**. SYMBEX: media ± desviación estándar sobre las 3 semillas (42, 43, 44) ([el benchmark](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md)):
+
+| Motor / librería | Pesos en flash | RAM | Flash del modelo |
+|---|---|---|---|
+| **Motor vertical de SYMBEX, preparado (opcional)** | **6.01 ± 0.01 ms** | 216.9 KB | 29.0 KB |
+| **Motor vertical de SYMBEX, compacto (opcional)** | **7.10 ± 0.02 ms** | 137.9 KB | 29.0 KB |
+| **Motor vertical de SYMBEX** | **9.69 ± 0.02 ms** | 54.2 KB | 29.0 KB |
+| Motor vertical de SYMBEX, baja RAM (`-DSYMBEX_BOOL_VERTICAL_LOW_RAM`) | 10.46 ± 0.01 ms | 45.8 KB | 29.0 KB |
+| Motor estándar de SYMBEX | 32.33 ± 0.00 ms | 15.2 KB | 29.0 KB |
+| ESP-DL INT8 | 14.94 ms | 70.6 KB | 92.0 KB |
+| TFLite Micro INT8 (ESP-NN 1.6.0) | 31.28 ms (26.53 ms con los pesos en RAM) | 102.2 KB | 96.2 KB |
+
+- Con los pesos en flash, el despliegue que todos usan, el motor vertical predeterminado es **1.54× más rápido que ESP-DL** con menos RAM (54.2 contra 70.6 KB), y 3.2× más rápido que TFLite Micro. La compilación de poca RAM (los planos desplazados construidos unos pocos tiles a la vez) mantiene 1.43× sobre ESP-DL con 45.8 KB.
+- La precisión no cambia con el motor (mismos bits): 76.68 ± 0.34 % contra 86.97 % para el modelo INT8 de MLPerf y 86.52 % para ESP-DL.
+- La detección de personas FOMO (anchuras de mapa 96 → 48 → 24 → 12) también se ejecuta en él: 49.45 ms, 2.56× más rápido que TFLite Micro y 1.22× más rápido que ESP-DL ([Cómo usarlo](#cómo-usarlo)).
+
+**Noviembre de 2026, la receta completamente binaria** (entrada termómetro, cada capa binaria, 71.3 % en el conjunto de test; TFLite Micro con el ESP-NN de ese mes, ESP-DL de una comprobación rápida de 100 entradas de test). Se conserva como registro de cómo se construyó el motor; las comparaciones de arriba la reemplazan:
 
 | Motor / librería | Pesos en flash | Pesos en RAM | RAM (pesos en flash) | Flash del modelo |
 |---|---|---|---|---|
-| **Motor vertical de SYMBEX, preparado (opcional)** | **6.44 ± 0.02 ms** | **6.44 ± 0.02 ms** | 238.0 KB | 24.3 KB |
-| **Motor vertical de SYMBEX, compacto (opcional)** | **7.70 ± 0.05 ms** | **7.70 ± 0.05 ms** | 150.8 KB | 24.3 KB |
-| **Motor vertical de SYMBEX** | **10.36 ± 0.05 ms** | **10.36 ± 0.05 ms** | 62.6 KB | 24.3 KB |
+| Motor vertical de SYMBEX, preparado (opcional) | 6.44 ± 0.02 ms | 6.44 ± 0.02 ms | 238.0 KB | 24.3 KB |
+| Motor vertical de SYMBEX, compacto (opcional) | 7.70 ± 0.05 ms | 7.70 ± 0.05 ms | 150.8 KB | 24.3 KB |
+| Motor vertical de SYMBEX | 10.36 ± 0.05 ms | 10.36 ± 0.05 ms | 62.6 KB | 24.3 KB |
 | Motor estándar de SYMBEX | 39.19 ms | — | 14.8 KB | 24.3 KB |
-| ESP-DL INT8 (comprobación rápida, 2 nov) | 14.8 ms | 9.8 ms (147 KB de RAM) | sin registrar | — |
-| TFLite Micro INT8 (ESP-NN) | 52.0 ms | — | 80.5 KB | 96.2 KB |
+| ESP-DL INT8 (comprobación rápida, 2 nov) | 14.8 ms | 9.8 ms (147 KB de RAM) | no registrado | — |
+| TFLite Micro INT8 (ESP-NN antes de 1.6.0) | 52.0 ms | — | 80.5 KB | 96.2 KB |
 
-- Con los pesos en flash, el despliegue que usa todo el mundo, el motor vertical es **1.43× más rápido que ESP-DL** y
-  5.0× más rápido que TFLite Micro, con menos RAM que TFLite Micro.
-- Con los pesos en RAM, ESP-DL va un poco por delante del motor vertical por defecto (9.8 ms frente a 10.4 ms, 1.06×),
-  usando 147 KB de RAM. El modo **compacto** es **1.27× más rápido que ESP-DL en RAM** (7.70 ms frente a 9.8 ms) con
-  casi la misma RAM (151 KB, con los pesos de SYMBEX todavía en flash), y 1.92× más rápido que ESP-DL en flash. El modo
-  **preparado** es **1.52× más rápido que ESP-DL en RAM** (6.44 ms) y 2.3× más rápido que ESP-DL en flash, con más RAM:
-  238 KB.
-- SYMBEX no se acelera con sus pesos en RAM: sus 24 KB de pesos ya se quedan en la caché de datos. La columna de RAM es
-  con los pesos en flash; con ellos en RAM suma 24 KB (87.0, 175.1 y 262.4 KB).
-- La precisión no cambia con el motor (mismos bits). La ResNet-8 binaria sigue siendo menos precisa que INT8
-  (71.3 ± 0.8 % frente a 87.0 %, ver [Resultados](results.md)).
-- Los números de ESP-DL vienen de una comprobación rápida (scripts fuera del repositorio, cuantización post-entrenamiento,
-  100 entradas de test), no de un benchmark completo.
+- SYMBEX no se vuelve más rápido con sus pesos en RAM: sus 24 KB de pesos ya quedan en la caché de datos. La columna de RAM está con los pesos en flash; con ellos en RAM se añaden 24 KB (87.0, 175.1 y 262.4 KB).
 
-Tiempo por paso en el chip (semilla 42, pesos en flash, `swar`; medido antes del ajuste de abajo, que llevó los totales
-de 11.09 a 10.36 ms y de 7.36 a 6.44 ms):
+Tiempo por paso en el chip (semilla 42, pesos en flash, `swar`, 1000 imágenes; medido antes del ajuste que llevó los totales de 11.09 a 10.36 ms y de 7.36 a 6.44 ms; la tabla de ajuste mide 300 imágenes, por lo que su "antes" es 11.02 ms):
 
 | Paso | Estándar | Vertical | Aceleración | Vertical, preparado |
 |---|---|---|---|---|
@@ -56,10 +60,7 @@ de 11.09 a 10.36 ms y de 7.36 a 6.44 ms):
 | clasificador | 0.06 ms | 0.17 ms | 0.35× | 0.16 ms |
 | **total** | **39.19 ms** | **11.09 ms** | **3.5×** | **7.36 ms** |
 
-Los mapas grandes son los que más ganan: un registro guarda 128 píxeles de salida, y un mapa de 8×8 solo tiene 64. El
-clasificador es más lento porque primero el mapa final se convierte de planos al formato estándar. El modo preparado
-ahorra el tiempo de construir en el chip la lista de planos y los umbrales de cada salida, sobre todo en los bloques de
-8×8 y 16×16, donde cada lista se usa para pocos tiles.
+Los mapas grandes ganan más: un registro mantiene 128 píxeles de salida, y un mapa 8×8 tiene solo 64. El clasificador es más lento porque el mapa final se convierte de planos de vuelta al diseño estándar primero. El modo preparado ahorra el tiempo gastado construyendo cada lista de planos de salida y umbrales en el chip, la mayoría de él en los bloques 8×8 y 16×16, donde cada lista se usa para pocos tiles.
 
 ## La fórmula
 
@@ -206,8 +207,10 @@ llega a él. ResNet-8: un bloque de 90 KB en lugar de 179 KB, 7.70 ms en lugar d
 del modo preparado.
 
 **Código en RAM (opcional).** `-DSYMBEX_CODE_IN_RAM` (o `--code ram` en chip_test.py) pone los bucles internos del motor
-en RAM: `.time_critical` en el RP2350, IRAM en los chips ESP32 (4.9 KB de IRAM en el S3 con ResNet-8; chip_test.py lo suma al total de RAM como `ram.code_in_ram`). No cambia los tiempos del S3;
-en el Pico 2 quita la dependencia de la caché de flash de 16 KB (ver [Otros chips](#otros-chips-pico-2)).
+en RAM: `.time_critical` en el RP2350, IRAM en los chips ESP32 (4.9 KB de IRAM en el S3 con ResNet-8; chip_test.py lo suma al total de RAM como `ram.code_in_ram`). En el S3 cambia los
+tiempos en un 3 % aproximadamente (receta con stem int8: 9.73 → 9.43 ms por defecto, 6.03 → 5.91 ms preparado, tabla de
+abajo); en el Pico 2 quita la dependencia de la caché de flash de 16 KB (ver
+[Otros chips](#otros-chips-pico-2-y-el-esp32-clásico)).
 
 Formas que ejecuta (`symbex_bool_vertical_check` dice qué parte de una red no): kernels 1×1 y 3×3; stride 1, o stride 2
 con kernel 3×3 y una entrada del doble de la salida; anchos de mapa de hasta 127 cuyo patrón de
@@ -224,82 +227,73 @@ Los demás chips ejecutan los mismos pasos en C portable (correcto y exacto; la 
 conteo en su propia pila y su bloque de trabajo), así que dos redes pueden correr a la vez en dos núcleos, o en dos
 tareas (en el S3, dos tareas en un mismo núcleo necesitan además que el RTOS guarde los registros PIE al cambiar de tarea).
 
-## Otros chips: Pico 2
+## Otros chips: Pico 2 y el ESP32 clásico
 
-El mismo C portable en la Raspberry Pi Pico 2 (RP2350, 150 MHz, palabras de 32 bits en lugar de planos de 128 bits),
-ResNet-8, semilla 42, 1000 imágenes, todas 100 % iguales a la simulación (una semilla: un ranking, no un resultado de 3
-semillas):
+El mismo C portable en el Raspberry Pi Pico 2 (RP2350, 150 MHz, palabras de 32 bits en lugar de planos de 128 bits), ResNet-8,
+semilla 42, 1000 imágenes, cada una 100 % igual a la simulación (una semilla: un ranking, no un resultado de 3 semillas):
 
-| Núcleo | Motor estándar | Vertical | Compacto | Preparado |
+| Núcleo | Motor estándar | Motor vertical | Compacto | Preparado |
 |---|---|---|---|---|
 | Cortex-M33 | 74.5 ms | 67.9 ms | 59.4 ms | **57.4 ms** |
 | Hazard3 (RISC-V) | **56.1 ms** | 69.6 ms | 61.7 ms | 60.1 ms |
 
-- En el M33 gana el motor vertical (1.30× con el modo preparado); en Hazard3 el motor estándar sigue siendo más rápido,
+- En el M33 el motor vertical gana (1.30× con el modo preparado); en Hazard3 el motor estándar sigue siendo más rápido,
   porque Hazard3 cuenta los bits de una palabra en una instrucción (`cpop`).
-- El Pico 2 ejecuta su código desde la flash a través de una caché de 16 KB, así que importa dónde coloca el enlazador
-  los bucles calientes: durante el ajuste, el mismo motor preparado en Hazard3 midió 60.0, 69.9 o 76.8 ms según solo la
-  disposición del código. Con `-DSYMBEX_CODE_IN_RAM` (`--code ram`) midió 60.0 ms en todas. En esta compilación la
-  disposición en flash resulta buena, y el código en RAM da casi los mismos tiempos (M33 67.7 / 59.9 / 58.0 ms,
-  Hazard3 69.0 / 61.8 / 60.2 ms); está para las compilaciones donde la disposición sale mal.
-- La receta más precisa (stem int8 + clasificador int8 con pooling, `int8stem_pool2` del CDT; 3 semillas, pesos en
-  flash, exacta) mantiene el mismo orden. Cortex-M33: estándar 67.77, vertical 66.91, compacto 60.95, preparado
-  **59.12 ms**. Hazard3: estándar **57.93**, vertical 71.92, compacto 64.11, preparado 62.66 ms.
+- El Pico 2 ejecuta su código desde flash a través de una caché de 16 KB, por lo que donde el vinculador coloca los bucles
+  calientes importa: durante la calibración, el mismo motor preparado en Hazard3 midió 60.0, 69.9 o 76.8 ms dependiendo
+  solo del diseño del código. Con `-DSYMBEX_CODE_IN_RAM` (`--code ram`) midió 60.0 ms en cada diseño. En esta compilación
+  el diseño de flash resulta ser un buen diseño, y el código en RAM da tiempos similares (M33 67.7 / 59.9 / 58.0 ms, Hazard3
+  69.0 / 61.8 / 60.2 ms); está ahí para compilaciones donde el diseño es desafortunado.
+- La receta más precisa (stem int8 + clasificador int8 con pooling, el `int8stem_pool2` de CDT; 3 semillas, pesos en flash,
+  exacto) mantiene el mismo orden. Cortex-M33: estándar 67.77, vertical 66.91, compacto 60.95, preparado **59.12 ms**.
+  Hazard3: estándar **57.93**, vertical 71.92, compacto 64.11, preparado 62.66 ms.
+- **El ESP32 clásico** (sin registros de 128 bits; la receta más precisa, lut16, pesos en flash, 3 semillas, exacto):
+  estándar 62.52 ms (79 KB de RAM), vertical 54.68 ± 0.09 ms (1.14×, 116 KB), compacto **48.57 ± 0.10 ms** (1.29×,
+  200 KB). Diciembre 2026 (3 semillas): compacto 48.61 ± 0.10 ms, 2.47× más rápido que TFLite Micro con ESP-NN 1.6.0
+  (120.14 ms) y 14.3× más rápido que ESP-DL (692.71 ms). El modo preparado no cabe en su RAM de datos.
 
 ## Coste
 
-- **RAM:** el bloque de trabajo de ResNet-8 es de 58 KB (planos desplazados, mapas como planos, contadores), frente a
-  14.8 KB del motor estándar. RAM total medida en el chip: 62.6 KB (TFLite Micro: 80.5 KB; ESP-DL con los pesos en RAM:
-  147 KB).
-- **RAM del modo preparado:** un bloque de 179 KB para ResNet-8 (los umbrales de cada salida y tipo de tile, y las
-  listas de planos), 238 KB en total. **Modo compacto:** un bloque de 90 KB, 151 KB en total. Los dos caben en la RAM
-  interna del ESP32-S3; las placas con menos RAM se quedan con el modo por defecto.
+- **RAM** (ResNet-8 completamente binaria, noviembre): el bloque de trabajo es de 58 KB (planos desplazados, mapas como planos, contadores), contra 14.8 KB para el motor estándar. Total de RAM medido en el chip: 62.6 KB. La receta actual necesita 54.2 KB (arena de TFLite Micro: 102.2 KB; ESP-DL: 70.6 KB).
+- **RAM del modo preparado:** un bloque de 179 KB para ResNet-8 (los umbrales de cada salida y tipo de tile, y las listas de planos), 238 KB en total. **Modo compacto:** un bloque de 90 KB, 151 KB en total. Ambos caben en la RAM interna del ESP32-S3; las placas con menos RAM mantienen el modo por defecto.
 - **Flash:** los mismos 24 KB de datos del modelo, más el código del motor.
+- **Energía** (medidor de energía por USB, una ejecución de 10 minutos por caso, semilla 42, pesos en flash; [Resultados](results.md#energía-por-inferencia)). La receta más precisa, por imagen:
+
+| Placa | Motor | SYMBEX | TFLite Micro INT8 | Menos energía |
+|---|---|---|---|---|
+| ESP32-S3 | vertical, por defecto | 7.2 mJ | 47.7 mJ | 6.6× |
+| ESP32-S3 | vertical, preparado | 4.5 mJ | 47.7 mJ | 10.5× |
+| ESP32 | vertical, compacto | 22.2 mJ | 296 mJ | 13.3× |
+
+El modo preparado usa 1.51× menos energía por imagen que el por defecto con 1.6× la velocidad: leer sus tablas precalculadas cuesta mucho menos que el trabajo que ahorran. La energía de ESP-DL no fue medida. Estas ejecuciones son del 14-15 de noviembre de 2026, contra TFLite Micro con el ESP-NN de ese mes; TFLite Micro es más rápido ahora (31.28 ms en el S3, 120.14 ms en el ESP32), así que las proporciones de "menos energía" contra él serían más pequeñas hoy.
 
 ## El stem int8 y el clasificador int8 con pooling (5 nov)
 
-El motor vertical también ejecuta redes con stem int8 (`stem_i8`: el kernel del motor estándar, su salida convertida en
-planos de canal con `transpose32`) y con el clasificador int8 con pooling (`pool_head`: corre sobre el mapa final en
-HWC, sus planos de cuentas después). Los mismos resultados bit a bit (run_tests.py, y en el chip). ResNet-8 x1 con
-Bop, S3, pesos en flash, 3 semillas (detalles: benchmarks/experiments/training_gap):
+El motor vertical también ejecuta redes con un stem int8 (`stem_i8`: el kernel del motor estándar, su salida convertida en planos de canales con `transpose32`) y con el clasificador int8 con pooling (`pool_head`: ejecutado en el mapa final en HWC, su conteo de planos después de él). Mismos resultados bit a bit (run_tests.py, y la placa). ResNet-8 x1 con Bop, S3, pesos en flash, 3 semillas; estos son los modelos del estudio de brecha de entrenamiento (detalles: benchmarks/experiments/training_gap), no la ejecución del benchmark de la misma receta a través del CDT:
 
 | Red | validación | por defecto | compacto | preparado |
 |---|---|---|---|---|
 | termómetro + clasificador con pooling | 73.72 % | 10.67 ms | 7.92 ms | 6.74 ms |
 | stem int8 + clasificador con pooling | 77.48 % | 13.37 ms | 10.84 ms | 9.78 ms |
 
-Aquí el stem int8 tardaba 4.5 ms, más que el camino del termómetro (1.9 ms).
+El stem int8 tomó 4.5 ms aquí, más que el camino del termómetro (1.9 ms).
 
-**El stem int8 en PIE (6 nov).** La HAL del S3 tiene ahora `symbex_s8_stem3_planes`: los 16 carriles de un registro
-PIE son 16 píxeles de un canal de salida (`ee.vsmulas.s8.qacc`, el peso repetido en todos los carriles), y sus 16
-signos se escriben directo en el plano del canal: sin mapa HWC, sin transposición. Corre stems 3×3 de paso 1 con un
-ancho múltiplo de 16 hasta 128, y rechaza el resto (devuelve −1: corre el camino portable, los mismos bits). La misma
-red, 3 semillas × 1000 imágenes, exacta en cada imagen:
+**El stem int8 en PIE (6 nov).** La HAL del S3 ahora tiene `symbex_s8_stem3_planes`: las 16 vías de un registro PIE son 16 píxeles de un canal de salida (`ee.vsmulas.s8.qacc`, el peso difundido a cada vía), y sus 16 signos se escriben directamente en el plano de canales: ningún mapa HWC, ningún transpuesto. Ejecuta stems de 3×3 stride-1 con un ancho que es un múltiplo de 16 hasta 128, y rechaza el resto (devuelve −1: el camino portátil se ejecuta, mismos bits). Misma red, 3 semillas × 1000 imágenes, exacto en cada imagen:
 
 | stem int8 + clasificador con pooling | por defecto | compacto | preparado |
 |---|---|---|---|
-| antes (kernel estándar + transposición) | 13.37 ms (52 KB) | 10.84 ms (136 KB) | 9.78 ms (215 KB) |
-| PIE a planos, código en flash | **9.73 ms** (54 KB) | **7.09 ms** (138 KB) | **6.03 ms** (217 KB) |
-| PIE a planos, código en RAM (`--code ram`) | 9.43 ms (65 KB) | 6.96 ms (149 KB) | 5.91 ms (228 KB) |
+| antes (kernel estándar + transpuesto) | 13.37 ms (52 KB) | 10.84 ms (136 KB) | 9.78 ms (215 KB) |
+| planos PIE, código en flash | **9.73 ms** (54 KB) | **7.09 ms** (138 KB) | **6.03 ms** (217 KB) |
+| planos PIE, código en RAM (`--code ram`) | 9.43 ms (65 KB) | 6.96 ms (149 KB) | 5.91 ms (228 KB) |
 
-El paso del stem es ahora 0.72 ms (código en RAM). La red x1 más precisa (77.48 % validación, 77.26 % test) es también la más rápida: 1.52×
-más rápida que ESP-DL en flash, y el modo compacto 1.38× más rápido que ESP-DL en RAM con menos RAM (138 frente a
-147 KB). También se midió `chip_test.py --flash-config fast` (flash en modo quad, cachés más grandes): a 0.1 % del
-valor por defecto, así que las comparaciones mantienen la configuración por defecto de ESP-IDF.
+El paso del stem ahora es 0.72 ms (código en RAM). La red x1 más precisa también es la más rápida. En el estudio de brecha de entrenamiento (77.48 % validación, 77.26 % test) es 1.52× más rápida que ESP-DL en flash, y su modo compacto 1.38× más rápido que ESP-DL en RAM. La ejecución del benchmark de la misma receta a través del CDT (`--variant int8stem_pool2`, otros entrenamientos: 76.7 ± 0.3 % test) mide 9.70 / 7.07 / 6.02 ms: 1.53× más rápida que ESP-DL en flash, y compacto 1.39× más rápido que ESP-DL en RAM con menos RAM (138 vs 147 KB). Las otras páginas usan los números del benchmark. `chip_test.py --flash-config fast` (cuádruple flash, cachés más grandes) también se midió: dentro del 0.1 % del por defecto, por lo que las comparaciones mantienen el valor por defecto de ESP-IDF.
 
 ## Trabajo futuro
 
-- **Pesos en RAM con menos RAM que ESP-DL:** ahí el motor por defecto es 1.06× más lento que ESP-DL (10.4 ms frente a
-  9.8 ms, 63 KB frente a 147 KB de RAM); el modo compacto gana con casi la misma RAM. Un bloque solo para los mapas
-  pequeños quedaría entre los dos.
-- **El stem del termómetro** (unos 2 ms): el termómetro y la transposición a planos (el stem int8 ya está, arriba).
-- **El clasificador** (0.17 ms frente a 0.06 ms): leer los planos finales directamente en lugar de convertirlos.
-- **Mapas pequeños** (bloques 4 y 5, 8×8 y 16×16): un registro de 128 píxeles se usa a la mitad o menos, y cada lista
-  de planos se usa una vez; empaquetar varios canales de salida por registro lo llenaría.
-- **El ESP32 clásico** (sin registros de 128 bits), medido el 13 de noviembre (ResNet-8 stem int8 + Bop + pool2, lut16,
-  pesos en flash, 3 semillas, exacto): estándar 62.52 ms, vertical 54.68 ms (1.14×), compact 48.57 ms (1.29×, 200 KB de
-  RAM); prepared no cabe en su RAM de datos. Pendiente: un modo entre compact y prepared que quepa.
+- **ESP-DL con sus pesos en RAM** solo se midió en la comprobación rápida de noviembre (9.8 ms, 147 KB); la comparación de diciembre mantiene ambos lados en flash (la regla de medición). El modo compacto actual de la receta (7.10 ms, 137.9 KB) fue más rápido que ese número con menos RAM.
+- **El stem del termómetro** (aproximadamente 2 ms): el termómetro y la transposición en planos (el stem int8 ya está hecho, arriba).
+- **El clasificador** (0.110 ms después del cambio C1, contra 0.06 ms en el motor estándar): leer los planos finales directamente en lugar de convertirlos de vuelta.
+- **Mapas pequeños** (bloques 4 y 5, 8×8 y 16×16): un registro de 128 píxeles se usa la mitad o menos, y cada lista de planos se usa una vez; empaquetar varios canales de salida por registro lo llenaría.
+- **El ESP32 clásico:** un modo entre compacto y preparado que quepa en su RAM de datos.
 
-El estudio capa por capa que llevó a este motor (listas y umbrales precalculados frente a construidos en el chip, caché
-fría y caliente) es `benchmarks/conv2d/cnn_cifar_resnet8/s3_vertical_layers.py`, con sus resultados en
-`results/symbex/s3_vertical_layers*.json`.
+El estudio capa por capa que llevó a este motor (listas y umbrales precalculados vs en tiempo de ejecución, caché frío y caliente) está en `benchmarks/conv2d/cnn_cifar_resnet8/s3_vertical_layers.py`, con sus resultados en `results/symbex/s3_vertical_layers*.json`.

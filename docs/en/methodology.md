@@ -45,6 +45,9 @@ What it says, plainly: with the weights in flash, one bit owns the fast end of t
 than INT8 for 1.9 points less) and INT4 beats INT2 on both axes (unpacking 2-bit codes costs more than it saves);
 with the weights in RAM the gap closes to 1.34× (0.556 against 0.414 ms; the table rounds them) for the same 1.9 points, and INT8 beats every larger SYMBEX network.
 The other benchmarks get the same chart as their INT4 / INT2 baselines are measured (see the last table).
+This table is from October 2026 (ESP-NN 1.4.1, the October library). The December ladder of every precision on the
+current libraries, on four chips, is section 0 of [mlp_fashion](../../benchmarks/mlp/mlp_fashion/README.md); there
+SYMBEX's standard engine takes 0.279 / 0.273 ms (flash / RAM) and INT8 TFLite Micro 11.45 / 0.375 ms.
 
 ## Three kinds of reference, three questions
 
@@ -200,8 +203,9 @@ old value). New measurements are saved apart (`results/.../reproduce_<date>/`), 
 - INT4 and INT2 run on our own code around ESP-NN: a fair baseline, but not an official toolchain. No official INT2
   kernel exists on these chips.
 - ESP-NN only exists for Espressif chips; on the Pico 2 the integer baselines below INT8 need another kernel library.
-- ESP-DL was measured once (a quick check: one run, 100-200 inputs), outside this repository, on ResNet-8 and the MLP,
-  on the ESP32-S3 and the classic ESP32.
+- ESP-DL 3.3 (quantized with esp-ppq, its post-training tool) runs on every benchmark since December 2026, on the
+  ESP32-S3 and the classic ESP32, with each benchmark's own `<bench>_espdl.py`; ESP-DL does not support the Pico 2.
+  It is post-training quantization (each benchmark's README names the FP32 model it starts from), not INT8 training.
 - Energy is measured with a USB power meter read by eye (whole mAh): one 10-minute run per case, ratios with their
   ±1 mAh ranges; every benchmark on both ESP32 boards (FOMO INT8 only on the S3: it does not fit the ESP32). Latency
   alone is not energy.
@@ -212,11 +216,11 @@ old value). New measurements are saved apart (`results/.../reproduce_<date>/`), 
 
 | Benchmark | INT8 (TFLite Micro) | INT4 / INT2 | Pico 2 | ESP-DL | Energy |
 |---|---|---|---|---|---|
-| [mlp_fashion](../../benchmarks/mlp/mlp_fashion/README.md) | ESP32, S3, both Pico 2 cores | accuracy (PC), ESP32, S3 | SYMBEX and INT8 | ESP32, S3 (outside the repository) | ESP32, S3 |
-| [mlp_digits](../../benchmarks/mlp/mlp_digits/README.md) | ESP32, S3 | to do | SYMBEX only | to do | to do |
-| [cnn_cifar_resnet8](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md) | ESP32, S3, both Pico 2 cores | to do (`tools/lowbit` does not fold skip connections yet) | SYMBEX and INT8 | ESP32, S3 (outside the repository) | ESP32, S3 |
-| [fomo_voc_person](../../benchmarks/conv2d/fomo_voc_person/README.md) | S3 (INT8 does not fit the ESP32) | to do | SYMBEX only | to do | ESP32 (SYMBEX only), S3 |
-| [har_ultracompact](../../benchmarks/conv1d/har_ultracompact/README.md) | ESP32, S3, both Pico 2 cores | accuracy only (PC) | SYMBEX and INT8 | to do (compared with ultracompactBNN on GVSoC) | ESP32, S3 |
-| [ecg_mitbih](../../benchmarks/conv1d/ecg_mitbih/README.md) | ESP32, S3, both Pico 2 cores | to do | SYMBEX and INT8 | to do | ESP32, S3 |
+| [mlp_fashion](../../benchmarks/mlp/mlp_fashion/README.md) | ESP32, S3, both Pico 2 cores | accuracy (PC), ESP32, S3 | SYMBEX and INT8 | ESP32, S3 | ESP32, S3 |
+| [mlp_digits](../../benchmarks/mlp/mlp_digits/README.md) | ESP32, S3, both Pico 2 cores | ESP32, S3 | SYMBEX and INT8 | ESP32, S3 | to do |
+| [cnn_cifar_resnet8](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md) | ESP32, S3, both Pico 2 cores | ESP32, S3 | SYMBEX and INT8 | ESP32, S3 | ESP32, S3 |
+| [fomo_voc_person](../../benchmarks/conv2d/fomo_voc_person/README.md) | S3 (INT8 does not fit the ESP32) | S3 | SYMBEX only | S3 (does not fit the ESP32) | ESP32 (SYMBEX only), S3 |
+| [har_ultracompact](../../benchmarks/conv1d/har_ultracompact/README.md) | ESP32, S3, both Pico 2 cores | ESP32, S3 | SYMBEX and INT8 | ESP32, S3 (also compared with ultracompactBNN on GVSoC) | ESP32, S3 |
+| [ecg_mitbih](../../benchmarks/conv1d/ecg_mitbih/README.md) | ESP32, S3, both Pico 2 cores | ESP32, S3 | SYMBEX and INT8 | ESP32, S3 | ESP32, S3 |
 
 Energy on the Pico 2 is still to do for every benchmark.

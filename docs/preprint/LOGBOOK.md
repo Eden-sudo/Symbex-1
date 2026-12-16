@@ -52,23 +52,28 @@ Newest at the bottom of each list.
 | 43 | Abstract | "bit-" / "sliced" split across lines (Markdown renders "bit- sliced") | rewrapped without breaking at hyphens; no line in the draft ends in "-"; 247 words (hyphenated words and ranges as one) | this commit |
 | 44 | §3.1 before the ESP-DL table, §3.2 | "against ESP-DL in flash and against ESP-DL in RAM, which favors ESP-DL" ambiguous; §3.2 sentence with four asides | "compared with ESP-DL in flash and with ESP-DL in RAM (the latter favors ESP-DL)"; §3.2 split into three sentences | this commit |
 | 45 | §3.1 ResNet-8 table, RAM row | int8 stem column said 15 KB on every board; the JSONs (symbex_seeds_*.json, ram_kb) give 79.0 KB on the ESP32 and 79.9 KB on the M33 (lut16 table), 15.2 / 15.5 KB on the S3 / Hazard3 | per-board RAM in both columns; README's "62.5 ms, 79 KB" was right | this commit |
+| 46 | §3.1 ResNet-8 table (Open A) | columns from three library versions (Oct 28, Nov 3, Nov 6) | December 2026 table, one library version per side (lib_symbex; esp-tflite-micro 1.4.4 / ESP-NN 1.6.0; ESP-DL 3.3); fully binary moved to a history paragraph; Pico 2 rows dated November | this commit |
+| 47 | §3.1 MLP (Open B) | 0.420 ms standard; dense vertical missing | December: standard 0.279 ms (41×), RAM 0.273 (1.37×); dense vertical 0.153 ms named as an experiment outside lib_symbex | this commit |
+| 48 | §3.1 HAR / ECG, future work (Open C) | S3 rows on the standard engine; 1D vertical listed as future work | S3 rows = vertical 1D engine (HAR 2.0-4.7×, ECG 3.6-5.3×); dropped from future work | this commit |
+| 49 | Abstract, intro, §3.2, conclusions (Open F) | 5-15× / 2-8× / 1.0-2.0× / 5.0-8.6× from the pre-1.6.0 ESP-NN | ESP32 1.5-9.1×, M33 2.0-7.9×, S3 standard = tie, vertical 2.0-5.3× vs TFLite and 1.1-5.1× vs ESP-DL; ESP-NN 1.6.0 change explained in §3.2 | this commit |
+| 50 | §3.1 FOMO (Open J; also the INT8 budget caveat) | no vertical FOMO; INT8 trained with a smaller budget, thresholds on an earlier split | vertical 49.45 ms (2.56×, ESP-DL 1.22×); December retraining with one recipe and the current split, caveat removed from abstract / §2.2 / §3.3 | this commit |
+| 51 | §3.1 MLP ESP32 (Open K) | 3.55 ms vs 2.33 ms in the energy loop | re-measured December: 3.41 ms (9.1×) | this commit |
+| 52 | All tables (Open L) | dates = commit dates, no library commit | December results carry the library versions (README tables read from the JSONs by ladder_table.py); §3 names them once | this commit |
+| 53 | §3.1 ECG | ± population sd | sample sd (n − 1): 5.7 / 7.5, 4.0 / 5.6, 6.7 / 10.7; limitations "reach 11 points" | this commit |
+| 54 | §3.1 energy, conclusions | November energy ratios presented as current | dated note: measured against the earlier ESP-NN, ratios expected to shrink (an expectation), to be measured again | this commit |
 
 ## Open
 
 | # | Where | What | Needs |
 |---|---|---|---|
-| A | §3.1 ResNet-8 table | "fully binary" column (S3 39.2, M33 74.5) is the Oct 28 / Nov 3 library; "int8 stem" column the Nov 6 one | one re-measurement of the whole table on current master, or a note with the library date per column |
-| B | §3.1 MLP | S3 0.420 ms is the standard engine; the dense vertical engine (PR #46, merged) gives 0.292 ms | add the vertical row (S3 rule: claims use the vertical engine) |
-| C | §3.1 HAR / ECG, §5 future work | S3 numbers are the standard engine (1.04-1.90×); the 1D vertical engine (PR #84) gives 1.72-3.51× vs TFLite; §5 still lists it as future work | after #84 merges: S3 rows from #84, drop it from future work |
 | D | §3.3 energy table | ResNet-8 rows use the vertical engine, MLP / HAR / ECG / FOMO the standard one (ENERGY.md of each); only ResNet-8 says so | engine named on every row; vertical energy for the others is a new measurement |
 | E | §3.1 vs §3.3 HAR | speed table = fully binary; energy = max with int8 first layer | say it in the energy row (or measure the same variant) |
-| F | §3.2, abstract, conclusions | "with SIMD the standard engine wins 1.0-2×" is the standard engine; on the S3 the vertical gives 5.0-5.4× on ResNet-8 | rewrite once A-C are settled |
 | G | §2.2, §3.1 Digits | Uno: TFLite Micro needs 32 bits (official docs), but AIfES (Fraunhofer) documents an INT8 (Q7) dense path on the Uno; emlearn runs float MLPs on AVR. Text reworded (this commit) | measure Digits SYMBEX vs AIfES Q7 on the Uno (same 64-256-10 net) before any claim |
 | H | §3.1 Digits | the Uno runs one benchmark only; it was the first target chip | ESTIMATE (to verify): HAR min (0.7 KB weights) and ECG s (1.3 KB) may fit 32 KB flash / 2 KB RAM; MLP Fashion does not (4.6 KB RAM) |
-| J | §3.1 FOMO, §3.3 | FOMO speed / energy use the standard engine; no vertical FOMO measured | say so or measure |
-| K | §3.1 MLP, ESP32 flash | 3.55 ms (Nov 7, swar, flash) but the energy loop ran the same model, same counting, flash at 2.33 ms (Nov 15): likely the short-first-layer change (f127456); hence its "0.26 W" | re-measure the ESP32 row on current master (chip_test.py, 3 seeds); power is 0.39 W with the energy loop's own time |
-| L | All tables | dates are commit dates (the day the number reached the repository); old files carry no library commit | measuring scripts write `provenance` (after #83 / #84 merge), then one re-measurement on one library version |
 | M | §2.2, §3.1 MLP | INT8 accuracy from the QAT (Brevitas) model, latency from the converter's PTQ model of the same shape: a reviewer may ask for one model | export the QAT model to `.tflite` and measure its latency (S3, ESP32, M33) |
+| N | §3.1 energy, conclusions | energy measured Nov 14-15 against the pre-1.6.0 ESP-NN | measure again (same meter, one run per network) against the December kernels |
+| O | Figures | speed-up / cost / ResNet-8 Pareto charts plot October numbers; removed from the draft and docs | redraw with docs_charts.py from the December JSONs |
+| P | §3.1 HAR / ECG, S3 | "fastest exact form" on the S3 is sometimes the int8-first-layer variant (HAR xs 0.328 vs 0.342 bits; ECG s 0.850 vs 0.876), within 5 % of fully binary, while the accuracy column is fully binary | said in the HAR table note; decide whether the S3 ranges use fully binary only (HAR 1.9-4.6×, ECG 3.5-5.2×) |
 
 ## Verified against the source (no change)
 

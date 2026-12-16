@@ -46,6 +46,10 @@ Lo que dice, sin adornos: con los pesos en flash, un bit se queda con el extremo
 cuesta más de lo que ahorra); con los pesos en RAM la ventaja baja a 1.34× (0.556 frente a 0.414 ms; la tabla los redondea) por los mismos 1.9 puntos, e INT8 le gana a
 todas las redes SYMBEX más grandes. Los demás benchmarks tendrán el mismo gráfico a medida que se midan sus
 referencias INT4 / INT2 (ver la última tabla).
+Esta tabla es de octubre de 2026 (ESP-NN 1.4.1, la librería de octubre). La escalera de diciembre con todas las
+precisiones, sobre las librerías actuales y en cuatro chips, está en la sección 0 de
+[mlp_fashion](../../benchmarks/mlp/mlp_fashion/README.md); allí el motor estándar de SYMBEX tarda 0.279 / 0.273 ms
+(flash / RAM) y TFLite Micro INT8 11.45 / 0.375 ms.
 
 ## Tres tipos de referencia, tres preguntas
 
@@ -205,8 +209,10 @@ los archivos publicados.
   existe un kernel INT2 oficial en estos chips.
 - ESP-NN solo existe para los chips de Espressif; en el Pico 2 las referencias enteras por debajo de INT8 necesitan
   otra librería de kernels.
-- ESP-DL se midió una vez (una prueba rápida: una corrida, 100-200 entradas), fuera de este repositorio, en ResNet-8
-  y el MLP, en el ESP32-S3 y en el ESP32 clásico.
+- ESP-DL 3.3 (cuantizado con esp-ppq, su herramienta post-entrenamiento) corre en todos los benchmarks desde diciembre
+  de 2026, en el ESP32-S3 y en el ESP32 clásico, con el `<bench>_espdl.py` de cada benchmark; ESP-DL no soporta el
+  Pico 2. Es cuantización post-entrenamiento (el README de cada benchmark dice de qué modelo FP32 parte), no
+  entrenamiento INT8.
 - La energía se mide con un medidor USB leído a ojo (mAh enteros): una corrida de 10 minutos por caso, cocientes con
   sus rangos de ±1 mAh; todos los benchmarks en los dos ESP32 (FOMO INT8 solo en el S3: no cabe en el ESP32). La
   latencia sola no es energía.
@@ -217,11 +223,11 @@ los archivos publicados.
 
 | Benchmark | INT8 (TFLite Micro) | INT4 / INT2 | Pico 2 | ESP-DL | Energía |
 |---|---|---|---|---|---|
-| [mlp_fashion](../../benchmarks/mlp/mlp_fashion/README.md) | ESP32, S3, los dos núcleos del Pico 2 | precisión (PC), ESP32, S3 | SYMBEX e INT8 | ESP32, S3 (fuera del repositorio) | ESP32, S3 |
-| [mlp_digits](../../benchmarks/mlp/mlp_digits/README.md) | ESP32, S3 | pendiente | solo SYMBEX | pendiente | pendiente |
-| [cnn_cifar_resnet8](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md) | ESP32, S3, los dos núcleos del Pico 2 | pendiente (`tools/lowbit` todavía no pliega las conexiones residuales) | SYMBEX e INT8 | ESP32, S3 (fuera del repositorio) | ESP32, S3 |
-| [fomo_voc_person](../../benchmarks/conv2d/fomo_voc_person/README.md) | S3 (INT8 no cabe en el ESP32) | pendiente | solo SYMBEX | pendiente | ESP32 (solo SYMBEX), S3 |
-| [har_ultracompact](../../benchmarks/conv1d/har_ultracompact/README.md) | ESP32, S3, los dos núcleos del Pico 2 | solo precisión (PC) | SYMBEX e INT8 | pendiente (se compara con ultracompactBNN en GVSoC) | ESP32, S3 |
-| [ecg_mitbih](../../benchmarks/conv1d/ecg_mitbih/README.md) | ESP32, S3, los dos núcleos del Pico 2 | pendiente | SYMBEX e INT8 | pendiente | ESP32, S3 |
+| [mlp_fashion](../../benchmarks/mlp/mlp_fashion/README.md) | ESP32, S3, los dos núcleos del Pico 2 | precisión (PC), ESP32, S3 | SYMBEX e INT8 | ESP32, S3 | ESP32, S3 |
+| [mlp_digits](../../benchmarks/mlp/mlp_digits/README.md) | ESP32, S3, los dos núcleos del Pico 2 | ESP32, S3 | SYMBEX e INT8 | ESP32, S3 | pendiente |
+| [cnn_cifar_resnet8](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md) | ESP32, S3, los dos núcleos del Pico 2 | ESP32, S3 | SYMBEX e INT8 | ESP32, S3 | ESP32, S3 |
+| [fomo_voc_person](../../benchmarks/conv2d/fomo_voc_person/README.md) | S3 (INT8 no cabe en el ESP32) | S3 | solo SYMBEX | S3 (no cabe en el ESP32) | ESP32 (solo SYMBEX), S3 |
+| [har_ultracompact](../../benchmarks/conv1d/har_ultracompact/README.md) | ESP32, S3, los dos núcleos del Pico 2 | ESP32, S3 | SYMBEX e INT8 | ESP32, S3 (también se compara con ultracompactBNN en GVSoC) | ESP32, S3 |
+| [ecg_mitbih](../../benchmarks/conv1d/ecg_mitbih/README.md) | ESP32, S3, los dos núcleos del Pico 2 | ESP32, S3 | SYMBEX e INT8 | ESP32, S3 | ESP32, S3 |
 
 La energía en el Pico 2 sigue pendiente en todos los benchmarks.

@@ -14,7 +14,7 @@ version (cs.LG, cross-list eess.SP) with the section names in English. About 8 p
 | Title | *SYMBEX-1: exact binary neural networks on commercial microcontrollers, measured against the INT8 toolchain* / *SYMBEX-1: redes neuronales binarias exactas en microcontroladores comerciales, medidas contra la cadena INT8* | candidate; to be decided |
 | Acronym | SYMBEX-1 = **Sym**bolic **B**it **Ex**pansion, 1-bit engine (the original name). *Symbolic*: Boolean conditions instead of multiplications. *Bit expansion*: inputs and activations expanded into bit planes (thermometer stem, bit-sliced vertical engine). *1*: one bit per weight and activation. | draft; to be decided whether to keep "expansion" |
 | Authors, affiliation | Carlos Duarte, Obed Gonzales (Obed0101), Abrahan Aparicio (FOMO). Universidad Latina de Panamá, Licenciatura en Mecatrónica. | order and contribution lines: to be decided |
-| Abstract (Spanish and English) | What: an end-to-end chain for binary networks, exact on the chip. How: trained, folded to integers, compiled to C, measured on three commercial chips against TensorFlow Lite Micro INT8, same network, 3 seeds, test once. Result: without SIMD (ESP32) whole networks 5-15x faster (Hazard3 far more, reference kernels only) than INT8; with SIMD (S3, M33) 1.0-2x on the convolutional networks and up to 28x when the INT8 weights are read from flash (MLP, S3); accuracy cost 0 to 23 points by task; 3-10x less flash. Conclusion: where binary pays and where INT8 stays. | written last, from the body |
+| Abstract (Spanish and English) | What: an end-to-end chain for binary networks, exact on the chip. How: trained, folded to integers, compiled to C, measured on three commercial chips against TensorFlow Lite Micro INT8 (and ESP-DL on the ESP32s), same network, 3 seeds, test once, current libraries (Dec 2026). Result: without SIMD (ESP32) whole networks 1.5-9.1x faster than INT8 (Hazard3 far more, reference kernels only); M33 2.0-7.9x; S3: standard engine ties INT8 on the convolutional networks, the vertical engine 2.0-5.3x vs TFLite and 1.1-5.1x vs ESP-DL; up to 41x when the INT8 weights are read from flash (MLP, S3); accuracy cost 0 to 23 points by task; 3-10x less flash. Conclusion: where binary pays and where INT8 stays. | written last, from the body |
 | Keywords (Spanish and English) | redes neuronales binarias, microcontroladores, cuantización, TinyML, inferencia en el borde / binary neural networks, microcontrollers, quantization, TinyML, edge inference | draft |
 
 ## 1. Introducción / Introduction (what was done, how, why)
@@ -101,8 +101,8 @@ Obed's PR #36 (`docs/related-research`) lists eBNN, ultracompactBNN, Daghero 202
 | Item | Source |
 |---|---|
 | Boards: ESP32 (Xtensa LX6, no SIMD), ESP32-S3 (LX7, PIE), Raspberry Pi Pico 2 (RP2350: Cortex-M33 + Hazard3) | docs/en/methodology.md |
-| Baselines: TFLite Micro INT8 with ESP-NN (ESP32, S3) and CMSIS-NN (M33), reference kernels (Hazard3); ESP-DL quick check on the S3; ultracompactBNN on GVSoC | `results/tflite/*.json` per benchmark; README "What we measured" |
-| Recipe: same architecture, same epochs / seeds 42 43 44 / split, validation carved from training, test once; mean +- sd. **Exceptions to write down:** FOMO INT8 trained with the FP32 recipe (person weight 20, 60 epochs) vs binary weight 40, 100 epochs (matching budget = future work, README); FOMO published results calibrated on the previous split; ResNet-8 sizing variants (16-32-128 etc.) ranked on one seed; FP32 sha256 not yet in every result file | docs/en/methodology.md; fomo README 22, 88-94, 153; resnet8 README 112-114; `symbex_seeds_*.json` |
+| Baselines: TFLite Micro INT8 (esp-tflite-micro 1.4.4, ESP-NN 1.6.0) on ESP32 / S3, CMSIS-NN (M33, Nov 2026 build), reference kernels (Hazard3); ESP-DL 3.3 on every benchmark (ESP32 / S3); ultracompactBNN on GVSoC | `results/<board>/` per benchmark (`tflite_*`, `espdl_*` JSONs; `<bench>_espdl.py`); each benchmark README's December table |
+| Recipe: same architecture, same epochs / seeds 42 43 44 / split, validation carved from training, test once; mean +- sd. **Exceptions to write down:** ResNet-8 sizing variants (16-32-128 etc.) ranked on one seed; FP32 sha256 not yet in every result file. (FOMO INT8 budget and split: fixed by the Dec 2026 retraining, same recipe, current split.) | docs/en/methodology.md; fomo README "Results, December 2026"; resnet8 README |
 | Low-bit baselines INT4 / INT2 / ternary: our own code (`tools/lowbit`), exploratory, not an official toolchain | `benchmarks/mlp/mlp_fashion/results/lowbit/*.json` |
 
 ## 3. Resultados y discusión / Results and discussion
@@ -111,23 +111,23 @@ Obed's PR #36 (`docs/related-research`) lists eBNN, ultracompactBNN, Daghero 202
 
 | Benchmark | Accuracy binary / INT8 | Speed, memory | Source files |
 |---|---|---|---|
-| ResNet-8, CIFAR-10 | 71.3 (x1 fully binary), 76.7 (int8 stem + pool2) / 87.0 (MLPerf Tiny INT8): 10-16 points | S3 vertical 9.70 vs 52.0 ms (5.4x); ESP32 vertical compact 48.6 vs 717.8 (14.8x; standard 62.5, 11.5x); M33 67.8 vs 453 CMSIS-NN (6.7x); 24-29 vs 96 KB flash | `cnn_cifar_resnet8/results/symbex/symbex_seeds_*_w1_int8stem_pool2*.json`, `symbex_seeds_pc_w1.json`, `results/tflite/tflite_{esp32,s3,pico2_arm}.json` |
-| FOMO person detection | F1 31.2 / 30.1: 0 points | 2.0x faster on the S3; only binary fits the ESP32; 41 vs 236 KB | `fomo_voc_person/results/symbex/symbex_seeds_*.json`, `results/tflite/tflite_s3_*.json` |
-| MLP Fashion-MNIST (784-128-512-10) | 87.5 / 89.8: 2 points | S3 flash 0.42 vs 11.7 ms (28x), RAM 0.41 vs 0.89 (2.1x); 27 vs 187 KB | `mlp_fashion/results/symbex/*.json`, `results/tflite/tflite_s3_h128_512*.json` |
+| ResNet-8, CIFAR-10 | 76.68 ± 0.34 (int8 stem + Bop + pool2) / 86.97 (MLPerf Tiny INT8): 10.3 points (fully binary 71.28: history) | S3 vertical 9.69 vs 31.28 ms (3.2x; prepared 6.01, 5.2x; standard 32.33 = tie); ESP-DL 14.94 (vertical 1.54x); ESP32 compact 48.61 vs 120.14 (2.47x), ESP-DL 692.71; M33 67.77 vs 453 CMSIS-NN (6.7x, Nov); 29.0 vs 96.2 KB flash | `cnn_cifar_resnet8/README.md` December table and its `results/` |
+| FOMO person detection | F1 30.17 ± 0.56 / 30.22 ± 0.71 (ESP-DL 30.11, FP32 30.34): 0 points | S3 vertical 49.45 vs 126.58 ms (2.56x), ESP-DL 60.35 (1.22x), standard 126.35 = tie; only binary fits the ESP32 (226.32 ms); 41.2 vs 237.1 KB | `fomo_voc_person/README.md` December table and its `results/` |
+| MLP Fashion-MNIST (784-128-512-10) | 87.51 ± 0.18 / 89.97 ± 0.04 QAT (88.60 TFLite PTQ): 1.1-2.5 points | S3 flash 0.279 vs 11.45 ms (41x), RAM 0.273 vs 0.375 (1.37x; ESP-DL 0.251, 1.09x faster than standard; dense vertical experiment 0.153); ESP32 3.41 vs 31.10 (9.1x); 27 vs 187 KB | `mlp_fashion/README.md` section 0 and its `results/` |
 | MLP low-bit | INT2 / INT4 1-2 points above binary per byte; binary fastest corner | `mlp_fashion/results/lowbit/lowbit_study.json`, `lowbit_chip_s3_*.json` |
-| HAR 1D (4 networks of Daghero) | INT8 ~9 points better (large) to 23 (smallest) | ESP32 5.3-10.4x, S3 1.47-1.90x; 1.07-1.37x fewer instructions than ultracompactBNN on GVSoC | `har_ultracompact/results/symbex/har_accuracy.json`, `har_gvsoc_*.json`, `results/ucbnn/ucbnn_gvsoc.json`, `results/tflite/*.json` |
-| ECG MIT-BIH (AAMI, inter-patient) | tied within sd, two operating points; clinically weak (S PPV 24-33 %) | ESP32 6.0-13.4x, S3 1.04-1.59x, M33 2.0-3.0x, Hazard3 39-153x (reference kernels) | **on master only** (`benchmarks/conv1d/ecg_mitbih/results/`, PR #35): merge master into the docs branch first |
-| Energy, one 10-minute run per network and method, USB meter (whole mAh), seed 42, flash | same models as above | per inference vs TFLite Micro INT8: ResNet-8 S3 6.6x (7.2 vs 47.7 mJ), ESP32 13.3x (22.2 vs 296); ESP32 MLP 11.3x, HAR max int8 first 8.7x, ECG m 8.0x, FOMO 96 mJ (INT8 does not fit); S3 MLP 25.4x, HAR 1.83x, ECG 1.42x, FOMO 1.99x, ResNet-8 prepared 10.5x (4.5 mJ; 1.51x less than default); power about the same: the gain is the speed | `*/results/energy/energy_*.json`, each benchmark's `ENERGY.md` |
+| HAR 1D (4 networks of Daghero) | INT8 ~9 points better (large) to 23 (smallest) | ESP32 1.8-2.4x, S3 vertical 2.0-4.7x (beats ESP-DL 1.75-5.1x), M33 3.3-7.9x; 1.07-1.37x fewer instructions than ultracompactBNN on GVSoC | `har_ultracompact/README.md` section 2 (ladder_table.py), `results/` |
+| ECG MIT-BIH (AAMI, inter-patient) | tied within sd (sample sd 4-11 points), two operating points; clinically weak (S PPV 24-33 %) | S3 vertical 3.6-5.3x (ESP-DL 1.12-4.1x slower), ESP32 1.5-2.2x, M33 2.0-3.0x, Hazard3 39-153x (reference kernels) | `ecg_mitbih/README.md` (ladder) and its `results/` |
+| Energy, one 10-minute run per network and method, USB meter (whole mAh), seed 42, flash | same models as above; **Nov 14-15, against the TFLite Micro / ESP-NN of that month (before 1.6.0): to be measured again** | per inference vs TFLite Micro INT8: ResNet-8 S3 6.6x (7.2 vs 47.7 mJ), ESP32 13.3x (22.2 vs 296); ESP32 MLP 11.3x, HAR max int8 first 8.7x, ECG m 8.0x, FOMO 96 mJ (INT8 does not fit); S3 MLP 25.4x, HAR 1.83x, ECG 1.42x, FOMO 1.99x, ResNet-8 prepared 10.5x (4.5 mJ; 1.51x less than default); power about the same: the gain is the speed | `*/results/energy/energy_*.json`, each benchmark's `ENERGY.md` |
 | Digits on an Arduino Uno | 94.5 % | 5.3 ms on a 16 MHz AVR, 3.4 KB flash | `mlp_digits` README |
 
-Accuracy-cost table for the paper (one row per benchmark, from the files above): 0 (FOMO, ECG), 2 (MLP), 9-23 (HAR),
-10-16 (ResNet-8).
+Accuracy-cost table for the paper (one row per benchmark, from the files above): 0 (FOMO, ECG), 1.1-2.5 (MLP), 9-23 (HAR),
+10.3 (ResNet-8; 15.7 for the first, fully binary network).
 
 ### 3.2 Discussion: where binary pays and why it loses
 
 | Claim | Source |
 |---|---|
-| Binary pays most without SIMD; on the S3 beating ESP-DL needed the vertical engine (flash 1.52x; ESP-DL wins in RAM) | README "What we learned" 1; docs/en/results.md "How fast could INT8 be" |
+| Binary pays most without SIMD; on the S3 the standard engine ties INT8 and the vertical engine beats TFLite Micro (2.0-5.3x) and ESP-DL (1.1-5.1x) on every convolutional network | README "What we learned" 1; docs/en/results.md "How fast could INT8 be" |
 | Capacity, not training: twin fits 92 % of train, binary 72 %; Bop +2.5, two-step +2.35, not additive; width > 2-bit activations | `training_gap/README.md`, `results/train_gap/*.json`, `results/small_gap/` |
 | Size the network for binary: 16-32-128 +1.8 points at the same speed; narrow first MLP layer | `cnn_cifar_resnet8/results/sizing/`, `mlp_fashion/results/sizing/` |
 | An 8-bit input deserves an int8 first layer (accuracy, and speed with SIMD): stem alone S3 1.79x, Hazard3 0.62x | `benchmarks/experiments/chip_kernels/` (int8_first_bench), cnn_cifar_resnet8 README |
@@ -135,8 +135,8 @@ Accuracy-cost table for the paper (one row per benchmark, from the files above):
 
 ### 3.3 Limitations (written, not hidden)
 
-- Fine-grained classification stays 10-16 points behind INT8 (CIFAR-10); HAR up to 23 on the smallest network.
-- ESP-DL beats the vertical engine with the weights in RAM on the S3 (quick check, Nov 2, not 3 seeds).
+- Fine-grained classification stays about 10 points behind INT8 (CIFAR-10, current recipe); HAR up to 23 on the smallest network.
+- On the S3 the standard engine only ties TFLite Micro and ESP-DL beats it; SYMBEX wins there with the vertical engine, which needs more RAM (54-217 KB on ResNet-8). With the MLP in RAM, ESP-DL is 1.09x faster than the standard engine.
 - Energy follows speed: on the ESP32 both models draw the same power (0.33-0.43 W); on the S3 the differences go both
   ways (TFLite more on ResNet-8 and ECG, less on the MLP). One run per case, meter read by eye: ranges from ±1 mAh, no
   seeds. The smallest S3 gain is ECG (1.42x, where the speed gain is 1.08x).
@@ -149,10 +149,10 @@ Accuracy-cost table for the paper (one row per benchmark, from the files above):
 | Claim | Backed by |
 |---|---|
 | An open chain can deliver binary networks that are exact on commercial chips of three ISAs | every chip JSON (`exact` 100 %) |
-| Binary pays most without SIMD (5-15x on whole networks, ESP32); with SIMD the standard engine wins 1.0-2x on convolutional networks (28x on the MLP only because INT8 reads its weights from flash) and beating the vendor's INT8 library took the vertical engine | section 3.1, 3.2 |
-| The accuracy cost is the task's: 0 (detection, ECG), 2 (MLP), 10-16 (CIFAR-10), 9-23 (HAR, worst on the smallest network) | accuracy-cost table |
-| Energy per inference lower than TFLite Micro INT8 on the same model and board in every case: ESP32 8.0-13.3x, S3 1.42-25.4x (ResNet-8 10.5x with the prepared engine) | `results/energy/*.json` |
-| Future work: energy on the Pico 2, keyword spotting (1D + energy), more chips, the vertical engine in 1D | CLAUDE-level plan; not claims |
+| Binary pays most without SIMD (1.5-9.1x on whole networks, ESP32, current ESP-NN); M33 2.0-7.9x; on the S3 the standard engine ties INT8 on convolutional networks (41x on the MLP only because INT8 reads its weights from flash) and beating TFLite Micro and ESP-DL took the vertical engine (2.0-5.3x / 1.1-5.1x) | section 3.1, 3.2 |
+| The accuracy cost is the task's: 0 (detection, ECG), 1.1-2.5 (MLP), 10 (CIFAR-10), 9-23 (HAR, worst on the smallest network) | accuracy-cost table |
+| Energy per inference lower than TFLite Micro INT8 on the same model and board in every case: ESP32 8.0-13.3x, S3 1.42-25.4x (ResNet-8 10.5x with the prepared engine; Nov 2026, against the earlier ESP-NN: to be measured again) | `results/energy/*.json` |
+| Future work: energy again against the current kernels and on the Pico 2, the dense vertical engine into the library, keyword spotting (1D + energy), more chips | CLAUDE-level plan; not claims |
 
 ## 5. Referencias / References
 
@@ -165,7 +165,7 @@ the datasets (CIFAR-10, Fashion-MNIST, PASCAL VOC, UniMiB-SHAR, MIT-BIH) and the
 - Repository, one script per benchmark (`*_symbex.py`, `*_tflite.py`), `tools/chip_test.py`, Docker image for GVSoC.
 - Every result JSON in `benchmarks/*/results/`; `tools/dev/docs_charts.py` draws the figures from them.
 
-## Figures (from docs_charts.py, regenerate before submission)
+## Figures (from docs_charts.py, to REDRAW with the December 2026 numbers: the current SVGs plot October; removed from the docs and the draft until then)
 
 1. ResNet-8 accuracy vs latency Pareto (S3 and ESP32): `docs/assets/pareto_resnet8.svg`
 2. MLP accuracy vs latency, binary vs INT8 / INT4 / INT2: `docs/assets/pareto_mlp.svg`
