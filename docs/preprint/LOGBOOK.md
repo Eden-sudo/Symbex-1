@@ -66,6 +66,7 @@ Newest at the bottom of each list.
 | 57 | §3.3 energy (Open N, presentation) | November energy shown like a result | labelled "preliminary measurements": measured, data shown, incomplete for lack of a proper meter (USB meter read by eye, one run per network); the re-measurement stays open (N) | this commit |
 | 58 | Figures (Open O) | speed-up / flash / cost / ResNet-8 Pareto charts plotted October numbers | redrawn by docs_charts.py from the December JSONs; ResNet-8 Pareto shows fully binary and mixed points | this commit |
 | 59 | Figures, README, methodology (Open Q) | the MLP accuracy-latency chart (pareto_mlp) put the 784-256-128 integer networks next to SYMBEX networks of other shapes, with October latencies (checked Dec 16 on the S3, seed 42, ESP-NN 1.6.0, exact: flash unchanged, RAM 0.556 -> 0.22 ms, results/s3/lowbit_esp_nn_s3_*_dec16.json) | chart removed (Edén, Dec 16) from README en / es and methodology en / es; methodology shows the same-network table (784-128-512, December); README paragraph updated to December | this commit |
+| 60 | §3.1 MLP (Open M) | INT8 accuracy from the QAT model, latency from the PTQ model | QAT model exported to .tflite (same integers), 3 seeds, exact on S3 / ESP32 / M33: S3 11.43 / 0.327 ms, ESP32 31.10, M33 31.36 / 2.90; ratios use it (S3 RAM 1.37× -> 1.20×); PTQ re-measured Dec 16 on the S3 (same as Dec 9) | d477622 + this commit |
 
 ## Open
 
@@ -73,7 +74,6 @@ Newest at the bottom of each list.
 |---|---|---|---|
 | G | §2.2, §3.1 Digits | Uno: TFLite Micro needs 32 bits (official docs), but AIfES (Fraunhofer) documents an INT8 (Q7) dense path on the Uno; emlearn runs float MLPs on AVR. Text reworded (this commit) | measure Digits SYMBEX vs AIfES Q7 on the Uno (same 64-256-10 net) before any claim |
 | H | §3.1 Digits | the Uno runs one benchmark only; it was the first target chip | ESTIMATE (to verify): HAR min (0.7 KB weights) and ECG s (1.3 KB) may fit 32 KB flash / 2 KB RAM; MLP Fashion does not (4.6 KB RAM) |
-| M | §2.2, §3.1 MLP | INT8 accuracy from the QAT (Brevitas) model, latency from the converter's PTQ model of the same shape: a reviewer may ask for one model | export the QAT model to `.tflite` and measure its latency (S3, ESP32, M33) |
 | N | §3.1 energy, conclusions | energy measured Nov 14-15 against the pre-1.6.0 ESP-NN | measure again (same meter, one run per network) against the December kernels |
 
 ## Verified against the source (no change)

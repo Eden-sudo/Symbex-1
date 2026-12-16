@@ -95,6 +95,23 @@ TFLite's RAM is its arena (+ the model copy in the RAM column). The ESP-NN rows 
 shape, not on the weights). On the classic ESP32 neither INT8 model fits in RAM (TFLite: no 191 KB block for the
 copy; ESP-NN: DRAM overflowed by 14 KB).
 
+**The QAT model on TFLite Micro** (December 16, 2026). The INT8 accuracy above comes from the quantization-aware
+trained model (QAT, Brevitas, `tools/lowbit`), the TFLite latency from the converter's post-training model (PTQ) of
+the same shape. To take both from one model, `tools/lowbit/export_tflite.py` writes the QAT model as a `.tflite` with
+its own integers (weights, biases, zero points, multipliers: all equal, checked), and `fashion_tflite.py --model ...
+--normalize 0.2860 0.3530 --sim <QAT .npy>` runs it. 3 seeds (42, 43, 44), 1,000 images, every run on the chip equal
+to the QAT integer simulation class by class (`results/*/tflite_*_int8_qat_h128_512_s*.json`); ms, mean ± sd:
+
+| Chip | QAT model, flash | QAT model, RAM | PTQ model, flash / RAM |
+|---|---|---|---|
+| ESP32-S3 | 11.432 ± 0.000 | 0.327 ± 0.000 | 11.453 / 0.375 (measured again Dec 16: same) |
+| ESP32 | 31.101 ± 0.000 | does not fit | 31.095 / does not fit |
+| Pico 2, Cortex-M33 | 31.357 ± 0.002 | 2.895 ± 0.001 | 31.347 / 2.897 |
+
+Same time everywhere except the S3 in RAM, where the QAT model is 13 % faster. Its input zero point is 0 instead of
+-128 (a likely cause, not measured). On the PC the interpreter's x86 kernels round a few near-ties differently
+(99.3-99.65 % equal int8 outputs, 100 % equal classes on 2,000 images); the chips do not.
+
 **ESP-DL, Espressif's own framework** (`fashion_espdl.py`, December 10, 2026). The same FP32 model, quantized after
 training by esp-ppq 1.3.16 (Espressif's quantizer, default setting, nothing tuned, calibrated on 1,000 training
 images), run by ESP-DL 3.3.16. Every output (all 10 int8 values) on the chip equals esp-ppq's simulation on the PC,
