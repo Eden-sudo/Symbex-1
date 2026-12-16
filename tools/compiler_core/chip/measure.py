@@ -15,8 +15,9 @@ AVR_BAUD = 115200                          # an ATmega328P at 16 MHz is reliable
 
 VERTICAL_ENGINES = ("vertical", "vertical_prepared", "vertical_compact")   # chip_test.py --engine, besides standard
 AUTO_VERTICAL_BOARDS = {"s3"}              # engine "auto": the vertical engine where it is the fastest (the S3's PIE)
-# a header carries the vertical engine: 2D networks (export/boolean.py), 1D layers (export/bool1d.py)
-VERTICAL_MARKS = ("symbex_bool_net_run_vertical", "symbex_bool1d_conv_vertical")
+# a header carries the vertical engine: 2D networks (export/boolean.py), 1D layers (export/bool1d.py), dense layers
+# (export/dense.py)
+VERTICAL_MARKS = ("symbex_bool_net_run_vertical", "symbex_bool1d_conv_vertical", "symbex_dense_vertical")
 
 
 def resolve_engine(engine, board, header_path):

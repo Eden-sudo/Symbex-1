@@ -12,6 +12,7 @@
 #include <string.h>
 #include "layers/conv/symbex_bool_vertical.h"
 #include "layers/conv/symbex_bool1d.h"
+#include "layers/dense/symbex_dense_vertical.h"
 #include "hal/symbex_hal.h"                  /* SYMBEX_FAST_CODE */
 
 #if defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(SYMBEX_HAL_TEST_NO_PIE)
@@ -1188,5 +1189,46 @@ SYMBEX_FAST_CODE int symbex_bool1d_conv_vertical(const struct SymbexBool1D* L, c
                 if (V1D_OUTBIT(o, q)) { const uint32_t i = (uint32_t)q * cout + o; out[i >> 5] |= 1u << (i & 31); }
     }
 #undef V1D_OUTBIT
+    return 0;
+}
+
+/* ================= dense layers: the lanes are 128 output neurons (symbex_dense_vertical.h) ================= */
+int symbex_dense_vertical_runs(const struct SymbexDenseVertical* L) {
+    return L && L->planes != NULL && L->e_planes != NULL && L->in_features >= 8 && (L->in_features & 7) == 0
+           && L->in_features <= SYMBEX_DENSE_VERTICAL_MAX_IN && L->out_features >= 1;
+}
+
+SYMBEX_FAST_CODE int symbex_dense_vertical(const struct SymbexDenseVertical* L, const uint32_t* x, uint32_t* out,
+                                           uint32_t* work) {
+    if (!symbex_dense_vertical_runs(L)) return -1;
+    const int n_in = L->in_features, groups = SYMBEX_DENSE_V_GROUPS(L->out_features);
+    /* carve the work block (the order of SYMBEX_DENSE_VERTICAL_WORDS); the list table and its flag as in the 1D
+       engine's block, so that both may share one */
+    uint32_t* LTW = work;
+    ListByte* lt = (ListByte*)LTW;
+    if (LTW[1280] != 0x56314431u) { list_table(lt); LTW[1280] = 0x56314431u; }
+    vplane_t* BA = (vplane_t*)(work + 1284);
+    vplane_t* BB = BA + n_in / 8 + 16;
+    vplane_t* CB = BB + n_in / 64 + 16;                  /* CB = 2 count: CB[0] = 0, the count from CB[1] */
+    vplane_t* AP = CB + 16;                              /* 2048 - count(x), the same in every lane */
+    uint16_t* LIST = (uint16_t*)(AP + EP);
+    struct VCount S = {.ba = BA, .bb = BB};
+
+    uint32_t start;
+    const int n = make_list(x, n_in, lt, LIST + 1, &start), g8 = (n + 7) >> 3;
+    const uint32_t a = 2048u - (uint32_t)n;
+    for (int i = 0; i < EP; i++) {
+        const uint32_t m = 0u - ((a >> i) & 1u);
+        AP[i].w[0] = m; AP[i].w[1] = m; AP[i].w[2] = m; AP[i].w[3] = m;
+    }
+    zero_planes(CB, 1);
+    const vplane_t* W = (const vplane_t*)L->planes;
+    const vplane_t* E = (const vplane_t*)L->e_planes;
+    for (int g = 0; g < groups; g++) {
+        zero3(&S);
+        if (g8) hs_gather(&S, (const uint8_t*)(W + (size_t)g * (n_in + 1)) + start, LIST + 1, g8, BA);
+        count_finish(&S, n >= 8 ? g8 : 0, CB + 1, EP - 1);
+        epilogue3(AP, E + (size_t)g * EP, CB, (vplane_t*)(out + 4 * g));
+    }
     return 0;
 }
