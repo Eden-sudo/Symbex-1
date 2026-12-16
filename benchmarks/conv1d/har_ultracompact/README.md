@@ -378,7 +378,7 @@ the same recipe as Adam otherwise: 100 epochs, seeds 42, 43, 44, all-binary and 
 Every choice is made on the validation subjects (`--no-test`); the test subjects are scored once, at the end, with the
 chosen recipe.
 
-**Result.** Validation accuracy, mean ± sample std over 3 seeds:
+**Result.** Validation accuracy, mean ± sample std over 3 seeds (`results/studies/har_bop.json`):
 
 | Network | first layer | Adam | Bop γ 1e-3 | Bop γ 1e-2 | Bop γ 1e-4 |
 |---|---|---|---|---|---|

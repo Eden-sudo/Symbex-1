@@ -65,7 +65,8 @@ What this shows:
   exact on 1,000 images for every seed. It needs 206 KB of RAM (the standard engine 79 KB, 126.35 ms: a tie with
   TFLite); with the weights in RAM too, 48.40 ms in 247 KB. A low-RAM option (`-DSYMBEX_BOOL_VERTICAL_LOW_RAM`,
   `chip_test.py --low-ram`: the shifted planes built a few tiles at a time) needs 165 KB at 51.91 ± 0.13 ms, or 206 KB
-  at 50.86 ± 0.13 ms with the weights in RAM (exact, 3 seeds). On the classic ESP32 the vertical engine fits only with
+  at 50.86 ± 0.13 ms with the weights in RAM (exact, 3 seeds;
+  `../../experiments/chip_kernels/results/vertical_ram_fix2_xq_groups.json`). On the classic ESP32 the vertical engine fits only with
   one tile at a time, and is then slower than the standard engine (261.86 vs 226.32 ms). Its compact and prepared modes (410 / 642 KB) do not fit the S3's internal RAM (every method here keeps
   its buffers in internal SRAM, not in the board's 8 MB PSRAM: [why](../../../docs/en/methodology.md#internal-sram-first)). Half of its time is the
   thermometer stem at 96 × 96 (15 ms) and the last 128-channel block (11 ms). In November TFLite took 256.9 ms with
