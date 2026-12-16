@@ -381,6 +381,13 @@ channels, 1-1-2 blocks) at the same speed and 74.45 ± 0.23 % (16-64-128); those
 (section 2.2), so they are reported as a ranking. They were measured on the chips in October-November 2026, against
 the earlier TFLite Micro, and the benchmark README keeps them.
 
+![ResNet-8 accuracy against latency](../assets/pareto_resnet8.svg)
+
+*Figure 2. ResNet-8 on CIFAR-10: test accuracy against latency, weights in flash, on the ESP32-S3 and the ESP32.
+Each point is one network and engine, means of 3 seeds; fully binary and mixed networks are marked apart, and the
+16-32-128 point is the shape sized for binary (a ranking, see above). Source: the `results/` files named in the
+table, drawn by `tools/dev/docs_charts.py`.*
+
 **Person detection: FOMO on Pascal VOC.** The same detector (32-32-128 channels, 1-2-2 blocks) for every method,
 one recipe (person weight 40, 100 epochs, seeds 42-44); INT8 TFLite and ESP-DL quantize the FP32 network after
 training; each model's decision threshold is chosen on 1,000 validation images carved out of the training data
@@ -503,9 +510,13 @@ reason, not measured: a convolution re-reads one layer's weights at every time s
 | CIFAR-10 ResNet-8 (reference: the MLPerf Tiny model) | 71.28 ± 0.81 % (mixed: 76.68 ± 0.34 %) | 86.97 % | 15.7 points (10.3 mixed) |
 | Activity recognition, 4 networks | 32.7-58.8 % | 56.1-67.9 % | 9.0-23.4 points |
 
-The charts of the first draft (the speed-up per benchmark, the cost against the speed-up and the ResNet-8
-accuracy-latency plane) plotted the October numbers; they are being redrawn from the December result files
-(`tools/dev/docs_charts.py`).
+![Accuracy cost against speed-up](../assets/cost.svg)
+
+*Figure 3. The accuracy cost of going binary (INT8 minus binary, test, fully binary networks) against the speed-up
+over TensorFlow Lite Micro on each chip, weights in flash: MLP +2.46 points (ESP32 9.1×, ESP32-S3 41×), ResNet-8
++15.69 (2.7×, 3.0×), FOMO +0.05 F1 points (ESP32-S3 2.6×; INT8 does not fit the ESP32), ECG large network -2.56
+balanced-accuracy points (2.2×, 5.2×). Activity recognition is not drawn: its SYMBEX chip times are not yet in a results
+file the chart reads (its numbers are in the table above).*
 
 **Energy per inference: preliminary measurements.** Energy was measured, and the data are reported, but they are
 incomplete: the only meter at hand is a USB power meter between the PC and the board, read by eye in whole mAh, while
@@ -554,12 +565,24 @@ vertical experiment is 1.64× faster than ESP-DL); the large ECG network shows t
 flash, 3.0× with both in RAM). A sub-byte INT4 / INT2 model does not recover that, because the kernels unpack it to
 int8 before multiplying.
 
+![Speed-up per benchmark](../assets/speedup.svg)
+
+*Figure 4. Speed-up of SYMBEX over TensorFlow Lite Micro INT8 (its ms divided by ours), fully binary networks,
+weights in flash unless noted, means of 3 seeds. On the ESP32-S3 the convolutional networks run on the vertical
+engine; the ResNet-8 standard-engine bar (0.80×) shows what the S3's 8-bit SIMD does to INT8 without it. FOMO's INT8
+model does not fit the classic ESP32.*
+
 **Flash and RAM pay everywhere.** 3-10× less flash on every benchmark (the model itself), and less RAM with the
 standard engine: ResNet-8 14.8 KB against 102.2 KB on the S3, FOMO 79 against 229 KB, the 1D networks 2-11× less.
 The exceptions are the optional 64 KB bit-count table, which the classic ESP32 and the Cortex-M33 use for speed
 (ResNet-8 79 KB there, against TFLite's 75.1 KB on the ESP32), and the vertical engine, which trades RAM for speed
 (62.6-238.0 KB on the fully binary ResNet-8, 206 KB on FOMO). FOMO is the clearest case: the INT8 detector's arena does not fit the
 classic ESP32 and the binary one runs there.
+
+![Flash per model](../assets/flash.svg)
+
+*Figure 5. Flash taken by the model, SYMBEX fully binary against INT8 (TensorFlow Lite Micro), same network: ResNet-8
+24.3 against 96.2 KB (4.0×), FOMO 41.2 against 237.1 KB (5.7×), ECG large network 10.1 against 68.6 KB (6.8×).*
 
 **Capacity, not training, sets the accuracy cost.** The training-gap study (`experiments/training_gap/`) trains three
 networks of one graph with one recipe: the binary ResNet-8 reaches 70.0 ± 1.1 % on validation and fits 72 % of its
@@ -681,9 +704,6 @@ scikit-learn and its Digits set [pedregosa2011sklearn].
 
 ## Not written yet
 
-- Put the figures back (redrawn from the December result files by `docs_charts.py`): the speed-up per benchmark, the
-  cost against the speed-up and the ResNet-8 accuracy-latency plane. The MLP accuracy-latency plane is dropped (it
-  mixed network shapes).
 - Energy against the current kernels (the November runs used the earlier ESP-NN).
 - MLP: export the QAT (Brevitas) INT8 model to `.tflite` and measure its latency, so accuracy and latency come from one
   model.
