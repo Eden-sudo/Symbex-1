@@ -286,7 +286,7 @@ one training patient. The single network stays.
 - The vertical engine (`symbex_bool_vertical`) for 1D, and a PIE first-layer kernel for 4-channel inputs on the S3.
 - Energy per beat on the other boards (classic ESP32 done: [ENERGY.md](ENERGY.md), 5.0 vs 40.1 mJ, 8.0×, measured in November against TFLite with the older esp-nn: 94 ms per beat then, 12.2 ms now, so the ratio is out of date).
 
-## How to reproduce
+## Reproduce
 
 From `benchmarks/conv1d/ecg_mitbih/`, with `benchmarks/env_bench` (the 48 records `.hea / .dat / .atr` in
 `benchmarks/data/mitbih/`; TensorFlow needs the `nvidia/cusolver/lib` folder of env_bench in `LD_LIBRARY_PATH`):
