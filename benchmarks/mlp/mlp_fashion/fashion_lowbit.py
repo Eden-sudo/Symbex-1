@@ -69,6 +69,8 @@ def main():
     ap.add_argument("--usb", action="store_true", help="the S3's native USB port (chip_test.py --usb)")
     ap.add_argument("--weights", choices=["flash", "ram"], default="flash", help="where the weights live on the board")
     ap.add_argument("--images", type=int, default=1000, help="test images sent to the board")
+    ap.add_argument("--tag", default="", help="suffix of the board results file (e.g. _dec16): an earlier result is "
+                    "never overwritten")
     args = ap.parse_args()
     os.chdir(HERE)
     from lowbit.export_c import chip_study
@@ -103,7 +105,8 @@ def main():
                           "_nodistill" if args.no_distill else "", os.path.join("runs", "lowbit_chip" + shape_tag),
                           args.board, args.port, args.usb, args.weights)
         if args.board:
-            save(rows, results_file("results", f"lowbit_esp_nn_{args.board}_{args.weights}{tag}.json", args.board))
+            save(rows, results_file("results", f"lowbit_esp_nn_{args.board}_{args.weights}{tag}{args.tag}.json",
+                                    args.board))
 
 
 if __name__ == "__main__":

@@ -20,8 +20,9 @@ integer simulation on every image.
 INT8 TFLite and ESP-DL models quantize the official MLPerf FP32 network (trained by MLPerf on all 50,000 training
 images, so its validation score is optimistic: 92.46 %). INT8 / INT4 / INT2 QAT start from that FP32 network with
 tools/lowbit's recipe, seeds 42, 43, 44, with distillation from it (the FP32 network was trained outside this project:
-the one case where distillation is the main recipe); the labels-only recipe is shown next to it. SYMBEX is its most
-accurate recipe, int8 first layer + Bop + pooled int8 classifier (`--variant int8stem_pool2`, sections below), trained
+the one case where distillation is the main recipe); the labels-only recipe is shown next to it. SYMBEX appears twice: the
+**fully binary** network (every layer 1-bit, the baseline; section "The fully binary network" below) and the **mixed**
+one, its most accurate recipe, int8 first layer + Bop + pooled int8 classifier (`--variant int8stem_pool2`), trained
 from scratch with labels only, seeds 42, 43, 44, every choice made on a validation split carved out of the training
 data. Test: the 10,000 CIFAR-10 test images, scored once per model. Weights in flash on every chip; weights in RAM only
 for the main comparison (SYMBEX and INT8 TFLite). INT4 / INT2 in RAM are not run: ESP-NN unpacks them to int8, so they
@@ -36,11 +37,14 @@ at start-up, trading RAM for speed; **low RAM** builds the shifted planes a few 
 | ESP32-S3, 240 MHz | Accuracy, test (3 seeds) | Weights | RAM | Weights in flash | Weights in RAM | Same as its PC model |
 |---|---|---|---|---|---|---|
 | FP32 (MLPerf, TFLite Micro) | 87.19 % (one model) | 310.7 KB | 202.9 KB | 1975.6 ms | not run (rule) | 100 % |
-| **SYMBEX binary**, vertical prepared | 76.68 ± 0.34 % | **29.0 KB** | 216.9 KB | **6.01 ± 0.01 ms** | not run (rule) | **100 %**, 3 seeds |
-| SYMBEX binary, vertical compact | 76.68 ± 0.34 % | 29.0 KB | 137.9 KB | 7.10 ± 0.02 ms | not run (rule) | 100 %, 3 seeds |
-| SYMBEX binary, vertical | 76.68 ± 0.34 % | 29.0 KB | 54.2 KB | 9.69 ± 0.02 ms | not run (rule) | 100 %, 3 seeds |
-| SYMBEX binary, vertical low RAM (Dec 15 library) | 76.68 ± 0.34 % | 29.0 KB | 45.8 KB | 10.46 ± 0.01 ms | not run (rule) | 100 %, 3 seeds |
-| SYMBEX binary, standard | 76.68 ± 0.34 % | 29.0 KB | **15.2 KB** | 32.33 ± 0.00 ms | 32.32 ms (44.2 KB) | 100 %, 3 seeds |
+| **SYMBEX fully binary** (baseline), vertical prepared | 71.28 ± 0.81 % | **24.3 KB** | 237.9 KB | 6.44 ± 0.02 ms (Nov 3) | not run (rule) | 100 %, 3 seeds |
+| SYMBEX fully binary, vertical | 71.28 ± 0.81 % | 24.3 KB | 62.6 KB | 10.36 ± 0.05 ms (Nov 3) | not run (rule) | 100 %, 3 seeds |
+| SYMBEX fully binary, standard | 71.28 ± 0.81 % | 24.3 KB | **14.8 KB** | 39.19 ± 0.00 ms (Nov 3) | not run | 100 %, 3 seeds |
+| **SYMBEX mixed** (int8 first layer + classifier), vertical prepared | 76.68 ± 0.34 % | 29.0 KB | 216.9 KB | **6.01 ± 0.01 ms** | not run (rule) | **100 %**, 3 seeds |
+| SYMBEX mixed, vertical compact | 76.68 ± 0.34 % | 29.0 KB | 137.9 KB | 7.10 ± 0.02 ms | not run (rule) | 100 %, 3 seeds |
+| SYMBEX mixed, vertical | 76.68 ± 0.34 % | 29.0 KB | 54.2 KB | 9.69 ± 0.02 ms | not run (rule) | 100 %, 3 seeds |
+| SYMBEX mixed, vertical low RAM (Dec 15 library) | 76.68 ± 0.34 % | 29.0 KB | 45.8 KB | 10.46 ± 0.01 ms | not run (rule) | 100 %, 3 seeds |
+| SYMBEX mixed, standard | 76.68 ± 0.34 % | 29.0 KB | 15.2 KB | 32.33 ± 0.00 ms | 32.32 ms (44.2 KB) | 100 %, 3 seeds |
 | INT8 TFLite Micro (MLPerf model) | 86.97 % (one model) | 96.2 KB | 102.2 KB | 31.28 ms | 26.53 ms (198.4 KB) | 98.1 % (chip class vs PC interpreter) |
 | ESP-DL INT8 | 86.52 % (one model) | 92.0 KB | 70.6 KB | 14.94 ms | not run (rule) | 100 % (400 images) |
 | INT8 QAT (tools/lowbit), distillation / labels only | 87.13 ± 0.07 / 88.20 ± 0.11 % | 79.6 KB | — | 32.04 ms (seed 42) | not run (rule) | 100 % |
@@ -49,10 +53,13 @@ at start-up, trading RAM for speed; **low RAM** builds the shifted planes a few 
 
 | Classic ESP32, 240 MHz | Weights in flash | Weights in RAM |
 |---|---|---|
-| **SYMBEX binary**, vertical compact (lut16 counting) | **48.61 ± 0.10 ms** (199.9 KB of RAM), 100 % equal | not run (rule) |
-| SYMBEX binary, vertical | 54.55 ± 0.09 ms (116.2 KB) | not run (rule) |
-| SYMBEX binary, standard | 62.55 ± 0.00 ms (79.0 KB) | 58.25 ms (108.0 KB) |
-| SYMBEX binary, vertical prepared | does not fit (51 KB over the data RAM) | — |
+| **SYMBEX fully binary** (baseline), vertical compact (lut16 counting) | **44.94 ± 0.27 ms** (214.6 KB of RAM), 100 % equal, Dec 15 | not run (rule) |
+| SYMBEX fully binary, vertical | 50.47 ± 0.27 ms (126.4 KB), Dec 15 | not run (rule) |
+| SYMBEX fully binary, standard | 63.25 ± 0.01 ms (78.6 KB), Nov | not run |
+| **SYMBEX mixed**, vertical compact | 48.61 ± 0.10 ms (199.9 KB of RAM), 100 % equal | not run (rule) |
+| SYMBEX mixed, vertical | 54.55 ± 0.09 ms (116.2 KB) | not run (rule) |
+| SYMBEX mixed, standard | 62.55 ± 0.00 ms (79.0 KB) | 58.25 ms (108.0 KB) |
+| SYMBEX fully binary or mixed, vertical prepared | does not fit (51 KB over the data RAM) | — |
 | INT8 TFLite Micro | 120.14 ms (75.1 KB) | 98.68 ms (171.3 KB) |
 | ESP-DL INT8 | 692.71 ms (70.3 KB) | not run (rule) |
 | INT8 / INT4 / INT2 QAT (seed 42, distillation) | 113.00 / 109.65 / 110.16 ms | not run (rule) |
@@ -69,16 +76,17 @@ Espressif chips.
 
 What this shows:
 
-- **Accuracy: SYMBEX pays ~10 points.** 76.68 % against 86.97 % for the INT8 model everyone deploys (87.19 % FP32).
+- **Accuracy: SYMBEX pays 10-16 points.** Fully binary 71.28 %, mixed 76.68 %, against 86.97 % for the INT8 model everyone deploys (87.19 % FP32).
   INT8 and INT4 QAT keep the FP32 accuracy; INT2 collapses (10.00 % with distillation, 45.74 % with labels only).
-- **Memory: SYMBEX is the smallest.** 29.0 KB of weights, 3.3× less than INT8 TFLite (96.2 KB) and less than INT2
-  QAT (22.9 KB of weights but 45.74 % accuracy); the standard engine needs 15.2 KB of RAM.
-- **Speed on the S3: SYMBEX is the fastest.** The vertical prepared mode takes 6.01 ms: 5.2× faster than INT8 TFLite
+- **Memory: SYMBEX is among the smallest.** 24.3 KB of weights fully binary (29.0 KB mixed), 4.0× / 3.3× less than INT8
+  TFLite (96.2 KB); only INT2 QAT is smaller (22.9 KB, at 45.74 % accuracy). The standard engine needs 14.8 KB of RAM.
+- **Speed on the S3: SYMBEX is the fastest.** Fully binary, the vertical prepared mode takes 6.44 ms (4.9× faster than
+  INT8 TFLite, 2.32× than ESP-DL); the mixed network 6.01 ms: 5.2× faster than INT8 TFLite
   (31.28 ms) and 2.5× faster than ESP-DL (14.94 ms), for 216.9 KB of RAM. The plain vertical mode, 54.2 KB, is 3.2× /
   1.54× faster. The standard engine is now 0.97× INT8 TFLite (32.33 vs 31.28 ms): TFLite Micro with ESP-NN 1.6.0 is much
   faster than in November (52.0 ms then).
-- **Speed on the classic ESP32: SYMBEX is the fastest.** Vertical compact 48.61 ms, 2.47× faster than INT8 TFLite (120.14 ms)
-  and 14.2× faster than ESP-DL; the standard engine 1.92× (flash) / 1.69× (both in RAM). The "12× faster" of the earlier
+- **Speed on the classic ESP32: SYMBEX is the fastest.** Fully binary, vertical compact 44.94 ms: 2.67× faster than INT8
+  TFLite (120.14 ms) and 15.4× faster than ESP-DL; mixed 48.61 ms (2.47× / 14.2×); the mixed network's standard engine 1.92× (flash) / 1.69× (both in RAM). The "12× faster" of the earlier
   results below compared with TFLite's November build (717.8 ms).
 - **Pico 2:** 6.7× faster than CMSIS-NN INT8 with both in flash, 3.3× against INT8 with the model in RAM; on Hazard3 98×
   against the reference kernels.
