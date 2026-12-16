@@ -506,3 +506,26 @@ Rule: the default path (T = 0) loses <= 3 % on both -> ADOPTED. Low RAM loses 5-
 (`-DSYMBEX_BOOL_VERTICAL_LOW_RAM`, off by default). Classic ESP32: the vertical engine fits FOMO only at T = 1 and is
 then slower than the standard engine -> FOMO stays on the standard engine there; LOW_RAM_TILES stays 4 (T = 1 not
 exposed). Useful case: S3 FOMO with weights in RAM in 211 KB instead of 247 KB (+5 %).
+
+## Dense vertical engine, whole MLP on every chip (Dec 16, 2026)
+
+What: `symbex_dense_vertical` (commit 960d27e; lanes = 128 output neurons, chosen with `-DSYMBEX_BOOL_VERTICAL`)
+against the standard dense path on Fashion-MNIST 784-128-512-10, the models retrained after the threshold-init fix
+(`initfix`), labels only, seeds 42 / 43 / 44, 1000 test images per run. Only the 128 -> 512 layer uses the vertical
+engine (the first layer has a uint8 input, the last has 10 outputs < 128). Every run: chip = simulation 100 %.
+JSONs: results/dense_vertical_whole_fashion/ (summary.txt = mean ± sd, n - 1).
+
+| Chip | Weights | Standard (ms) | Vertical (ms) | Speed-up |
+|---|---|---|---|---|
+| ESP32-S3 | flash | 0.279 ± 0.000 | 0.157 ± 0.001 | 1.77x |
+| ESP32-S3 | RAM | 0.272 ± 0.001 | 0.157 ± 0.001 | 1.73x |
+| ESP32 | flash | 3.462 ± 0.001 | 2.824 ± 0.013 | 1.23x |
+| ESP32 | RAM | 2.050 ± 0.000 | 1.982 ± 0.003 | 1.03x |
+| Pico 2 M33 | flash | 4.563 ± 0.001 | 3.401 ± 0.034 | 1.34x |
+| Pico 2 M33 | RAM | 1.522 ± 0.001 | 1.446 ± 0.006 | 1.05x |
+| Pico 2 Hazard3 | flash | 4.320 ± 0.001 | 3.370 ± 0.033 | 1.28x |
+| Pico 2 Hazard3 | RAM | 1.315 ± 0.000 | 1.237 ± 0.005 | 1.06x |
+
+Reading: on the S3 the gain holds in flash and RAM (PIE). Off the S3 the gain is mostly in flash (the vertical layer
+reads fewer weight bytes: only the planes of the input bits that are 1); in RAM it is 3-6 %.
+Next: HAR / ECG (1D) vertical vs standard off the S3 (queue_1d.sh running), then the engine x network x chip table.
