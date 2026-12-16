@@ -131,8 +131,30 @@ def convert_fp32(m):
     return tf.lite.TFLiteConverter.from_keras_model(m).convert()
 
 
-def evaluate_pc(tflite, x_u8):
-    """Classes predicted by the TFLite interpreter (int8 in / int8 out), input quantized from pixels / 255.
+FIRMWARE_IN = "roundf((p / 255.0f) / inp->params.scale)"     # the input-table line other scripts replace too
+
+
+def firmware_in_normalized(mean, std):
+    """--normalize: the firmware's input-table expression for a model that takes (pixels / 255 - mean) / std"""
+    return f"roundf(((p / 255.0f) - {float(np.float32(mean))!r}f) / {float(np.float32(std))!r}f / inp->params.scale)"
+
+
+def input_table(scale, zero_point, normalize=None):
+    """pixel 0..255 -> int8 input code, as the firmware computes it. normalize=None: the original table (pixels / 255,
+    kept as it always was); (mean, std): the firmware's float32 arithmetic of firmware_in_normalized() and roundf
+    (half away from zero), so the PC and the board feed the model the same codes"""
+    if normalize is None:
+        return np.clip(np.round(np.arange(256) / 255.0 / scale) + zero_point, -128, 127).astype(np.int8)
+    f = np.float32
+    v = ((np.arange(256, dtype=f) / f(255.0) - f(normalize[0])) / f(normalize[1])) / f(scale)
+    v = v.astype(np.float64)
+    q = np.sign(v) * np.floor(np.abs(v) + 0.5) + zero_point
+    return np.clip(q, -128, 127).astype(np.int8)
+
+
+def evaluate_pc(tflite, x_u8, normalize=None):
+    """Classes predicted by the TFLite interpreter (int8 in / int8 out), input quantized from pixels / 255
+    (normalize = (mean, std): from (pixels / 255 - mean) / std, see input_table).
     A float32 model (--float) gets pixels / 255 in float32, as the firmware's FLOAT_IO mode; scale and zero point
     are then (0.0, 0)."""
     import tensorflow as tf
@@ -147,7 +169,7 @@ def evaluate_pc(tflite, x_u8):
             pred.append(int(np.argmax(it.get_tensor(out["index"])[0])))
         return np.array(pred), (0.0, 0)
     scale, zero_point = inp["quantization"]
-    table = np.clip(np.round(np.arange(256) / 255.0 / scale) + zero_point, -128, 127).astype(np.int8)
+    table = input_table(scale, zero_point, normalize)
     pred = []
     for x in x_u8:
         it.set_tensor(inp["index"], table[x][None, :])
@@ -459,7 +481,7 @@ def pico_tflm_tree(board):
 
 
 def tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False,
-                      float_io=False):
+                      float_io=False, normalize=None):
     """PlatformIO project for the Pico 2 (Arduino-Pico core, as compiler_core/chip/core.py builds SYMBEX): the
     TFLite Micro tree of pico_tflm_tree() as a library, src/main.cc = MAIN_TFLM_PICO (the same resolver and
     input-table lines as MAIN_TFLM, which the other benchmarks' scripts replace), -O2, upload with picotool."""
@@ -476,7 +498,16 @@ def tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs
     model_sources(w, tflite)
     w("src/main.cc", f"#define BAUD_RATE {baud}\n#define ARENA_KB {arena_kb}\n#define N_INPUTS {n_inputs}\n"
                      f"#define N_CLASSES {n_classes}\n" + ("#define MODEL_IN_RAM 1\n" if model_ram else "")
-                     + ("#define FLOAT_IO 1\n" if float_io else "") + MAIN_TFLM_PICO)
+                     + ("#define FLOAT_IO 1\n" if float_io else "") + _normalized(MAIN_TFLM_PICO, normalize))
+
+
+def _normalized(main, normalize):
+    """the firmware text with the --normalize input table (unchanged when normalize is None)"""
+    if normalize is None:
+        return main
+    if main.count(FIRMWARE_IN) != 1:
+        sys.exit("[X] --normalize: the firmware's input-table line was not found")
+    return main.replace(FIRMWARE_IN, firmware_in_normalized(*normalize))
 
 
 def model_sources(w, tflite):
@@ -490,14 +521,15 @@ def model_sources(w, tflite):
 
 
 def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False, usb=False,
-                 float_io=False, esp_nn=ESP_NN, per_op=False, esp_tflm=ESP_TFLM):
+                 float_io=False, esp_nn=ESP_NN, per_op=False, esp_tflm=ESP_TFLM, normalize=None):
     """float_io: the model takes and gives float32 (the FP32 model, --float), not int8; esp_nn: the esp-nn version
     (ESP32 boards; TFLite Micro's kernels come from it); per_op: the firmware times every operator (cycle counter
     through TFLite Micro's profiler interface) and prints a "P:" line after each image; esp_tflm: the esp-tflite-micro
-    version (ESP32 boards; from 1.4.2 on, schema_generated.h lives under tensorflow/lite/micro/schema)"""
+    version (ESP32 boards; from 1.4.2 on, schema_generated.h lives under tensorflow/lite/micro/schema); normalize:
+    (mean, std) of a model that takes normalized pixels (--normalize), None: pixels / 255"""
     if board.startswith("pico2"):
         return tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram,
-                                 float_io)
+                                 float_io, normalize)
     src = os.path.join(project_dir, "src")
     os.makedirs(src, exist_ok=True)
     for f in os.listdir(project_dir):
@@ -530,8 +562,9 @@ def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_c
                      f"#define N_CLASSES {n_classes}\n" + ("#define MODEL_IN_RAM 1\n" if model_ram else "")
                      + ("#define USB_SERIAL_JTAG 1\n" if usb else "") + ("#define FLOAT_IO 1\n" if float_io else "")
                      + ("#define PER_OP 1\n" if per_op else "")
-                     + (MAIN_TFLM if esp_tflm == "1.4.1" else MAIN_TFLM.replace(
-                         "tensorflow/lite/schema/schema_generated.h", "tensorflow/lite/micro/schema/schema_generated.h")))
+                     + _normalized(MAIN_TFLM if esp_tflm == "1.4.1" else MAIN_TFLM.replace(
+                         "tensorflow/lite/schema/schema_generated.h", "tensorflow/lite/micro/schema/schema_generated.h"),
+                         normalize))
 
 
 def measure_chip(project_dir, board, port, baud, x_u8, upload, usb=False, memory=None, ops=None):
@@ -701,7 +734,15 @@ def main():
                          "own build folder and results file (_ops), never overwrites the plain timing")
     ap.add_argument("--model", help="measure this .tflite as it is, no FP32 model and no conversion (e.g. "
                                     "reference/fashion_int8_h128_512.tflite; --shape only labels it); results get _<file name>")
+    ap.add_argument("--normalize", type=float, nargs=2, metavar=("MEAN", "STD"),
+                    help="with --model: the model takes (pixels / 255 - MEAN) / STD (e.g. 0.2860 0.3530, a "
+                         "tools/lowbit/export_tflite.py model); PC and firmware quantize that input")
+    ap.add_argument("--sim", help="with --model: the tools/lowbit integer model (.npy) the .tflite was exported from; "
+                                  "the PC interpreter and the board are also compared with its integer simulation, "
+                                  "class by class, on the same int8 inputs (the exactness check of such a model)")
     args = ap.parse_args()
+    if (args.normalize or args.sim) and not args.model:
+        sys.exit("[X] --normalize / --sim: only with --model")
     if args.port and not args.port.startswith("/") and not args.port.upper().startswith("COM"):
         args.port = "/dev/" + args.port                  # "ttyUSB0" -> "/dev/ttyUSB0"
     if args.usb and args.board != "s3":
@@ -755,13 +796,25 @@ def main():
               f"(must match the original FP32 model)")
 
     print(f"[*] 3. {kind} on the PC (TFLite interpreter)")
-    pred_pc, (in_scale, zero_point) = evaluate_pc(tflite, x_val)
+    pred_pc, (in_scale, zero_point) = evaluate_pc(tflite, x_val, args.normalize)
+    pred_sim = None
+    if args.sim:                                         # the integer simulation on the same int8 codes
+        sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+        from lowbit.quantize import run_integer
+        codes = input_table(in_scale, zero_point, args.normalize)[x_val].astype(np.int64)
+        pred_sim = np.argmax(run_integer(list(np.load(os.path.abspath(args.sim), allow_pickle=True)), codes), axis=1)
+        print(f"    integer simulation ({args.sim}): accuracy {100 * (pred_sim == y_val).mean():.2f}%, same class as "
+              f"the PC interpreter {100 * (pred_sim == pred_pc).mean():.2f}%")
     r_pc = dict(accuracy=100 * float((pred_pc == y_val).mean()),
                 acuerdo_fp32=None if pred_k is None else 100 * float((pred_pc == pred_k).mean()),
                 tflite_bytes=len(tflite), input_scale=in_scale, input_zero_point=zero_point, n=len(y_val),
                 shape=f"784-{h1}-{h2}-10", precision=kind.lower())
     if model_path:
         r_pc["model"] = os.path.relpath(model_path, HERE)
+    if args.normalize:
+        r_pc["normalize"] = list(args.normalize)
+    if pred_sim is not None:
+        r_pc.update(sim=args.sim, equal_sim=100 * float((pred_pc == pred_sim).mean()))
     r_pc["provenance"] = run_provenance(fp32_path=None if model_path else fp32_path)
     same = "not compared" if pred_k is None else f"{r_pc['acuerdo_fp32']:.2f}%"
     print(f"    accuracy {r_pc['accuracy']:.2f}% | same class as FP32 {same} | "
@@ -775,7 +828,7 @@ def main():
         op_tag = "_ops" if args.per_op else ""
         project_dir = f"runs/tflite/chip_{args.board}{tag}{nn_tag}{op_tag}"
         tflm_project(project_dir, tflite, args.board, args.port, args.baud, args.arena_kb, 784, 10, args.model_ram,
-                     args.usb, float_io=args.fp32, esp_nn=args.esp_nn, per_op=args.per_op)
+                     args.usb, float_io=args.fp32, esp_nn=args.esp_nn, per_op=args.per_op, normalize=args.normalize)
         ops = [] if args.per_op else None
         pred, times, arena = measure_chip(project_dir, args.board, args.port, args.baud, x_val[:n], not args.no_upload,
                                           args.usb, ops=ops)
@@ -794,8 +847,16 @@ def main():
             print("    per operator (us, mean): " + " | ".join(f"{k}. {o['op']} {o['mean_us']:.1f}"
                                                          for k, o in enumerate(r["ops"]))
                   + f" | sum {r['ops_sum_mean_us']:.1f} (whole Invoke + input copy: median {r['median_ms'] * 1000:.1f})")
+        if args.normalize:
+            r["normalize"] = list(args.normalize)
+        if pred_sim is not None:                         # the exactness check: the board against the simulation
+            r.update(sim=args.sim, equal_sim=100 * float((pred == pred_sim[:n]).mean()))
+            print(f"    ON THE CHIP vs the integer simulation: {r['equal_sim']:.2f}% same class"
+                  + ("" if r["equal_sim"] == 100 else " [!] NOT exact"))
         r["provenance"] = run_provenance(args.board, project_dir, None if model_path else fp32_path)
         status = "OK" if r["equal_pc"] == 100 else "[!] differs from the PC interpreter"
+        if pred_sim is not None and r["equal_sim"] == 100:   # the reference of a --sim model is its simulation
+            status = "(x86 kernels round near-ties apart; the board equals the integer simulation)"
         print(f"\n    ON THE CHIP: equal to the PC interpreter {r['equal_pc']:.2f}% {status} | accuracy {r['accuracy']:.2f}%"
               f" | latency median {r['median_ms']:.3f} ms | arena {r['arena_kb']:.1f} KB | model {r['flash_kb']:.1f} KB")
         suffix = tag + nn_tag + ("_ram" if args.model_ram else "") + op_tag

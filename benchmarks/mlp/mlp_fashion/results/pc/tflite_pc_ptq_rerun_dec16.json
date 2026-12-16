@@ -1,0 +1,17 @@
+{
+ "accuracy": 89.60000000000001,
+ "acuerdo_fp32": null,
+ "tflite_bytes": 191464,
+ "input_scale": 0.003921568859368563,
+ "input_zero_point": -128,
+ "n": 2000,
+ "shape": "784-128-512-10",
+ "precision": "int8",
+ "model": "runs/tflite_rerun/ptq_rerun_dec16.tflite",
+ "provenance": {
+  "date": "2026-12-16",
+  "commit": "9ea4b430b14a",
+  "lib_commit": "dd9c778ac277",
+  "lib_dirty": false
+ }
+}
