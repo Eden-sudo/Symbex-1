@@ -93,6 +93,40 @@ Files: `results/<board>/symbex_seeds_*_int8stem_pool2*_dec14.json`, `results/<bo
 `results/<board>/espdl_*_espdl3317.json`, `results/<board>/lowbit_esp_nn_*.json`, `results/studies/lowbit*.json`,
 `results/pico2_*/`. **Download the trained SYMBEX models** from Hugging Face: see "Without training" below.
 
+### The fully binary network: the baseline
+
+The network above is **mixed**: its first layer and its classifier have int8 weights. The **fully binary** ResNet-8
+(every layer 1-bit weights and activations, the pixels entering as a thermometer of bits; `--width 1`, no variant) is
+the baseline the project reports for every architecture: the mixed one is more accurate (+5.4 points) and is the
+recipe the CDT recommends, but the fully binary one shows what one bit alone gives. Same seeds (42, 43, 44, trained
+from scratch with labels only, Adam), weights in flash, 1,000 validation images, 100 % equal to the integer
+simulation on every board, seed and engine:
+
+| Chip | Engine | Fully binary | RAM | vs INT8 TFLite (December) | vs ESP-DL | Measured |
+|---|---|---|---|---|---|---|
+| ESP32-S3 | vertical prepared | **6.44 ms** | 238.0 KB | **4.9×** (31.28 ms) | **2.32×** (14.94 ms) | Nov 3 |
+| ESP32-S3 | vertical compact | 7.70 ms | 150.8 KB | 4.1× | 1.94× | Nov 3 |
+| ESP32-S3 | vertical | 10.36 ms | 62.6 KB | 3.0× | 1.44× | Nov 3 |
+| ESP32-S3 | standard | 39.19 ms | **14.8 KB** | 0.80× (TFLite faster) | 0.38× | Nov 3 |
+| ESP32 | vertical compact | **44.94 ms** | 214.6 KB | **2.67×** (120.14 ms) | 15.4× (692.71 ms) | Dec 15 |
+| ESP32 | vertical | 50.47 ms | 126.4 KB | 2.38× | 13.7× | Dec 15 |
+| ESP32 | standard (lut16) | 63.25 ms | 78.6 KB | 1.90× | 11.0× | Nov |
+| Pico 2 M33 | standard (lut16) | 74.49 ms | 78.9 KB | 6.1× (453.0 ms, CMSIS-NN, Nov) | — | Nov |
+| Pico 2 Hazard3 | standard (lut16) | 56.08 ms | 15.0 KB | 102× (5702 ms, reference kernels) | — | Nov |
+
+Test accuracy 71.28 ± 0.81 % (86.97 % INT8: 15.7 points), 24.3 KB of weights (3.95× less than INT8 TFLite).
+Against the mixed network: 5.4 points less accurate, 4.7 KB smaller; on the S3 and the M33 slower (the int8 stem is
+faster with SIMD or DSP), on the classic ESP32's vertical engines and on Hazard3 faster (44.94 vs 48.61 ms compact;
+56.08 vs 57.93 ms).
+
+**Are the November numbers still valid?** Measured again on Dec 15 with the current library (seed 42,
+`results/studies/w1_dec15_check.json`): S3 standard 39.19 → 39.20 ms (+0.04 %), ESP32 standard 63.25 → 63.29 ms
+(+0.07 %), S3 vertical 10.37 → 10.66 ms (+2.8 %), exact 100 % each. The vertical change matches the code layout of
+the Dec 15 build (the mixed network's plain vertical mode moved 9.69 → 9.93 ms, +2.5 %, between the same two builds,
+note above); the November 3-seed numbers stand. Files: `results/s3/symbex_seeds_s3_swar_w1*.json`,
+`results/esp32/symbex_seeds_esp32_lut16_w1.json`, `results/esp32/symbex_seeds_esp32_lut16_w1_vertical*_dec15.json`,
+`results/pico2_*/symbex_seeds_pico2_*_lut16_w1.json`.
+
 ## Earlier results (October-November 2026)
 
 Everything from here to "Reproduce" was measured with the libraries of October-November 2026 (TFLite Micro with an

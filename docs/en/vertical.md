@@ -12,6 +12,13 @@ Micro INT8 and 1.54× faster than Espressif's ESP-DL INT8**. Two optional modes 
 thresholds once into RAM at start: **compact** (7.10 ms, 137.9 KB of RAM) and **prepared** (**6.01 ms**, 216.9 KB:
 5.2× faster than TFLite Micro, 2.49× faster than ESP-DL). Whoever deploys the network chooses.
 
+> [!NOTE]
+> This page uses the *mixed* network (int8 first layer and classifier). The other pages show the **fully binary**
+> ResNet-8 (thermometer input, every layer binary, 71.28 ± 0.81 %) as the baseline. On the S3, with the weights in
+> flash (3 seeds): vertical 10.36 ms (62.6 KB of RAM, 3.0× TFLite Micro, 1.44× ESP-DL), compact 7.70 ms (150.8 KB),
+> prepared 6.44 ms (238.0 KB, 4.9× / 2.32×); standard engine 39.19 ms (0.80×, TFLite faster). On the classic ESP32:
+> vertical 50.47 ms, compact 44.94 ms (2.67×). See [Results](results.md).
+
 On the S3 the vertical engine is what makes SYMBEX faster than INT8: since ESP-NN 1.6.0, TFLite Micro runs ResNet-8 in
 31.28 ms and SYMBEX's standard engine (32.33 ms) only ties it.
 

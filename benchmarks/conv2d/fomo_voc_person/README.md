@@ -273,9 +273,6 @@ python fomo_sizing.py --phase depth ; python fomo_sizing.py --phase width
 - **Boxes, the binary way:** box sides as thermometer outputs (yes/no questions decoded by counting bits) instead of numbers.
 - **The CDT:** detection as a CDT task (today the training runs in `fomo_train.py`, the export and the chip go through the
   CDT exporter and tools).
-- **Same training budget:** the INT8 reference follows the floating-point recipe (person weight 20, 60 epochs, where it had
-  already plateaued); the binary detector used weight 40 and 100 epochs. Training INT8 with the binary recipe too
-  closes this difference.
 
 ## References
 

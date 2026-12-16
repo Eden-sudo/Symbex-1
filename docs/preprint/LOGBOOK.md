@@ -61,19 +61,20 @@ Newest at the bottom of each list.
 | 52 | All tables (Open L) | dates = commit dates, no library commit | December results carry the library versions (README tables read from the JSONs by ladder_table.py); §3 names them once | this commit |
 | 53 | §3.1 ECG | ± population sd | sample sd (n − 1): 5.7 / 7.5, 4.0 / 5.6, 6.7 / 10.7; limitations "reach 11 points" | this commit |
 | 54 | §3.1 energy, conclusions | November energy ratios presented as current | dated note: measured against the earlier ESP-NN, ratios expected to shrink (an expectation), to be measured again | this commit |
+| 55 | §3.1 ResNet-8, all tables, §3.3 (Open D, E, P) | mixed rows (int8 first layer and / or classifier) mixed in with fully binary ones; energy rows did not name the variant; S3 HAR / ECG ranges took the int8-first-layer variant when faster | fully binary and mixed defined in §2; the fully binary network is the baseline of every table, the mixed one a separate, labelled row; energy rows name engine and variant (ResNet-8 and HAR max mixed, MLP / ECG m / FOMO fully binary, standard engine); S3 ranges fully binary only: HAR 1.9-4.6×, ECG 3.5-5.2× (ESP-DL 1.7-4.9× / 1.12-4.0× slower) | this commit |
+| 56 | §3.1 ResNet-8 fully binary | November numbers only; no vertical engines on the ESP32 | Dec 15 check: S3 seed 42 within 3 % of November (no re-measurement); ESP32 3 seeds, exact: vertical 50.47 ms, compact 44.94 ms (2.67×), standard 63.25 ms (results/esp32/*_w1_vertical*_dec15.json, results/studies/w1_dec15_check.json) | this commit |
+| 57 | §3.3 energy (Open N, presentation) | November energy shown like a result | labelled "preliminary measurements": measured, data shown, incomplete for lack of a proper meter (USB meter read by eye, one run per network); the re-measurement stays open (N) | this commit |
+| 58 | Figures (Open O) | speed-up / flash / cost / ResNet-8 Pareto charts plotted October numbers | redrawn by docs_charts.py from the December JSONs; ResNet-8 Pareto shows fully binary and mixed points | this commit |
 
 ## Open
 
 | # | Where | What | Needs |
 |---|---|---|---|
-| D | §3.3 energy table | ResNet-8 rows use the vertical engine, MLP / HAR / ECG / FOMO the standard one (ENERGY.md of each); only ResNet-8 says so | engine named on every row; vertical energy for the others is a new measurement |
-| E | §3.1 vs §3.3 HAR | speed table = fully binary; energy = max with int8 first layer | say it in the energy row (or measure the same variant) |
 | G | §2.2, §3.1 Digits | Uno: TFLite Micro needs 32 bits (official docs), but AIfES (Fraunhofer) documents an INT8 (Q7) dense path on the Uno; emlearn runs float MLPs on AVR. Text reworded (this commit) | measure Digits SYMBEX vs AIfES Q7 on the Uno (same 64-256-10 net) before any claim |
 | H | §3.1 Digits | the Uno runs one benchmark only; it was the first target chip | ESTIMATE (to verify): HAR min (0.7 KB weights) and ECG s (1.3 KB) may fit 32 KB flash / 2 KB RAM; MLP Fashion does not (4.6 KB RAM) |
 | M | §2.2, §3.1 MLP | INT8 accuracy from the QAT (Brevitas) model, latency from the converter's PTQ model of the same shape: a reviewer may ask for one model | export the QAT model to `.tflite` and measure its latency (S3, ESP32, M33) |
 | N | §3.1 energy, conclusions | energy measured Nov 14-15 against the pre-1.6.0 ESP-NN | measure again (same meter, one run per network) against the December kernels |
-| O | Figures | speed-up / cost / ResNet-8 Pareto charts plot October numbers; removed from the draft and docs | redraw with docs_charts.py from the December JSONs |
-| P | §3.1 HAR / ECG, S3 | "fastest exact form" on the S3 is sometimes the int8-first-layer variant (HAR xs 0.328 vs 0.342 bits; ECG s 0.850 vs 0.876), within 5 % of fully binary, while the accuracy column is fully binary | said in the HAR table note; decide whether the S3 ranges use fully binary only (HAR 1.9-4.6×, ECG 3.5-5.2×) |
+| Q | Figures (docs, README) | the MLP accuracy-latency chart (pareto_mlp) still plots the October low-bit study: INT8 / INT4 / INT2 latencies measured before ESP-NN 1.6.0 (INT8 flash 15.6 ms) | measure the low-bit models again on the S3 (flash and RAM, seed 42, `fashion_lowbit.py`) with the December kernels, then redraw |
 
 ## Verified against the source (no change)
 

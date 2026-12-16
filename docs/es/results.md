@@ -2,7 +2,9 @@
 
 *[Read in English](../en/results.md)*
 
-Cada benchmark compara una red SYMBEX binaria (completamente binaria, o con una primera capa int8 y clasificador int8 con pooling donde la tabla lo indique) contra INT8 en el mismo chip y con la misma arquitectura.
+Cada benchmark compara una red SYMBEX binaria contra INT8 en el mismo chip y con la misma arquitectura.
+
+**Totalmente binaria y mixta.** Una red *totalmente binaria* tiene pesos de 1 bit y activaciones de 1 bit en todas las capas; solo la entrada cruda conserva sus bytes (un termómetro de bits en las imágenes, o los bytes que lee una primera capa ±1 en las redes densas y 1D), y los puntajes de clase son enteros. Una red *mixta* conserva pesos int8 en la primera capa, en el clasificador o en ambos. Las redes mixtas son más precisas (ResNet-8: +5.4 puntos) y a veces más rápidas, pero todas las tablas de esta página muestran la red totalmente binaria como línea base; una red mixta aparece solo en su propia fila, etiquetada.
 El lado INT8 es el modelo oficial de TensorFlow Lite Micro o, donde no existe un modelo oficial, la misma red entrenada con la misma receta. Todas las reglas provienen de la [metodología](methodology.md):
 
 - los resultados son la media de 3 semillas (42, 43, 44) para ambos métodos, excepto el modelo MLPerf Tiny publicado (un solo modelo);
@@ -22,38 +24,39 @@ Cada ejecución en un solo núcleo, a 240 MHz en ambos ESP32 y 150 MHz en el Pic
 
 | Benchmark | Chip | Pesos en | Latencia, SYMBEX / INT8 | Aceleración | Flash, SYMBEX / INT8 | RAM, SYMBEX / INT8 |
 |---|---|---|---|---|---|---|
-| ResNet-8 ¹, motor vertical | ESP32-S3 | flash | 9.69 / 31.28 ms | **3.2×** | 29.0 / 96.2 KB | 54.2 / 102.2 KB |
-| ResNet-8 ¹, motor vertical preparado ² | ESP32-S3 | flash | 6.01 / 31.28 ms | **5.2×** | 29.0 / 96.2 KB | 216.9 / 102.2 KB |
-| ResNet-8 ¹, motor estándar | ESP32-S3 | flash | 32.33 / 31.28 ms | 0.97× (empate) | 29.0 / 96.2 KB | 15.2 / 102.2 KB |
-| ResNet-8 ¹, motor vertical compacto ² | ESP32 | flash | 48.61 / 120.14 ms | **2.47×** | 29.0 / 96.2 KB | 199.9 / 75.1 KB ³ |
-| ResNet-8 ¹, motor estándar | ESP32 | flash | 62.55 / 120.14 ms | **1.92×** | 29.0 / 96.2 KB | 79.0 / 75.1 KB ³ |
+| ResNet-8 ¹, motor vertical | ESP32-S3 | flash | 10.36 / 31.28 ms | **3.0×** | 24.3 / 96.2 KB | 62.6 / 102.2 KB |
+| ResNet-8 ¹, motor vertical preparado ² | ESP32-S3 | flash | 6.44 / 31.28 ms | **4.9×** | 24.3 / 96.2 KB | 238.0 / 102.2 KB |
+| ResNet-8 ¹, motor estándar | ESP32-S3 | flash | 39.19 / 31.28 ms | 0.80× (TFLite más rápido) | 24.3 / 96.2 KB | 14.8 / 102.2 KB |
+| ResNet-8 ¹, motor vertical compacto ² | ESP32 | flash | 44.94 / 120.14 ms | **2.67×** | 24.3 / 96.2 KB | 214.6 / 75.1 KB ³ |
+| ResNet-8 ¹, motor estándar | ESP32 | flash | 63.25 / 120.14 ms | **1.90×** | 24.3 / 96.2 KB | 78.6 / 75.1 KB ³ |
+| *ResNet-8, mixta ¹*, motor vertical | ESP32-S3 | flash | 9.69 / 31.28 ms | **3.2×** | 29.0 / 96.2 KB | 54.2 / 102.2 KB |
+| *ResNet-8, mixta ¹*, motor vertical compacto ² | ESP32 | flash | 48.61 / 120.14 ms | **2.47×** | 29.0 / 96.2 KB | 199.9 / 75.1 KB ³ |
 | FOMO detección de personas (32-32-128), motor vertical | ESP32-S3 | flash | 49.45 / 126.58 ms | **2.56×** | 41.2 / 237.1 KB | 206 / 229 KB |
 | FOMO detección de personas, motor estándar | ESP32-S3 | flash | 126.35 / 126.58 ms | 1.00× (empate) | 41.2 / 237.1 KB | 79 / 229 KB |
 | FOMO detección de personas | ESP32 | flash | 226.32 ms / no cabe | **solo corre SYMBEX** | 41.2 / 237.1 KB | 143 KB ³ / no cabe |
 | MLP (Fashion-MNIST, 784-128-512-10) | ESP32-S3 | flash | 0.279 / 11.45 ms | **41×** | 27.3 / 187.0 KB | 4.7 / 6.7 KB |
 | MLP (Fashion-MNIST, 784-128-512-10) | ESP32-S3 | **RAM** | 0.273 / 0.375 ms | **1.37×** | 27.3 / 187.0 KB | 32.0 / 194 KB (con los pesos) |
 | MLP (Fashion-MNIST, 784-128-512-10) | ESP32 | flash | 3.41 / 31.10 ms | **9.1×** | 27.3 / 187.0 KB | 4.4 / 6.7 KB |
-| Reconocimiento de actividad (1D), 4 redes, motor vertical | ESP32-S3 | flash | 0.33-1.61 / 0.66-7.04 ms | **2.0-4.7×** | 0.7-5.6 / 7.3-42.5 KB | 8.8-21 / 2.7-25.5 KB |
+| Reconocimiento de actividad (1D), 4 redes, motor vertical | ESP32-S3 | flash | 0.34-1.69 / 0.66-7.04 ms | **1.9-4.6×** | 0.7-5.6 / 7.3-42.5 KB | 8.8-21 / 2.7-25.5 KB |
 | Reconocimiento de actividad (1D), 4 redes | ESP32 | flash | 0.55-8.43 / 1.33-18.38 ms | **1.8-2.4×** | 0.7-5.6 / 7.3-42.5 KB | 1.3-2.7 / 2.7-10.3 KB |
 | Reconocimiento de actividad (1D), 4 redes | Pico 2, Cortex-M33 (CMSIS-NN) | flash | 0.82-11.61 / 2.71-78.04 ms | **3.3-7.9×** | 0.7-5.6 / 7.3-42.5 KB | ver el benchmark |
-| Latidos de ECG (1D), 3 redes, motor vertical | ESP32-S3 | flash | 0.85-4.07 / 3.09-21.45 ms | **3.6-5.3×** | 1.3-10.1 / 11.4-68.6 KB | ver el benchmark |
+| Latidos de ECG (1D), 3 redes, motor vertical | ESP32-S3 | flash | 0.88-4.09 / 3.09-21.45 ms | **3.5-5.2×** | 1.3-10.1 / 11.4-68.6 KB | ver el benchmark |
 | Latidos de ECG (1D), 3 redes | ESP32 | flash | 3.14-23.81 / 4.63-53.03 ms | **1.5-2.2×** | 1.3-10.1 / 11.4-68.6 KB | 3.3-5.1 / 7.3-25.3 KB |
 | Latidos de ECG (1D), 3 redes | Pico 2, Cortex-M33 (CMSIS-NN) | flash ⁴ | 5.71-30.36 / 11.66-383.44 ms | **2.0-3.0×** ⁴ | 1.3-10.1 / 11.4-68.6 KB | ver el benchmark |
 
 - **Flash** es todo el modelo: pesos, umbrales y escalas para SYMBEX, el archivo `.tflite` para INT8.
 - **RAM** es lo que el modelo usa mientras se ejecuta. Para SYMBEX, eso son los búferes, la entrada y la pila, medidos en el chip. Para INT8, es la arena de TFLite Micro, que también almacena la entrada.
 - Las filas 1D son rangos desde la red más pequeña hasta la más grande: las cuatro de Daghero para el reconocimiento de actividad, las tres (s / m / l) del benchmark de ECG. El rango de aceleración es por red, por lo que sus extremos no necesitan ser la relación de los rangos de latencia.
-- ¹ La receta actual de ResNet-8: una primera capa int8 en los píxeles, Bop para los pesos binarios y un clasificador int8 con pooling; todas las demás capas binarias (la opción `--variant int8stem_pool2` del CDT). 76.68 ± 0.34 % en el conjunto de test contra 86.97 % para el modelo INT8 de MLPerf Tiny
-  ([el benchmark](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md)).
-- ² Compacto y preparado son modos opcionales del motor vertical: construyen listas (compacto) o listas y umbrales (preparado) en RAM cuando se carga el modelo, intercambiando RAM por velocidad. En el S3, compacto ejecuta ResNet-8 en 7.10 ms (137.9 KB) y una compilación de poca RAM (`-DSYMBEX_BOOL_VERTICAL_LOW_RAM`) en 10.46 ms con 45.8 KB. En el ESP32 clásico, el motor vertical predeterminado toma 54.55 ms (116.2 KB); preparado no cabe en su RAM de datos.
+- ¹ ResNet-8 totalmente binaria: entrada en termómetro, todas las capas binarias, Adam; 71.28 ± 0.81 % en el conjunto de test contra 86.97 % del modelo INT8 de MLPerf Tiny. Sus filas del S3 se midieron en noviembre de 2026 (3 semillas) y se comprobaron de nuevo el 15 de diciembre (semilla 42, dentro del 3 %); sus filas del ESP32, el 15 de diciembre (3 semillas). Mixta: la receta actual, una primera capa int8 en los píxeles, Bop para los pesos binarios y un clasificador int8 con pooling (la opción `--variant int8stem_pool2` del CDT), 76.68 ± 0.34 % ([el benchmark](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md)).
+- ² Compacto y preparado son modos opcionales del motor vertical: construyen listas (compacto) o listas y umbrales (preparado) en RAM cuando se carga el modelo, intercambiando RAM por velocidad. En el S3, compacto ejecuta la ResNet-8 totalmente binaria en 7.70 ms (150.8 KB). En el ESP32 clásico, el motor vertical predeterminado toma 50.47 ms (126.4 KB); preparado no cabe en su RAM de datos. La red mixta: S3 compacto 7.10 ms (137.9 KB), preparado 6.01 ms (216.9 KB), una compilación de poca RAM (`-DSYMBEX_BOOL_VERTICAL_LOW_RAM`) 10.46 ms con 45.8 KB; ESP32 vertical 54.55 ms (116.2 KB).
 - ³ En el ESP32 clásico, SYMBEX cuenta bits con una tabla de 64 KB en RAM, el método más rápido ahí.
 - ⁴ En el Pico 2, el modelo de ECG grande de 68.6 KB de TFLite no cabe en la caché de flash de 16 KB del chip: en flash se ejecuta en 383 ms (12.6×); con ambos modelos en RAM, 29.60 contra 89.52 ms (3.0×), que es el número justo. En el M33, SYMBEX agrega su tabla de 64 KB de conteo de bits. El lado INT8 del Pico 2 es TFLite Micro con CMSIS-NN, construido en noviembre de 2026.
 - Las capas densas también tienen un motor vertical, todavía un experimento fuera de `lib_symbex`: ejecuta el MLP en el S3 en 0.153 ms con los pesos en flash o en RAM (75× / 2.45× más rápido que TFLite;
   [el benchmark](../../benchmarks/mlp/mlp_fashion/README.md)).
 
-Los gráficos de la primera versión de esta página (dibujados por `python tools/dev/docs_charts.py`) trazan los resultados de octubre de 2026 y se están redibujando con estos números.
+Los gráficos (dibujados por `python tools/dev/docs_charts.py` a partir de los archivos de resultados) usan estos números de diciembre de 2026; el gráfico de precisión contra latencia del MLP todavía traza el estudio de bajos bits de octubre de 2026 (división de validación).
 
-La diferencia depende del chip y de qué tan bien lo aprovecha INT8. En el ESP32 clásico, sin SIMD, contar bits es más barato que la multiplicación-acumulación de 8 bits, y SYMBEX es 1.5-9.1× más rápido. El ESP32-S3 tiene una unidad SIMD (PIE) que acelera INT8: allí, el motor estándar de SYMBEX solo empata con TFLite Micro en ResNet-8 y FOMO, y el motor vertical propio del S3, que cuenta 128 ventanas a la vez en los registros de 128 bits de PIE, es lo que hace que SYMBEX sea 2.0-5.3× más rápido en todas las redes convolucionales, 1D y 2D, y más rápido que el ESP-DL de Espressif también (ver [¿Qué tan rápido podría ser INT8?](#qué-tan-rápido-podría-ser-int8)). [Cómo funciona](how-it-works.md) explica por qué contar bits es más barato.
+La diferencia depende del chip y de qué tan bien lo aprovecha INT8. En el ESP32 clásico, sin SIMD, contar bits es más barato que la multiplicación-acumulación de 8 bits, y SYMBEX es 1.5-9.1× más rápido. El ESP32-S3 tiene una unidad SIMD (PIE) que acelera INT8: allí, el motor estándar de SYMBEX empata con TFLite Micro en FOMO y pierde en ResNet-8 (0.80×), y el motor vertical propio del S3, que cuenta 128 ventanas a la vez en los registros de 128 bits de PIE, es lo que hace que SYMBEX sea 1.9-5.2× más rápido en todas las redes convolucionales, 1D y 2D (totalmente binarias), y más rápido que el ESP-DL de Espressif también (ver [¿Qué tan rápido podría ser INT8?](#qué-tan-rápido-podría-ser-int8)). [Cómo funciona](how-it-works.md) explica por qué contar bits es más barato.
 
 ## Cómo se mide
 
@@ -78,23 +81,24 @@ Donde INT8 aún podría ser más rápido, y lo que se midió:
 |---|---|
 | ESP-DL (la otra librería de Espressif, afinada para el S3) | **Medido en cada benchmark** (diciembre de 2026, ESP-DL 3.3, modelos cuantizados con `esp-ppq`, pesos en flash; la tabla a continuación). En el S3 es el INT8 más rápido, más rápido que TFLite Micro en las redes convolucionales; el motor vertical de SYMBEX lo supera en todas. |
 | Llamar a ESP-NN directamente, sin el intérprete de TFLite | **Medido** en el MLP 784-128-512-10 en el S3 con los pesos en RAM: 0.255 ms en lugar de 0.375 ms de TFLite. El motor estándar de SYMBEX toma 0.273 ms (ESP-NN 1.07× más rápido), el motor vertical denso (un experimento) 0.153 ms (1.67× más rápido que ESP-NN) ([mlp_fashion](../../benchmarks/mlp/mlp_fashion/README.md)). |
-| Pesos en RAM | **Medido** para la comparación principal donde el modelo cabe. En flash, INT8 lee 8× más bytes a través de la caché de flash; RAM los elimina si el chip tiene espacio. ResNet-8 en el S3: TFLite 26.53 ms en RAM, SYMBEX estándar 32.32 ms. |
-| CMSIS-NN en el Cortex-M33 del Pico 2 | **Medido** (TFLite Micro con los kernels CMSIS-NN de Arm, DSP activado, noviembre de 2026). No alcanza a SYMBEX: ResNet-8 453.0 ms en flash y 211.4 ms con el modelo en RAM, contra 67.77 ms de SYMBEX (59.12 ms con el modo vertical preparado); MLP 784-128-512-10 31.35 / 2.90 ms contra 4.56 / 1.52 ms (6.9× / 1.9×). |
+| Pesos en RAM | **Medido** para la comparación principal donde el modelo cabe. En flash, INT8 lee 8× más bytes a través de la caché de flash; RAM los elimina si el chip tiene espacio. ResNet-8 en el S3: TFLite 26.53 ms en RAM, SYMBEX estándar 32.32 ms (red mixta). |
+| CMSIS-NN en el Cortex-M33 del Pico 2 | **Medido** (TFLite Micro con los kernels CMSIS-NN de Arm, DSP activado, noviembre de 2026). No alcanza a SYMBEX: ResNet-8 453.0 ms en flash y 211.4 ms con el modelo en RAM, contra 74.49 ms de SYMBEX totalmente binario (mixta: 67.77 ms, 59.12 ms con el modo vertical preparado); MLP 784-128-512-10 31.35 / 2.90 ms contra 4.56 / 1.52 ms (6.9× / 1.9×). |
 
 **SYMBEX contra ESP-DL**, pesos en flash, 3 semillas a menos que se indique (los modelos ResNet-8 y MLP de ESP-DL son uno cada uno: cuantizan una red FP32):
 
 | Modelo | Chip | ESP-DL | SYMBEX, motor más rápido exacto | TFLite Micro | SYMBEX vs. ESP-DL |
 |---|---|---|---|---|---|
-| ResNet-8 | ESP32-S3 | 14.94 ms (70.6 KB de RAM) | **9.69 ms** vertical (54.2 KB); **6.01 ms** preparado (216.9 KB) | 31.28 ms | SYMBEX **1.54×**; **2.49×** preparado |
-| ResNet-8 | ESP32 | 692.71 ms | **48.61 ms** vertical compacto | 120.14 ms | SYMBEX **14.3×** |
+| ResNet-8, totalmente binaria | ESP32-S3 | 14.94 ms (70.6 KB de RAM) | **10.36 ms** vertical (62.6 KB); **6.44 ms** preparado (238.0 KB); 39.19 ms estándar | 31.28 ms | SYMBEX **1.44×**; **2.32×** preparado; estándar: ESP-DL 2.6× más rápido |
+| ResNet-8, totalmente binaria | ESP32 | 692.71 ms | **44.94 ms** vertical compacto | 120.14 ms | SYMBEX **15.4×** |
+| *ResNet-8, mixta* | ESP32-S3 | 14.94 ms | 9.69 ms vertical; 6.01 ms preparado | 31.28 ms | SYMBEX 1.54×; 2.49× preparado |
 | FOMO persona | ESP32-S3 | 60.35 ms (214 KB) | **49.45 ms** vertical (206 KB) | 126.58 ms | SYMBEX **1.22×** |
 | FOMO persona | ESP32 | no cabe | **226.32 ms** | no cabe | solo corre SYMBEX |
 | MLP 784-128-512-10 | ESP32-S3 | 11.33 ms | **0.279 ms** estándar | 11.45 ms | SYMBEX **41×** |
 | MLP 784-128-512-10, pesos en RAM | ESP32-S3 | **0.251 ms** (173 KB) | 0.273 ms estándar (32 KB); 0.153 ms vertical denso (experimento) | 0.375 ms | ESP-DL 1.09× más rápido que estándar; el experimento 1.64× más rápido que ESP-DL |
 | MLP 784-128-512-10 | ESP32 | 26.28 ms | **3.41 ms** | 31.10 ms | SYMBEX **7.7×** |
-| Reconocimiento de actividad, 4 redes | ESP32-S3 | 1.69-3.13 ms | **0.33-1.61 ms** vertical | 0.66-7.04 ms | SYMBEX **1.75-5.1×** |
+| Reconocimiento de actividad, 4 redes | ESP32-S3 | 1.69-3.13 ms | **0.34-1.69 ms** vertical | 0.66-7.04 ms | SYMBEX **1.7-4.9×** |
 | Reconocimiento de actividad, 4 redes | ESP32 | 2.89-113.58 ms | **0.55-8.43 ms** | 1.33-18.38 ms | SYMBEX **5.2-13.6×** |
-| Latidos de ECG, 3 redes | ESP32-S3 | 1.81-7.81 ms | **0.85-4.07 ms** vertical | 3.09-21.45 ms | SYMBEX **1.12-4.1×** |
+| Latidos de ECG, 3 redes | ESP32-S3 | 1.81-7.81 ms | **0.88-4.09 ms** vertical | 3.09-21.45 ms | SYMBEX **1.12-4.0×** |
 | Latidos de ECG, 3 redes | ESP32 | 26.67-402.17 ms | **3.14-23.81 ms** | 4.63-53.03 ms | SYMBEX **8.5-16.9×** |
 
 ESP-DL es el INT8 más rápido en el S3 (2.1× más rápido que TFLite Micro en ResNet-8, 2.1× en FOMO) y el más lento en el ESP32 clásico, donde sus kernels no tienen SIMD para usar. La precisión de sus modelos es la de INT8 (ResNet-8 86.52 %, FOMO F1 30.11 ± 0.28 %). Así que los números principales comparan SYMBEX con el camino INT8 que casi todos despliegan, y esta tabla con el INT8 más rápido que encontramos: en el S3 SYMBEX necesita su motor vertical para superarlo (su motor estándar no lo hace), y con los pesos del MLP en RAM ESP-DL sigue siendo 1.09× más rápido que el motor estándar.
@@ -109,7 +113,7 @@ Los pesos y las activaciones binarios cuestan precisión. Cuánto depende de la 
 | Latidos de ECG, precisión balanceada en pacientes no vistos, 3 redes | 67.0-75.0 % | 70.9-72.4 % | empate dentro de una desviación estándar (4-11 puntos) |
 | Dígitos en un Arduino Uno (entrada de 1 bit) | 94.5 ± 1.3 % | FP32 en la misma entrada: 94.4 % | binarizar la red no cuesta nada |
 | MLP, Fashion-MNIST (784-128-512-10) | 87.51 ± 0.18 % | 89.97 ± 0.04 % (QAT); 88.60 % (TFLite, post-entrenamiento) | −1.1 a −2.5 puntos |
-| ResNet-8, CIFAR-10 | 76.68 ± 0.34 % (receta actual ¹) | 86.97 % (MLPerf Tiny) | alrededor de −10 puntos |
+| ResNet-8, CIFAR-10 | 71.28 ± 0.81 % totalmente binaria; mixta ¹ 76.68 ± 0.34 % | 86.97 % (MLPerf Tiny) | −15.7 puntos (mixta −10.3) |
 | Reconocimiento de actividad, 4 redes | 32.7-58.8 % | 56.1-67.9 % (TFLite) | alrededor de −9 puntos en las tres redes grandes, −23 en la más pequeña |
 
 La detección, los latidos de ECG y las tareas pequeñas con una entrada binaria binarizan bien. Las clases que solo difieren en detalles finos, como las diez de CIFAR-10, pierden más. Con una entrada de un byte, como un acelerómetro, una primera capa int8 cuesta aproximadamente lo mismo que una binaria y es más precisa en las redes pequeñas (ver el benchmark 1D).
@@ -123,11 +127,11 @@ Cada benchmark tiene una carpeta `reference/` con un modelo listo (semilla 42), 
 [`benchmarks/conv2d/cnn_cifar_resnet8`](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md)
 
 - La arquitectura es la misma que la ResNet-8 INT8 oficial de MLPerf Tiny, medido con TFLite Micro en las mismas placas.
-- **Precisión:** 76.68 ± 0.34 % con la receta actual (primera capa int8 + Bop + clasificador int8 con pooling, el resto binario; en el CDT) contra 86.97 % para el modelo INT8 de MLPerf: SYMBEX paga unos 10 puntos.
-- **ESP32-S3:** motor vertical 9.69 ms con 54.2 KB de RAM, 3.2× más rápido que TFLite Micro (31.28 ms) y 1.54× más rápido que ESP-DL (14.94 ms); modo preparado 6.01 ms (5.2× / 2.49×, 216.9 KB). El motor estándar (32.33 ms, 15.2 KB de RAM) empata con TFLite Micro.
-- **ESP32:** motor vertical compacto 48.61 ms, 2.47× más rápido que TFLite Micro (120.14 ms) y 14.3× más rápido que ESP-DL.
-- **Pico 2:** M33 67.77 ms (motor vertical preparado 59.12 ms) contra 453.0 ms de CMSIS-NN; Hazard3 57.93 ms contra 5702 ms de los kernels de referencia.
-- **Memoria:** 29.0 KB de pesos contra 96.2 KB.
+- **Precisión:** la red totalmente binaria alcanza 71.28 ± 0.81 % contra 86.97 % del modelo INT8 de MLPerf: 15.7 puntos. La red mixta (primera capa int8 + Bop + clasificador int8 con pooling, el resto binario; en el CDT) alcanza 76.68 ± 0.34 %, 10.3 puntos por debajo.
+- **ESP32-S3 (totalmente binaria):** motor vertical 10.36 ms con 62.6 KB de RAM, 3.0× más rápido que TFLite Micro (31.28 ms) y 1.44× más rápido que ESP-DL (14.94 ms); modo preparado 6.44 ms (4.9× / 2.32×, 238.0 KB). El motor estándar (39.19 ms, 14.8 KB de RAM) es más lento que TFLite Micro (0.80×). Mixta: vertical 9.69 ms, preparado 6.01 ms.
+- **ESP32 (totalmente binaria):** motor vertical compacto 44.94 ms, 2.67× más rápido que TFLite Micro (120.14 ms) y 15.4× más rápido que ESP-DL. Mixta: 48.61 ms.
+- **Pico 2 (totalmente binaria):** M33 74.49 ms contra 453.0 ms de CMSIS-NN (6.1×); Hazard3 56.08 ms contra 5702 ms de los kernels de referencia. Mixta: M33 67.77 ms, Hazard3 57.93 ms.
+- **Memoria:** 24.3 KB de pesos totalmente binaria (29.0 KB mixta) contra 96.2 KB.
 - **Exacto:** 100 % igual a la simulación entera en cada placa, cada semilla y cada motor.
 - Listo para usar en [`reference/`](../../benchmarks/conv2d/cnn_cifar_resnet8/reference/README.md).
 
@@ -166,7 +170,7 @@ Cada benchmark tiene una carpeta `reference/` con un modelo listo (semilla 42), 
 [`benchmarks/conv1d/har_ultracompact`](../../benchmarks/conv1d/har_ultracompact/README.md)
 
 - **Contra ultracompactBNN** (Daghero et al. 2021), en su propio entorno: su procesador (RI5CY en GVSoC), sus cuatro redes y su código sin cambios. SYMBEX necesita **1.07-1.37× menos instrucciones**, y ambos son exactos.
-- **Contra TFLite INT8** en las placas: 1.8-2.4× más rápido en el ESP32, 2.0-4.7× en el ESP32-S3 (motor vertical, que también supera a ESP-DL), 3.3-7.9× en el Cortex-M33 del Pico 2, con 6.5-10× menos flash.
+- **Contra TFLite INT8** en las placas: 1.8-2.4× más rápido en el ESP32, 1.9-4.6× en el ESP32-S3 (motor vertical, que también supera a ESP-DL), 3.3-7.9× en el Cortex-M33 del Pico 2, con 6.5-10× menos flash.
 - **Precisión:** INT8 es más preciso: alrededor de 9 puntos en las tres redes grandes, 23 en la más pequeña.
 - **Dónde deja de pagar ser completamente binario (una hipótesis de trabajo):** con una entrada de 8 bits, una primera capa int8 cuesta aproximadamente lo mismo que la binaria y es más precisa en las dos redes pequeñas.
 
@@ -180,7 +184,7 @@ Cada benchmark tiene una carpeta `reference/` con un modelo listo (semilla 42), 
 - **La receta fue elegida por validación cruzada por paciente** dentro de los pacientes de entrenamiento: tres canales de ritmo (RR)
   ayudan a ambos métodos, la aumentación de datos ayuda a INT8 y perjudica a binaria, por lo que ninguno la usa. También se informa un segundo punto de operación con
   menos falsas alarmas.
-- **Más rápido y más pequeño en cuatro núcleos, exacto en todos:** 3.6-5.3× en el ESP32-S3 (motor vertical, que también
+- **Más rápido y más pequeño en cuatro núcleos, exacto en todos:** 3.5-5.2× en el ESP32-S3 (motor vertical, que también
   supera al ESP-DL), 1.5-2.2× en el ESP32, 2.0-3.0× en el Cortex-M33 del Pico 2 contra CMSIS-NN; 1.3-10.1 KB de modelo
   contra 11.4-68.6 KB; cada chip ejecuta 100 % igual a la simulación entera.
 - **No es un resultado clínico:** las clases raras se basan en muy pocos pacientes (75 % de los latidos S de test provienen de un
@@ -192,21 +196,21 @@ Las tablas principales de cada benchmark, medidas en los chips con un solo núcl
 
 ### Clasificación de imágenes: ResNet-8 ([`benchmarks/conv2d/cnn_cifar_resnet8`](../../benchmarks/conv2d/cnn_cifar_resnet8/))
 
-CIFAR-10, contra la ResNet-8 INT8 oficial de MLPerf Tiny, pesos en flash, diciembre de 2026. SYMBEX es la receta actual (int8 en la primera capa, Bop, clasificador int8 con pooling, todas las demás capas binarias; 3 semillas de entrenamiento, solo etiquetas).
+CIFAR-10, contra la ResNet-8 INT8 oficial de MLPerf Tiny, pesos en flash, 3 semillas de entrenamiento, solo etiquetas. La red totalmente binaria (entrada en termómetro, todas las capas binarias) es la línea base; la red mixta (int8 en la primera capa, Bop, clasificador int8 con pooling, todas las demás capas binarias) es la receta actual y tiene su propia columna. TFLite Micro y ESP-DL: diciembre de 2026. SYMBEX totalmente binaria: S3 y Pico 2 en noviembre de 2026 (semilla 42 comprobada de nuevo el 15 de diciembre, dentro del 3 %), ESP32 el 15 de diciembre; mixta: diciembre de 2026.
 
-| | **SYMBEX** | MLPerf Tiny INT8 (TFLite Micro) | ESP-DL INT8 |
-|---|---|---|---|
-| Precisión | 76.68 ± 0.34 % | 86.97 % | 86.52 % |
-| ESP32-S3, motor vertical | **9.69 ms (3.2× más rápido)**; preparado 6.01 ms (5.2×) | 31.28 ms | 14.94 ms |
-| ESP32-S3, motor estándar | 32.33 ms (empate) | 31.28 ms | |
-| ESP32, motor vertical compacto | **48.61 ms (2.47× más rápido)**; estándar 62.55 ms | 120.14 ms | 692.71 ms |
-| Raspberry Pi Pico 2, Cortex-M33 | **67.77 ms (6.7× más rápido)**; vertical preparado 59.12 ms | 453.0 ms (CMSIS-NN, noviembre) | |
-| Raspberry Pi Pico 2, Hazard3 RISC-V | **57.93 ms** | 5702 ms (kernels de referencia, los únicos que tiene TFLite Micro para él) | |
-| Pesos | **29.0 KB** | 96.2 KB | 92.0 KB |
-| RAM, ESP32-S3 | **15.2 KB** estándar; 54.2 KB vertical | 102.2 KB | 70.6 KB |
-| Mismo resultado que su referencia de PC | **100 %** | 98.1 % | 100 % (400 imágenes) |
+| | **SYMBEX totalmente binaria** | *SYMBEX mixta* | MLPerf Tiny INT8 (TFLite Micro) | ESP-DL INT8 |
+|---|---|---|---|---|
+| Precisión | 71.28 ± 0.81 % | 76.68 ± 0.34 % | 86.97 % | 86.52 % |
+| ESP32-S3, motor vertical | **10.36 ms (3.0× más rápido)**; preparado 6.44 ms (4.9×) | 9.69 ms (3.2×); preparado 6.01 ms (5.2×) | 31.28 ms | 14.94 ms |
+| ESP32-S3, motor estándar | 39.19 ms (0.80×, TFLite más rápido) | 32.33 ms (empate) | 31.28 ms | |
+| ESP32, motor vertical compacto | **44.94 ms (2.67× más rápido)**; estándar 63.25 ms | 48.61 ms (2.47×); estándar 62.55 ms | 120.14 ms | 692.71 ms |
+| Raspberry Pi Pico 2, Cortex-M33 | **74.49 ms (6.1× más rápido)** | 67.77 ms (6.7×); vertical preparado 59.12 ms | 453.0 ms (CMSIS-NN, noviembre) | |
+| Raspberry Pi Pico 2, Hazard3 RISC-V | **56.08 ms** | 57.93 ms | 5702 ms (kernels de referencia, los únicos que tiene TFLite Micro para él) | |
+| Pesos | **24.3 KB** | 29.0 KB | 96.2 KB | 92.0 KB |
+| RAM, ESP32-S3 | **14.8 KB** estándar; 62.6 KB vertical | 15.2 KB estándar; 54.2 KB vertical | 102.2 KB | 70.6 KB |
+| Mismo resultado que su referencia de PC | **100 %** | **100 %** | 98.1 % | 100 % (400 imágenes) |
 
-**La receta completamente binaria** (entrada termómetro, todas las capas binarias) alcanzó 71.28 ± 0.81 %; con la red dimensionada para binario (16-32-128, bloques 1-1-2) 73.10 ± 0.23 % a la misma velocidad, y 74.45 ± 0.23 % con 16-64-128. Esas redes se midieron en los chips en octubre-noviembre de 2026 contra el TFLite Micro anterior y se describen en [el benchmark](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md#earlier-results-october-november-2026); la receta actual las reemplazó.
+La red mixta gana 5.4 puntos por 4.7 KB más de flash, y es un poco más rápida en el S3 y el M33 (su primera capa int8 usa PIE / DSP) y un poco más lenta en Hazard3 y en el modo compacto del ESP32 clásico. Dimensionada para binario (16-32-128, bloques 1-1-2), la red totalmente binaria alcanzó 73.10 ± 0.23 % a la misma velocidad, y 74.45 ± 0.23 % con 16-64-128; se midieron en octubre-noviembre de 2026 contra el TFLite Micro anterior ([el benchmark](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md#earlier-results-october-november-2026)).
 
 ### Detección de personas: FOMO, binario contra el mismo detector en INT8 ([`benchmarks/conv2d/fomo_voc_person`](../../benchmarks/conv2d/fomo_voc_person/))
 
@@ -251,7 +255,7 @@ ultracompactBNN), 3 semillas:
 - **Con su propia librería binaria, en su propio entorno simulado RISC-V (GVSoC):** SYMBEX necesita **1.07-1.37×
   menos instrucciones** en las cuatro redes, también con sus propios pesos entrenados.
 - **Con INT8 TFLite Micro, mismas arquitecturas, pesos en flash:** **1.8-2.4× más rápido** en el ESP32,
-  **2.0-4.7× más rápido** en el ESP32-S3 (motor vertical) y **3.3-7.9× más rápido** en el Cortex-M33 del Pico 2, con
+  **1.9-4.6× más rápido** en el ESP32-S3 (motor vertical, totalmente binario) y **3.3-7.9× más rápido** en el Cortex-M33 del Pico 2, con
   2-11× menos RAM (motor estándar) y 6.5-10× menos flash. INT8 es más preciso en estas pequeñas redes (alrededor de 9
   puntos en las grandes).
 - **Donde deja de ser rentable ser completamente binario (una hipótesis de trabajo):** con una entrada de 8 bits como el
@@ -295,18 +299,19 @@ contra int8 (multiplicación-acumulación).
 ## Energía por inferencia
 
 > [!NOTE]
-> Estas mediciones de energía se realizaron entre el 14 y 15 de noviembre de 2026, con TFLite Micro en ESP-NN antes de la versión 1.6.0 y los motores SYMBEX de ese mes. TFLite Micro es mucho más rápido ahora (ResNet-8 en el ESP32 clásico: 717.8 → 120.1 ms; las redes 1D en el ESP32 son 3-8 veces más rápidas), por lo que la energía por inferencia INT8 es menor en aproximadamente la misma proporción y las proporciones de "menos energía" a continuación son más grandes de lo que serían hoy. Se mantienen como el registro de lo que se midió; una nueva medición con las librerías actuales es trabajo futuro.
+> **Mediciones preliminares.** La energía se midió y los datos están abajo, pero están incompletos: el único medidor disponible fue un medidor USB leído a ojo en miliamperios-hora enteros, una ejecución por red, sin Pico 2. Una medición de energía adecuada necesita un medidor que el PC pueda leer. Estas mediciones de energía se realizaron entre el 14 y 15 de noviembre de 2026, con TFLite Micro en ESP-NN antes de la versión 1.6.0 y los motores SYMBEX de ese mes. TFLite Micro es mucho más rápido ahora (ResNet-8 en el ESP32 clásico: 717.8 → 120.1 ms; las redes 1D en el ESP32 son 3-8 veces más rápidas), por lo que la energía por inferencia INT8 es menor en aproximadamente la misma proporción y las proporciones de "menos energía" a continuación son más grandes de lo que serían hoy. Se mantienen como el registro de lo que se midió; una nueva medición con las librerías actuales es trabajo futuro.
 
 Un medidor de energía USB entre el PC y la placa, leído a ojo en mAh enteros, mientras la placa repite una inferencia durante 10 minutos; una ejecución por red y método (semilla 42, pesos en flash), la placa inactiva se midió de la misma manera. Rangos: cada lectura puede variar 1 mAh en el sentido desfavorable. INT8 es TFLite Micro (el modelo de MLPerf Tiny para ResNet-8). Detalles por benchmark: [ResNet-8](../../benchmarks/conv2d/cnn_cifar_resnet8/ENERGY.md), [MLP](../../benchmarks/mlp/mlp_fashion/ENERGY.md), [HAR](../../benchmarks/conv1d/har_ultracompact/ENERGY.md), [ECG](../../benchmarks/conv1d/ecg_mitbih/ENERGY.md), [FOMO](../../benchmarks/conv2d/fomo_voc_person/ENERGY.md).
 
 | Benchmark | ESP32: SYMBEX / INT8 mJ | Menos energía | Más rápido | ESP32-S3: SYMBEX / INT8 mJ | Menos energía | Más rápido |
 |---|---|---|---|---|---|---|
-| ResNet-8 (stem int8 + Bop + clasificador con pooling) | 22.2 / 296 (vertical compacto) | **13.3×** (10.9-16.5) | 14.7× | 7.2 / 47.7 (vertical, 14 nov); 4.5 (preparado, 217 KB de RAM, 15 nov) | **6.6×** (6.1-7.1); **10.5×** (9.8-11.3) | 5.5×; 8.7× |
-| MLP 784-128-512-10 | 0.91 / 10.3 | **11.3×** (9.5-13.4) | 13.4× | 0.32 / 8.2 | **25.4×** (23.3-27.6) | 28.5× |
-| HAR max, primera capa int8 | 5.5 / 47.7 | **8.7×** (7.5-10.1) | 8.7× | 3.0 / 5.4 | **1.83×** (1.69-1.98) | 1.77× |
-| ECG red m | 5.0 / 40.1 | **8.0×** (6.9-9.2) | 8.1× | 4.7 / 6.6 | **1.42×** (1.32-1.53) | 1.08× |
-| FOMO persona | 96 / no cabe | — | — | 97 / 193 | **1.99×** (1.83-2.16) | 1.96× |
+| ResNet-8, *mixta* (stem int8 + Bop + clasificador con pooling) | 22.2 / 296 (vertical compacto) | **13.3×** (10.9-16.5) | 14.7× | 7.2 / 47.7 (vertical, 14 nov); 4.5 (preparado, 217 KB de RAM, 15 nov) | **6.6×** (6.1-7.1); **10.5×** (9.8-11.3) | 5.5×; 8.7× |
+| MLP 784-128-512-10, totalmente binaria, motor estándar | 0.91 / 10.3 | **11.3×** (9.5-13.4) | 13.4× | 0.32 / 8.2 | **25.4×** (23.3-27.6) | 28.5× |
+| HAR max, *mixta* (primera capa int8), motor estándar | 5.5 / 47.7 | **8.7×** (7.5-10.1) | 8.7× | 3.0 / 5.4 | **1.83×** (1.69-1.98) | 1.77× |
+| ECG red m, totalmente binaria, motor estándar | 5.0 / 40.1 | **8.0×** (6.9-9.2) | 8.1× | 4.7 / 6.6 | **1.42×** (1.32-1.53) | 1.08× |
+| FOMO persona, totalmente binaria, motor estándar | 96 / no cabe | — | — | 97 / 193 | **1.99×** (1.83-2.16) | 1.96× |
 
+- Dos filas son redes mixtas, tal como se midieron en noviembre. La ResNet-8 totalmente binaria no se midió en energía; la red HAR max con primera capa int8 corre a la velocidad de la totalmente binaria en ambos ESP32 (dentro de un 2 %), así que su fila queda cerca de la red totalmente binaria.
 - "Más rápido" se mide durante la ejecución de energía en sí misma (semilla 42), por lo que puede diferir un poco de las tablas de latencia de 3 semillas: ECG m en el S3 es 1.08× aquí contra 1.13× sobre 3 semillas.
 - La ganancia de energía sigue la ganancia de velocidad: la placa consume aproximadamente la misma potencia con cualquiera de los modelos (ESP32: 0.33-0.46 W en cada ejecución; S3: 0.69-0.99 W). Las diferencias de potencia en el S3 van en ambas direcciones: TFLite consumió más en ResNet-8 (0.92 contra 0.77 W) y ECG (0.99 contra 0.75 W), lo mismo en HAR y FOMO, menos en MLP (0.69 contra 0.78 W). La causa no se midió.
 - En el S3, el motor vertical preparado (listas y umbrales precalculados, 217 KB de RAM) consume 1.51× menos energía por imagen que el motor vertical por defecto (1.39-1.64×) con 1.60× la velocidad: leer las tablas preparadas cuesta mucho menos que el trabajo que ahorran.
@@ -318,7 +323,7 @@ Un medidor de energía USB entre el PC y la placa, leído a ojo en mAh enteros, 
 ## Trabajo futuro
 
 - Energía nuevamente con las librerías actuales (TFLite Micro con ESP-NN 1.6.0, los motores SYMBEX actuales), también en el Pico 2; un medidor que el PC pueda leer, para números más precisos.
-- Los gráficos de esta página redibujados con los números de diciembre de 2026 (`tools/dev/docs_charts.py`).
+- El gráfico de precisión contra latencia del MLP redibujado con los números de bajos bits de diciembre de 2026.
 - El motor vertical denso (los 0.153 ms del MLP en el S3) movido a `lib_symbex`, por lo que el MLP también supera a ESP-DL con los pesos en RAM.
 - FP32 en el chip para FOMO (todavía no medido), y TFLite Micro en el Pico 2 para FOMO y Digits.
 - Un kernel de primera capa int8 para Hazard3: ahí la primera capa int8 todavía es un poco más lenta que el termómetro.
