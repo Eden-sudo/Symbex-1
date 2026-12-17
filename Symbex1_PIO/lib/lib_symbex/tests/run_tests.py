@@ -2036,7 +2036,7 @@ def test_dense_vertical(hal, n):
     exe = build("densev", """
 #include "layers/dense/symbex_dense_vertical.h"
 int main(void) { int n_in, n_out; static uint32_t x[80] __attribute__((aligned(16)));
-  static uint32_t w[300 * 64], planes[3 * 2041 * 4] __attribute__((aligned(16))), ep[3 * 12 * 4] __attribute__((aligned(16)));
+  static uint32_t w[300 * 64], planes[3 * 2049 * 4] __attribute__((aligned(16))), ep[3 * 12 * 4] __attribute__((aligned(16)));
   static int32_t cw[300], th[300], raw[300]; static uint32_t ref[16], out[16] __attribute__((aligned(16)));
   static uint32_t work[SYMBEX_DENSE_VERTICAL_WORDS(SYMBEX_DENSE_VERTICAL_MAX_IN)] __attribute__((aligned(16)));
   while (fread(&n_in, 4, 1, stdin) == 1 && fread(&n_out, 4, 1, stdin) == 1) {
