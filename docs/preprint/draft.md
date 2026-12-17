@@ -12,7 +12,7 @@ against the INT8 toolchain.
 **Authors.** Carlos Duarte, Obed Gonzales, Abrahan Aparicio. Universidad Latina de Panamá, Licenciatura en Mecatrónica.
 `[order and contribution lines: to be decided]`
 
-**Last updated.** December 16, 2026.
+**Last updated.** December 17, 2026.
 
 **Abstract.** Microcontrollers run neural networks mostly in INT8, through TensorFlow Lite Micro. Binary networks
 promise eight times smaller weights and multiply-free arithmetic but are rarely measured against that toolchain on
@@ -152,7 +152,7 @@ takes a PyTorch model, the data and the limits of a microcontroller, trains the 
 writes a C header for the engine and checks that header bit by bit, on the PC and, when a board is connected, on the
 chip. We call a model *bit-exact* when its C, on the PC and on the chip, gives the same output as its integer
 simulation on every input checked. **benchmarks/** holds the comparisons against the official INT8 toolchain on the same chips, one folder per task,
-all following the same standard (section 2.2).
+all following the same standard (section 2.2). Figure 1 shows the chain.
 
 *Figure 1. The chain. Each arrow is a stage of the CDT; the two checks at the bottom must give the same class as the
 integer simulation on 100 % of the inputs; the CDT reports any mismatch (it does not stop the export), and every
@@ -380,7 +380,8 @@ Cortex-M33, measured on the mixed network, 66.9 / 61.0 / 59.1 ms (default / comp
 Sizing the fully binary network for binary rather than copying the INT8 shape gave 73.10 ± 0.23 % (16-32-128
 channels, 1-1-2 blocks) at the same speed and 74.45 ± 0.23 % (16-64-128); those shapes were ranked on one seed
 (section 2.2), so they are reported as a ranking. They were measured on the chips in October-November 2026, against
-the earlier TFLite Micro, and the benchmark README keeps them.
+the earlier TFLite Micro, and the benchmark README keeps them. Figure 2 puts every ResNet-8 on one
+accuracy-latency plane per chip.
 
 ![ResNet-8 accuracy against latency](../assets/pareto_resnet8.svg)
 
@@ -522,6 +523,8 @@ reason, not measured: a convolution re-reads one layer's weights at every time s
 | CIFAR-10 ResNet-8 (reference: the MLPerf Tiny model) | 71.28 ± 0.81 % (mixed: 76.68 ± 0.34 %) | 86.97 % | 15.7 points (10.3 mixed) |
 | Activity recognition, 4 networks | 32.7-58.8 % | 56.1-67.9 % | 9.0-23.4 points |
 
+Figure 3 puts this cost next to the speed-up on each chip.
+
 ![Accuracy cost against speed-up](../assets/cost.svg)
 
 *Figure 3. The accuracy cost of going binary (INT8 minus binary, test, fully binary networks) against the speed-up
@@ -575,7 +578,7 @@ in flash (41× on the S3, 6.9× on the M33), which is a memory effect: the binar
 INT8 ones do not. With both in RAM the S3 gap is 1.20× and ESP-DL is 1.09× faster than the standard engine (the dense
 vertical engine is 1.60× faster than ESP-DL); the large ECG network shows the same effect on the M33 (12.6× in
 flash, 3.0× with both in RAM). A sub-byte INT4 / INT2 model does not recover that, because the kernels unpack it to
-int8 before multiplying.
+int8 before multiplying. Figure 4 shows the speed-up per benchmark.
 
 ![Speed-up per benchmark](../assets/speedup.svg)
 
@@ -590,7 +593,7 @@ also measured with it on the other cores (weights in flash, 3 seeds, every run e
 
 | Network | ESP32-S3 | ESP32 | Pico 2 Cortex-M33 | Pico 2 Hazard3 |
 |---|---|---|---|---|
-| ResNet-8 (2D) | 5.36× (prepared) | 1.29× (compact) | 1.15× (prepared) | 0.92× (prepared) |
+| ResNet-8 (2D) | 5.38× (prepared) | 1.29× (compact) | 1.15× (prepared) | 0.92× (prepared) |
 | MLP (dense) | 1.77× | 1.23× | 1.34× | 1.28× |
 | HAR (1D) | 1.16-2.13× | 0.92-1.19× | 0.92-1.11× | 0.61-0.85× |
 | ECG (1D) | 1.92-2.55× | 0.92-1.06× | 0.84-0.94× | 0.46-0.75× |
@@ -609,7 +612,7 @@ standard engine: ResNet-8 14.8 KB against 102.2 KB on the S3, FOMO 79 against 22
 The exceptions are the optional 64 KB bit-count table, which the classic ESP32 and the Cortex-M33 use for speed
 (ResNet-8 79 KB there, against TFLite's 75.1 KB on the ESP32), and the vertical engine, which trades RAM for speed
 (62.6-238.0 KB on the fully binary ResNet-8, 206 KB on FOMO). FOMO is the clearest case: the INT8 detector's arena does not fit the
-classic ESP32 and the binary one runs there.
+classic ESP32 and the binary one runs there. Figure 5 compares the flash of each model.
 
 ![Flash per model](../assets/flash.svg)
 

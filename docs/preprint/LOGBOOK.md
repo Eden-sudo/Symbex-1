@@ -72,6 +72,8 @@ Newest at the bottom of each list.
 | 63 | Intro, §3.1 MLP, §3.2, §4 | dense vertical "an experiment, not yet in the library", 0.153 ms; in future work | in lib_symbex (symbex_dense_vertical, 960d27e); December 16, 3 seeds, exact: S3 0.157 ms flash and RAM (1.60× ESP-DL RAM, 2.1× TFLite RAM); ESP32 / M33 / Hazard3 flash 1.23 / 1.34 / 1.28×, RAM 1.03-1.06× (chip_kernels/results/dense_vertical_whole_fashion/); dropped from future work | this commit |
 | 64 | Abstract | ~268 words (limit 250, to confirm with the venue) | 247 words: shorter sentences, same numbers | this commit |
 | 65 | §3.2 | engine choice shown only for the S3 (and ResNet-8 off it) | "Which engine on which chip": vertical / standard for ResNet-8, MLP, HAR, ECG on S3, ESP32, M33, Hazard3 (PR #232, 252 new 1D runs, exact) | this commit |
+| 66 | §3.2 table, vertical.md (EN / ES) | ResNet-8 S3 vertical vs standard 5.36× (November prepared 6.03 ms) | 5.38× (December prepared 6.01 ms, the §3.1 table) | this commit |
+| 67 | §2.1, §3.1, §3.2 | Figures 1-5 had captions but no mention in the text (the November text named Figures 2 and 4; the December rewrite dropped them) | one sentence per figure where it is discussed | this commit |
 
 ## Open
 
