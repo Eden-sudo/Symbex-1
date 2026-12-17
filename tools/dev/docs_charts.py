@@ -13,7 +13,9 @@ Charts:
                 ESP32-S3 the conv networks use the vertical engine (the S3's own: its 128-bit logic), the standard
                 engine as an extra row for ResNet-8; ResNet-8 is the fully binary network (thermometer input, every
                 layer binary: the baseline of the docs), on the classic ESP32 with the vertical engine's compact mode;
-                the ECG row is its large 1D network (the benchmark's other two are in its README). December 2026
+                the ECG row is its large 1D network (the benchmark's other two are in its README), the activity
+                recognition row Daghero's largest network `max` (the other three in its README), each on the
+                faster engine of its chip (vertical on the S3, standard on the ESP32). December 2026
                 files (TFLite Micro with ESP-NN 1.6.0), except the fully binary ResNet-8 on the S3 (November 2026,
                 seed 42 checked again on December 15 within 3 %, results/studies/w1_dec15_check.json)
   flash.svg     flash used by each model, SYMBEX vs. INT8 (the whole model: weights, thresholds, scales)
@@ -23,8 +25,7 @@ Charts:
   pareto_resnet8.svg  accuracy against latency, ResNet-8 on CIFAR-10, ESP32-S3 and ESP32, weights in flash: the
                 official MLPerf Tiny INT8 model (TFLite Micro) and the fully binary ResNet-8s (test accuracy, 3 seeds)
   cost.svg      the accuracy binary costs (INT8 minus SYMBEX, points of each task's metric on its test set) against the
-                speed-up of speedup.svg, one line per benchmark from the ESP32 to the ESP32-S3 (activity recognition
-                is left out: its SYMBEX chip times are kept in runs/, not in results/)
+                speed-up of speedup.svg, one line per benchmark from the ESP32 to the ESP32-S3
 Each one also as <name>_dark.svg, for GitHub's dark theme (the pages pick one with <picture>).
 """
 import json
@@ -95,6 +96,17 @@ SOURCES.update({
     "ecg_train": [f"{ECG}/pc/l_binary_e100_s{s}_rr/train.json" for s in ECG_SEEDS],
     "ecg_pc_int8": [f"{ECG}/pc/tflite_pc_l_s{s}_rr.json" for s in ECG_SEEDS],
     "fomo_pc_int8": [f"{FOMO}/pc/tflite_pc_c32-32-128_b1-2-2_w40_e100_s{s}_pt.json" for s in (42, 43, 44)],
+})
+# activity recognition (UniMiB-SHAR), Daghero's largest network `max`, fully binary: S3 on the vertical 1D engine,
+# the classic ESP32 on the standard one (the faster engine of each chip, docs/en/vertical.md)
+HAR = "conv1d/har_ultracompact/results"
+SOURCES.update({
+    "har_s3": [f"{HAR}/s3/max_binary_e100_s{s}/chip_s3_swar_flash_mask_vertical_v1d.json" for s in ECG_SEEDS],
+    "har_s3_int8": [f"{HAR}/s3/tflite_s3_max_s{s}_espnn160.json" for s in ECG_SEEDS],
+    "har_esp32": [f"{HAR}/esp32/max_binary_e100_s{s}/chip_esp32_swar_flash_mask_mac16.json" for s in ECG_SEEDS],
+    "har_esp32_int8": [f"{HAR}/esp32/tflite_esp32_max_s{s}_espnn160.json" for s in ECG_SEEDS],
+    "har_train": [f"{HAR}/pc/max_binary_e100_s{s}/train.json" for s in ECG_SEEDS],
+    "har_pc_int8": [f"{HAR}/pc/tflite_pc_max_s{s}.json" for s in ECG_SEEDS],
 })
 
 # Colors: the first four slots of a color-blind-checked categorical palette, stepped for each theme (SYMBEX, INT8,
@@ -168,6 +180,10 @@ def speedup_rows():
          ["ecg_s3", "ecg_s3_int8"]),
         ("ECG beats, large 1D net · ESP32", files_mean("ecg_esp32", "median_ms"),
          files_mean("ecg_esp32_int8", "median_ms"), ["ecg_esp32", "ecg_esp32_int8"]),
+        ("Activity, largest 1D net · ESP32-S3", files_mean("har_s3", "median_ms"),
+         files_mean("har_s3_int8", "median_ms"), ["har_s3", "har_s3_int8"]),
+        ("Activity, largest 1D net · ESP32", files_mean("har_esp32", "median_ms"),
+         files_mean("har_esp32_int8", "median_ms"), ["har_esp32", "har_esp32_int8"]),
     ]
 
 
@@ -181,6 +197,8 @@ def flash_rows():
          ["fomo_s3", "fomo_s3_int8"]),
         ("ECG beats, large 1D network", files_mean("ecg_s3", "model_flash") / 1024, files_mean("ecg_s3_int8", "model_kb"),
          ["ecg_s3", "ecg_s3_int8"]),
+        ("Activity, largest 1D network", files_mean("har_s3", "model_flash") / 1024,
+         files_mean("har_s3_int8", "model_kb"), ["har_s3", "har_s3_int8"]),
     ]
 
 
@@ -201,6 +219,8 @@ def cost_rows(speed):
          chips("FOMO person"), ["fomo_pc_int8", "fomo_s3"]),
         ("ECG beats, large 1D net", "balanced accuracy", files_mean("ecg_pc_int8", "test.balanced"),
          files_mean("ecg_train", "test.balanced"), chips("ECG beats, large 1D net"), ["ecg_pc_int8", "ecg_train"]),
+        ("Activity, largest 1D net", "accuracy", files_mean("har_pc_int8", "test"), files_mean("har_train", "test"),
+         chips("Activity, largest 1D net"), ["har_pc_int8", "har_train"]),
     ]
 
 
