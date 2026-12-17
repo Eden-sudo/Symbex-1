@@ -259,6 +259,33 @@ semilla 42, 1000 imágenes, cada una 100 % igual a la simulación (una semilla: 
   200 KB). Diciembre 2026 (3 semillas): compacto 48.61 ± 0.10 ms, 2.47× más rápido que TFLite Micro con ESP-NN 1.6.0
   (120.14 ms) y 14.3× más rápido que ESP-DL (692.71 ms). El modo preparado no cabe en su RAM de datos.
 
+## Qué motor en qué chip (16 dic 2026)
+
+Cada tipo de red, cada núcleo, pesos en flash, 3 semillas, cada ejecución 100 % igual a la simulación. El número es la
+mejora del motor vertical sobre el estándar (tiempo estándar / tiempo vertical; por debajo de 1× el vertical es más
+lento). ResNet-8: la receta más precisa (`int8stem_pool2`), el mejor modo vertical que cabe. MLP: Fashion
+784-128-512-10, motor vertical denso. HAR / ECG: el motor vertical 1D, rango entre las redes (HAR min / max10 / max5 /
+max, ECG s / m / l) y las dos primeras capas (1 bit o int8).
+
+| Red | ESP32-S3 | ESP32 | Pico 2 Cortex-M33 | Pico 2 Hazard3 |
+|---|---|---|---|---|
+| ResNet-8 (2D) | **5.36×** (prepared) | **1.29×** (compact) | **1.15×** (prepared) | 0.92× (prepared) |
+| MLP (densa) | **1.77×** | **1.23×** | **1.34×** | **1.28×** |
+| HAR (1D) | **1.16-2.13×** | 0.92-1.19× | 0.92-1.11× | 0.61-0.85× |
+| ECG (1D) | **1.92-2.55×** | 0.92-1.06× | 0.84-0.94× | 0.46-0.75× |
+
+- **El ESP32-S3** (registros PIE de 128 bits, sin popcount): el motor vertical gana en todas las redes.
+- **Hazard3** (popcount en una instrucción, `cpop`): el motor estándar gana en todas las convoluciones; solo la capa
+  densa gana, porque la forma vertical lee menos bytes de pesos de la flash.
+- **El ESP32 clásico y el Cortex-M33:** el vertical gana en ResNet-8 y en el MLP; en 1D gana como mucho 1.19× (redes
+  HAR max*) y pierde en ECG y HAR min.
+- Regla: vertical en el S3 y para capas densas; para convoluciones fuera del S3, vertical en redes 2D salvo en
+  Hazard3, estándar en redes 1D. En RAM la mejora densa fuera del S3 es solo del 3-6 %.
+- Datos: ResNet-8 arriba y en [Resultados](results.md); MLP
+  `benchmarks/experiments/chip_kernels/results/dense_vertical_whole_fashion/`; HAR / ECG fuera del S3
+  `benchmarks/experiments/chip_kernels/results/vertical1d_off_s3/` (252 ejecuciones, `summary.txt`); HAR / ECG en el S3
+  `benchmarks/conv1d/*/results/s3/` (`chip_s3_swar_flash_mask_v1d.json` frente a `..._vertical_v1d.json`).
+
 ## Coste
 
 - **RAM** (ResNet-8 completamente binaria, noviembre): el bloque de trabajo es de 58 KB (planos desplazados, mapas como planos, contadores), contra 14.8 KB para el motor estándar. Total de RAM medido en el chip: 62.6 KB. La receta actual necesita 54.2 KB (arena de TFLite Micro: 102.2 KB; ESP-DL: 70.6 KB).

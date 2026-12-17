@@ -267,6 +267,33 @@ seed 42, 1000 images, every one 100 % equal to the simulation (one seed: a ranki
   (120.14 ms) and 14.3× faster than ESP-DL (692.71 ms). The prepared mode does not fit its data
   RAM.
 
+## Which engine on which chip (Dec 16, 2026)
+
+Every network type, every core, weights in flash, 3 seeds, every run 100 % equal to the simulation. The number is the
+speed-up of the vertical engine over the standard one (standard time / vertical time; below 1× the vertical engine is
+slower). ResNet-8: the most accurate recipe (`int8stem_pool2`), best vertical mode that fits. MLP: Fashion
+784-128-512-10, dense vertical engine. HAR / ECG: the 1D vertical engine, range over the nets (HAR min / max10 / max5 /
+max, ECG s / m / l) and both first layers (1-bit or int8).
+
+| Network | ESP32-S3 | ESP32 | Pico 2 Cortex-M33 | Pico 2 Hazard3 |
+|---|---|---|---|---|
+| ResNet-8 (2D) | **5.36×** (prepared) | **1.29×** (compact) | **1.15×** (prepared) | 0.92× (prepared) |
+| MLP (dense) | **1.77×** | **1.23×** | **1.34×** | **1.28×** |
+| HAR (1D) | **1.16-2.13×** | 0.92-1.19× | 0.92-1.11× | 0.61-0.85× |
+| ECG (1D) | **1.92-2.55×** | 0.92-1.06× | 0.84-0.94× | 0.46-0.75× |
+
+- **The ESP32-S3** (128-bit PIE registers, no popcount): the vertical engine wins on every network.
+- **Hazard3** (one-instruction popcount, `cpop`): the standard engine wins on every convolution; only the dense layer
+  gains, because the vertical form reads fewer weight bytes from flash.
+- **The classic ESP32 and the Cortex-M33:** the vertical engine wins on ResNet-8 and the MLP; in 1D it gains at most
+  1.19× (HAR max* nets) and loses on ECG and HAR min.
+- Rule: vertical on the S3 and for dense layers; for convolutions off the S3, vertical on 2D nets except on Hazard3,
+  standard on 1D nets. In RAM the dense gain off the S3 is only 3-6 %.
+- Data: ResNet-8 above and in [Results](results.md); MLP
+  `benchmarks/experiments/chip_kernels/results/dense_vertical_whole_fashion/`; HAR / ECG off the S3
+  `benchmarks/experiments/chip_kernels/results/vertical1d_off_s3/` (252 runs, `summary.txt`); HAR / ECG on the S3
+  `benchmarks/conv1d/*/results/s3/` (`chip_s3_swar_flash_mask_v1d.json` vs `..._vertical_v1d.json`).
+
 ## Cost
 
 - **RAM** (fully binary ResNet-8, November): the work block is 58 KB (shifted planes, maps as planes, counters), against 14.8 KB for the
