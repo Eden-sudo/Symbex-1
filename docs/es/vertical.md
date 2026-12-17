@@ -269,7 +269,7 @@ max, ECG s / m / l) y las dos primeras capas (1 bit o int8).
 
 | Red | ESP32-S3 | ESP32 | Pico 2 Cortex-M33 | Pico 2 Hazard3 |
 |---|---|---|---|---|
-| ResNet-8 (2D) | **5.36×** (prepared) | **1.29×** (compact) | **1.15×** (prepared) | 0.92× (prepared) |
+| ResNet-8 (2D) | **5.38×** (prepared) | **1.29×** (compact) | **1.15×** (prepared) | 0.92× (prepared) |
 | MLP (densa) | **1.77×** | **1.23×** | **1.34×** | **1.28×** |
 | HAR (1D) | **1.16-2.13×** | 0.92-1.19× | 0.92-1.11× | 0.61-0.85× |
 | ECG (1D) | **1.92-2.55×** | 0.92-1.06× | 0.84-0.94× | 0.46-0.75× |
