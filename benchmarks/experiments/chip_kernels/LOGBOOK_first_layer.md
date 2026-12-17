@@ -529,3 +529,26 @@ JSONs: results/dense_vertical_whole_fashion/ (summary.txt = mean ± sd, n - 1).
 Reading: on the S3 the gain holds in flash and RAM (PIE). Off the S3 the gain is mostly in flash (the vertical layer
 reads fewer weight bytes: only the planes of the input bits that are 1); in RAM it is 3-6 %.
 Next: HAR / ECG (1D) vertical vs standard off the S3 (queue_1d.sh running), then the engine x network x chip table.
+
+## Vertical 1D engine off the S3: HAR and ECG on the ESP32 and both Pico 2 cores (Dec 16, 2026)
+
+Question: does the vertical 1D engine (`symbex_bool1d_conv_vertical`, built for the S3) also help on chips without
+wide SIMD? Same exported models as the S3 study (HAR: Daghero's min / max10 / max5 / max, ECG MIT-BIH: s / m / l with
+RR channels), first layer 1-bit (`binary`) or int8, weights in flash, seeds 42-44, `chip_test.py --weights flash
+--engine standard|vertical --no-int8`. 252 runs, exact 100 % (chip equal to the integer simulation, every input).
+Data: results/vertical1d_off_s3 (summary.py -> summary.txt / summary.json). Speed-up = standard / vertical, mean of
+3 seeds (range over the two first layers).
+
+| Net | ESP32 | Pico 2 M33 | Pico 2 Hazard3 |
+|---|---|---|---|
+| HAR min | 0.92-0.93x | 0.92-0.93x | 0.61-0.80x |
+| HAR max10 | 1.18-1.19x | 1.09-1.11x | 0.78-0.85x |
+| HAR max5 | 1.17-1.19x | 1.07-1.08x | 0.62-0.70x |
+| HAR max | 1.10-1.11x | 1.02x | 0.70-0.75x |
+| ECG s | 1.04-1.06x | 0.94x | 0.64-0.75x |
+| ECG m | 0.99x | 0.88-0.89x | 0.55-0.65x |
+| ECG l | 0.92-0.93x | 0.84-0.86x | 0.46-0.55x |
+
+Answer: off the S3 the vertical 1D engine gains little (at most 1.19x, ESP32, HAR max10 / max5) and loses on ECG and
+HAR min; Hazard3 (native popcount) always prefers the standard engine. Engine rule for 1D: vertical on the S3,
+standard elsewhere (the ESP32 may take vertical on the HAR max* nets for 1.1-1.2x).
