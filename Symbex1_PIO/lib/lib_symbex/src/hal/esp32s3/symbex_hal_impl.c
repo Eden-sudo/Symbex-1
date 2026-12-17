@@ -326,6 +326,29 @@ int symbex_hal_prefers_xor(void) { return 1; }
 void symbex_and_planes_rows(const uint32_t* planes, int k, int low, const uint32_t* w, int n_words,
                             int n_rows, int32_t* out) {
     const uint8_t* t = count_table();
+    /* one plane (1-bit input): one count per neuron, no per-plane counts. Measured Dec 12, 2026
+       (chip_kernels/dense_short_bench.py --set planes_k, best of 7, exact, weights in flash): ESP32 64 -> 256
+       45.6k -> 13.1k cycles (3.5x), 784 -> 128 167k -> 54k (3.1x). k > 1 keeps the loop below (a plane-outer form
+       won at 784 inputs but lost at 64 -> 256, k = 8: open, first-layer logbook part 2). */
+    if (k == 1) {
+        if (t) {
+            for (int r = 0; r < n_rows; r++, w += n_words) {
+                uint32_t c = 0;
+                for (int p = 0; p < n_words; p++) {
+                    const uint32_t x = planes[p] & w[p];
+                    c += (uint32_t)(t[x & 0xFFFFU] + t[x >> 16]);
+                }
+                out[r] = (int32_t)(c << low);
+            }
+        } else {
+            for (int r = 0; r < n_rows; r++, w += n_words) {
+                uint32_t c = 0;
+                for (int p = 0; p < n_words; p++) c += (uint32_t)popcount_swar(planes[p] & w[p]);
+                out[r] = (int32_t)(c << low);
+            }
+        }
+        return;
+    }
     for (int r = 0; r < n_rows; r++, w += n_words) {
         int32_t s[8] = {0, 0, 0, 0, 0, 0, 0, 0};
         for (int p = 0; p < n_words; p++) {
@@ -359,6 +382,27 @@ static inline int u8_is_interleaved(const uint8_t* workspace, int n_words) {
 
 void symbex_u8_prepare(const uint8_t* x, int n_inputs, uint8_t* workspace, int n_words) {
     const int bytes = n_words * 32;
+#if !defined(SYMBEX_HAL_TEST_NO_PIE)
+    /* PIE (x 8-byte aligned): per 16 inputs, the two halves into the low halves of q0 / q1, ee.vzip.8 interleaves
+       them (q0 = x0, x8, x1, x9, ... x7, x15): 4 instructions per 16 inputs instead of a byte loop (Dec 10, 2026:
+       the C loops cost ~67 us of the 269 of Fashion's 784 -> 128 layer). The last partial group and the padding
+       are written in C. */
+    if (u8_is_interleaved(workspace, n_words) && ((uintptr_t)x & 7U) == 0) {
+        const int full = n_inputs >> 4;
+        const uint8_t* px = x;
+        uint8_t* pw = workspace;
+        for (int g = 0; g < full; g++)
+            __asm__ __volatile__ ("ee.vld.l.64.ip q0, %0, 8 \n\t ee.vld.l.64.ip q1, %0, 8 \n\t"
+                                  "ee.vzip.8 q0, q1 \n\t ee.vst.128.ip q0, %1, 16 \n\t"
+                                  : "+r"(px), "+r"(pw) : : "memory");
+        for (int i = full * 16; i < bytes; i++) workspace[i] = 0;
+        for (int i = full * 16; i < n_inputs; i++) {
+            const int m = i & 15;
+            workspace[full * 16 + (m < 8 ? 2 * m : 2 * (m - 8) + 1)] = x[i];
+        }
+        return;
+    }
+#endif
     for (int i = 0; i < bytes; i++) workspace[i] = 0;
     if (u8_is_interleaved(workspace, n_words)) {
         for (int i = 0; i < n_inputs; i++) {
@@ -368,6 +412,29 @@ void symbex_u8_prepare(const uint8_t* x, int n_inputs, uint8_t* workspace, int n
     } else {
         for (int i = 0; i < n_inputs; i++) workspace[i] = x[i];
     }
+}
+
+/* After symbex_u8_prepare, inputs 16 g .. 16 g + 15 sit in workspace bytes 16 g .. 16 g + 15 in both layouts, and the
+   rest is 0: with PIE, ceil(n_inputs / 16) vectors times a vector of ones into ACCX (2 instructions per 16 inputs). */
+int32_t symbex_u8_total(const uint8_t* x, int n_inputs, const uint8_t* workspace, int n_words) {
+#if !defined(SYMBEX_HAL_TEST_NO_PIE)
+    const int groups = (n_inputs + 15) >> 4;
+    if (is_aligned16(workspace) && groups <= n_words * 2) {
+        const uint8_t* pw = workspace;
+        const uint8_t* po = and_ones;
+        uint32_t acc;
+        __asm__ __volatile__ ("ee.zero.accx \n\t ee.vld.128.ip q7, %[po], 0 \n\t"
+                              "loopgtz %[n], 1f \n\t"
+                              "ee.vld.128.ip q0, %[pw], 16 \n\t ee.vmulas.u8.accx q0, q7 \n\t"
+                              "1: \n\t rur.accx_0 %[acc] \n\t"
+                              : [pw] "+r"(pw), [po] "+r"(po), [acc] "=r"(acc) : [n] "r"(groups) : "memory");
+        return (int32_t)acc;
+    }
+#endif
+    (void)workspace; (void)n_words;
+    int32_t s = 0;
+    for (int i = 0; i < n_inputs; i++) s += x[i];
+    return s;
 }
 
 #if !defined(SYMBEX_HAL_TEST_NO_PIE)
@@ -428,6 +495,59 @@ void symbex_u8_sum_bits_rows(const uint8_t* workspace, int n_inputs, const uint3
 #if !defined(SYMBEX_HAL_TEST_NO_PIE)
     if (interleaved && is_aligned16(w)) {                                /* stride % 4 == 0: every row aligned */
         load_q6_q7(and_selector, and_ones);                              /* once per layer */
+        /* only the groups of 16 that hold inputs (the padding is 0 in both); every multiply loads the next input
+           group (ee.vmulas.u8.accx.ld.ip, as esp-nn 1.6.0's FC kernel), 2 groups per turn of a zero-overhead loop.
+           Loads: exactly the G groups (no read past them). (Dec 10, 2026: rows 192 -> ~115 us on Fashion, from
+           benchmarks/experiments/chip_kernels/mlp_vertical_chip.py --first pipe / pipe2.) */
+        const int G = (n_inputs + 15) >> 4;
+        if (G >= 2) {
+            const int n = (G >> 1) - 1;
+            for (int r = 0; r < n_rows; r++, w += stride) {
+                const uint16_t* pw = (const uint16_t*)w;
+                const uint8_t* px = workspace;
+                uint32_t acc;
+                __asm__ __volatile__ (
+                    "ee.zero.accx \n\t"
+                    "ee.vld.128.ip q1, %[px], 16 \n\t"
+                    "ee.vldbc.16.ip q0, %[pw], 2 \n\t ee.vldbc.16.ip q2, %[pw], 2 \n\t"
+                    "ee.andq q0, q0, q6 \n\t ee.andq q2, q2, q6 \n\t"
+                    "ee.vcmp.eq.s8 q0, q0, q6 \n\t ee.vcmp.eq.s8 q2, q2, q6 \n\t"
+                    "loopgtz %[n], 1f \n\t"
+                    "ee.vmulas.u8.accx.ld.ip q3, %[px], 16, q1, q0 \n\t"
+                    "ee.vldbc.16.ip q0, %[pw], 2 \n\t"
+                    "ee.vmulas.u8.accx.ld.ip q1, %[px], 16, q3, q2 \n\t"
+                    "ee.vldbc.16.ip q2, %[pw], 2 \n\t"
+                    "ee.andq q0, q0, q6 \n\t ee.andq q2, q2, q6 \n\t"
+                    "ee.vcmp.eq.s8 q0, q0, q6 \n\t ee.vcmp.eq.s8 q2, q2, q6 \n\t"
+                    "1: \n\t"
+                    "ee.vmulas.u8.accx.ld.ip q3, %[px], 16, q1, q0 \n\t"
+                    "ee.vmulas.u8.accx q3, q2 \n\t"
+                    : [pw] "+r"(pw), [px] "+r"(px) : [n] "r"(n) : "memory");
+                if (G & 1)                                               /* the odd last group */
+                    __asm__ __volatile__ (
+                        "ee.vldbc.16.ip q0, %[pw], 2 \n\t ee.vld.128.ip q1, %[px], 16 \n\t"
+                        "ee.andq q0, q0, q6 \n\t ee.vcmp.eq.s8 q0, q0, q6 \n\t ee.vmulas.u8.accx q1, q0 \n\t"
+                        : [pw] "+r"(pw), [px] "+r"(px) : : "memory");
+                __asm__ __volatile__ ("rur.accx_0 %0" : "=r"(acc));
+                out[r] = (int32_t)(acc / 255U);                          /* exact: ACCX = 255 * sum */
+            }
+            return;
+        }
+        if (G == 1) {                           /* at most 16 inputs (e.g. a 1-channel conv1d, kernel 9): one group */
+            for (int r = 0; r < n_rows; r++, w += stride) {
+                const uint16_t* pw = (const uint16_t*)w;
+                const uint8_t* px = workspace;
+                uint32_t acc;
+                __asm__ __volatile__ (
+                    "ee.zero.accx \n\t"
+                    "ee.vldbc.16.ip q0, %[pw], 2 \n\t ee.vld.128.ip q1, %[px], 16 \n\t"
+                    "ee.andq q0, q0, q6 \n\t ee.vcmp.eq.s8 q0, q0, q6 \n\t ee.vmulas.u8.accx q1, q0 \n\t"
+                    "rur.accx_0 %[acc] \n\t"
+                    : [pw] "+r"(pw), [px] "+r"(px), [acc] "=r"(acc) : : "memory");
+                out[r] = (int32_t)(acc / 255U);
+            }
+            return;
+        }
         for (int r = 0; r < n_rows; r++, w += stride) out[r] = u8_pie(workspace, w, stride);
         return;
     }
@@ -795,6 +915,143 @@ SYMBEX_FAST_CODE int symbex_s8_stem3_planes(const uint8_t* img, int in_h, int in
         }
     }
     return 0;
+}
+
+/* ---- the 1D int8 first layer, vectorized over the output channels ---------------------------------------------
+   symbex_bool1d_conv_u8's layer with int8 weights (weights_i8), the stem's method in one dimension: per group of 16
+   output channels and per step, QACC (16 lanes, 20-bit) starts at -thr', the step's window (kernel * in_ch <= 48
+   consecutive input bytes, time-major) is realigned into 3 vectors and turned to int8 (x - 128), then 48
+   ee.vsmulas.s8.qacc, each the 16 channels' weights of one tap (zero past the real taps) times that tap's byte;
+   ee.srcmb.s8.qacc keeps the signs: bit = lane >= 0 = sum of (x - 128) * w >= thr - 128 * sum of w = thr'. The 16 bits
+   are already in the output's order (step-major, channel bits): OR them in at the pooled step. */
+#if !defined(SYMBEX_HAL_TEST_NO_PIE)
+#define C1D_STEP                                                                                                    \
+    "ee.ld.128.usar.ip q3, %[p], 16 \n\t"                                                                          \
+    "ee.ld.128.usar.ip q7, %[p], 16 \n\t ee.src.q.qup q4, q3, q7 \n\t"                                             \
+    "ee.ld.128.usar.ip q7, %[p], 16 \n\t ee.src.q.qup q5, q3, q7 \n\t"                                             \
+    "ee.ld.128.usar.ip q7, %[p], 16 \n\t ee.src.q.qup q6, q3, q7 \n\t"                                             \
+    "ee.vld.128.ip q7, %[k], 0 \n\t ee.xorq q4, q4, q7 \n\t ee.xorq q5, q5, q7 \n\t ee.xorq q6, q6, q7 \n\t"         \
+    "ee.ld.qacc_l.l.128.ip %[q], 16 \n\t ee.ld.qacc_l.h.32.ip %[q], 16 \n\t"                                       \
+    "ee.ld.qacc_h.l.128.ip %[q], 16 \n\t ee.ld.qacc_h.h.32.ip %[q], 16 \n\t"                                       \
+    "ee.vld.128.ip q0, %[w], 16 \n\t ee.vld.128.ip q1, %[w], 16 \n\t"                                             \
+    STEM3_T(q0, q2, q4, 0) STEM3_T(q1, q0, q4, 1) STEM3_T(q2, q1, q4, 2) STEM3_T(q0, q2, q4, 3) \
+    STEM3_T(q1, q0, q4, 4) STEM3_T(q2, q1, q4, 5) STEM3_T(q0, q2, q4, 6) STEM3_T(q1, q0, q4, 7) \
+    STEM3_T(q2, q1, q4, 8) STEM3_T(q0, q2, q4, 9) STEM3_T(q1, q0, q4, 10) STEM3_T(q2, q1, q4, 11) \
+    STEM3_T(q0, q2, q4, 12) STEM3_T(q1, q0, q4, 13) STEM3_T(q2, q1, q4, 14) STEM3_T(q0, q2, q4, 15) \
+    STEM3_T(q1, q0, q5, 0) STEM3_T(q2, q1, q5, 1) STEM3_T(q0, q2, q5, 2) STEM3_T(q1, q0, q5, 3) \
+    STEM3_T(q2, q1, q5, 4) STEM3_T(q0, q2, q5, 5) STEM3_T(q1, q0, q5, 6) STEM3_T(q2, q1, q5, 7) \
+    STEM3_T(q0, q2, q5, 8) STEM3_T(q1, q0, q5, 9) STEM3_T(q2, q1, q5, 10) STEM3_T(q0, q2, q5, 11) \
+    STEM3_T(q1, q0, q5, 12) STEM3_T(q2, q1, q5, 13) STEM3_T(q0, q2, q5, 14) STEM3_T(q1, q0, q5, 15) \
+    STEM3_T(q2, q1, q6, 0) STEM3_T(q0, q2, q6, 1) STEM3_T(q1, q0, q6, 2) STEM3_T(q2, q1, q6, 3) \
+    STEM3_T(q0, q2, q6, 4) STEM3_T(q1, q0, q6, 5) STEM3_T(q2, q1, q6, 6) STEM3_T(q0, q2, q6, 7) \
+    STEM3_T(q1, q0, q6, 8) STEM3_T(q2, q1, q6, 9) STEM3_T(q0, q2, q6, 10) STEM3_T(q1, q0, q6, 11) \
+    STEM3_T(q2, q1, q6, 12) STEM3_T(q0, q2, q6, 13) STEM3_TL(q1, q6, 14) STEM3_TL(q2, q6, 15) \
+    "movi %[a0], 0 \n\t ee.srcmb.s8.qacc q2, %[a0], 0 \n\t"                                                        \
+    "ee.movi.32.a q2, %[a0], 0 \n\t ee.movi.32.a q2, %[a1], 1 \n\t"                                                \
+    "ee.movi.32.a q2, %[a2], 2 \n\t ee.movi.32.a q2, %[a3], 3 \n\t"
+#endif
+
+/* weight i of row o: the int8 byte, or (1-bit rows) +1 where the bit is 1 and -1 where it is 0 */
+static inline int c1d_weight(const int8_t* w8, const uint32_t* rows, int row_words, int n, int o, int i) {
+    if (w8) return w8[o * n + i];
+    return ((rows[o * row_words + (i >> 5)] >> (i & 31)) & 1u) ? 1 : -1;
+}
+
+static SYMBEX_FAST_CODE int c1d_bits(const uint8_t* in, int in_len, int in_ch, int kernel, int stride, int pool,
+                                     int out_len, const int8_t* w8, const uint32_t* rows, int row_words,
+                                     const int32_t* thresholds, int out_ch, uint32_t* out) {
+    const int n = kernel * in_ch;
+    if (n < 1 || n > SYMBEX_S8_CONV1D_MAX_TAPS || stride < 1 || pool < 1) return -1;
+    const int steps = out_len * pool;
+    if (steps > 0 && (steps - 1) * stride + kernel > in_len) return -1;
+    for (int o = 0; o < out_ch; o++) {                /* the checks first: refuse before writing anything */
+        int64_t b = 0, sw = 0;
+        for (int i = 0; i < n; i++) {
+            const int v = c1d_weight(w8, rows, row_words, n, o, i);
+            b += 128 * (v < 0 ? -v : v);
+            sw += v;
+        }
+        const int64_t t = (int64_t)thresholds[o] - 128 * sw;
+        if (t > b || t <= -b) continue;               /* a constant bit */
+        if ((t < 0 ? -t : t) + b > STEM3_QLIM) return -1;
+    }
+    int8_t wt[48 * 16] __attribute__((aligned(16)));
+    uint8_t qi[64] __attribute__((aligned(16)));
+    uint8_t tail[64] __attribute__((aligned(16)));    /* the last windows, copied: the loads never pass the input */
+    static const uint8_t k80[16] __attribute__((aligned(16))) = {
+        0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80};
+    const uint32_t hop = (uint32_t)stride * (uint32_t)in_ch;
+    /* a window at p reads the aligned blocks (p & ~15) .. + 48; safe while they hold only input bytes' blocks */
+    const uintptr_t last_block = ((uintptr_t)(in + (size_t)in_len * in_ch - 1)) & ~(uintptr_t)15;
+    for (int g = 0; g * 16 < out_ch; g++) {
+        const int m = out_ch - g * 16 < 16 ? out_ch - g * 16 : 16;
+        uint32_t live = 0, ones = 0;                  /* live: computed channels; ones: channels always 1 */
+        memset(wt, 0, sizeof wt);
+        memset(qi, 0, sizeof qi);
+        for (int j = 0; j < m; j++) {
+            int64_t b = 0, sw = 0;
+            for (int i = 0; i < n; i++) {
+                const int v = c1d_weight(w8, rows, row_words, n, g * 16 + j, i);
+                wt[i * 16 + STEM3_LANE(j)] = (int8_t)v;
+                b += 128 * (v < 0 ? -v : v);
+                sw += v;
+            }
+            const int64_t t = (int64_t)thresholds[g * 16 + j] - 128 * sw;
+            if (t > b) continue;                      /* always 0 */
+            if (t <= -b) { ones |= 1u << j; continue; }
+            live |= 1u << j;
+            stem3_qacc_put(qi, STEM3_LANE(j), (int32_t)-t);
+        }
+        for (int t = 0; t < steps; t++) {
+            const uint8_t* p = in + (size_t)t * hop;
+            if ((((uintptr_t)p) & ~(uintptr_t)15) + 48 > last_block) {
+                memset(tail, 0, sizeof tail);
+                memcpy(tail, p, (size_t)n);
+                p = tail;
+            }
+            uint32_t a0, a1, a2, a3;
+#if !defined(SYMBEX_HAL_TEST_NO_PIE)
+            const int8_t* wp = wt;
+            const uint8_t* qp = qi;
+            __asm__ __volatile__ (C1D_STEP
+                                  : [p] "+r"(p), [w] "+r"(wp), [q] "+r"(qp),
+                                    [a0] "=&r"(a0), [a1] "=&r"(a1), [a2] "=&r"(a2), [a3] "=&r"(a3)
+                                  : [k] "r"(k80) : "memory");
+#else       /* the tests: the same lanes in C, each saturated to int8 as ee.srcmb.s8.qacc does */
+            uint32_t a[4] = {0, 0, 0, 0};
+            for (int lane = 0; lane < 16; lane++) {
+                int32_t v = 0;                        /* the 20-bit start value back from qi */
+                const uint8_t* h = qi + (lane >> 3) * 32;
+                for (int b = 0; b < 20; b++) {
+                    const int q = (lane & 7) * 20 + b;
+                    v |= (int32_t)((h[q >> 3] >> (q & 7)) & 1u) << b;
+                }
+                if (v & 0x80000) v -= 0x100000;
+                for (int i = 0; i < 48; i++) v += (int32_t)wt[i * 16 + lane] * (int8_t)((i < n ? p[i] : 0) ^ 0x80u);
+                const int32_t sat = v > 127 ? 127 : v < -128 ? -128 : v;
+                a[lane >> 2] |= (uint32_t)(uint8_t)(int8_t)sat << ((lane & 3) * 8);
+            }
+            a0 = a[0]; a1 = a[1]; a2 = a[2]; a3 = a[3];
+            (void)k80;
+#endif
+            const uint32_t bits = (stem3_pack16(a0, a1, a2, a3) & live) | ones;
+            const uint32_t b = (uint32_t)(t / pool) * (uint32_t)out_ch + (uint32_t)g * 16u, sh = b & 31u;
+            out[b >> 5] |= bits << sh;
+            if (sh > 16u) out[(b >> 5) + 1] |= bits >> (32u - sh);
+        }
+    }
+    return 0;
+}
+
+int symbex_s8_conv1d_bits(const uint8_t* in, int in_len, int in_ch, int kernel, int stride, int pool, int out_len,
+                          const int8_t* weights, const int32_t* thresholds, int out_ch, uint32_t* out) {
+    return c1d_bits(in, in_len, in_ch, kernel, stride, pool, out_len, weights, NULL, 0, thresholds, out_ch, out);
+}
+
+int symbex_s8_conv1d_bits_pm1(const uint8_t* in, int in_len, int in_ch, int kernel, int stride, int pool, int out_len,
+                              const uint32_t* rows, int row_words, const int32_t* thresholds, int out_ch,
+                              uint32_t* out) {
+    return c1d_bits(in, in_len, in_ch, kernel, stride, pool, out_len, NULL, rows, row_words, thresholds, out_ch, out);
 }
 
 #endif // CONFIG_IDF_TARGET_ESP32S3

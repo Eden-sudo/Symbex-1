@@ -98,8 +98,9 @@ def make(args):
                             f"layers' work block */\n#ifdef __cplusplus\nstatic_assert(sizeof(V_WORK) == {4 * words}u, \"V1D_WORDS\");\n"
                             f"#else\n_Static_assert(sizeof(V_WORK) == {4 * words}u, \"V1D_WORDS\");\n#endif\n"
                             + anchor, 1)
-    m = re.search(r"#define SYMBEX_MLP_BYTES_BUFFERS (\d+)u", header)
-    header = header.replace(m.group(0), f"#define SYMBEX_MLP_BYTES_BUFFERS {int(m.group(1)) + 4 * words}u")
+    header, n_defs = re.subn(r"#define SYMBEX_MLP_BYTES_BUFFERS (\d+)u",           # one per board branch (#if ESP32)
+                             lambda m: f"#define SYMBEX_MLP_BYTES_BUFFERS {int(m.group(1)) + 4 * words}u", header)
+    assert n_defs >= 1
     for i in chosen:
         c = calls[i]
         header = header.replace(c, re.sub(r"symbex_bool1d_conv\((&L\d+, \w+, \w+), B_WINDOW, B_SCRATCH\)",
@@ -139,13 +140,36 @@ def test(args):
         sys.exit(r.returncode)
 
 
+BENCH_OF_RUN = {"har": "har_ultracompact", "ecg": "ecg_mitbih"}
+
+
+def standard_result(source_run, vertical_json, tag=None):
+    """the standard engine's chip JSON for the same network and chip: next to the source run (old layout), else, with
+    --tag, the benchmark's results/<chip>/<run>/<name>_<tag>.json (a source run outside the repository, e.g. a
+    re-export folder .../har/<run>, is matched by its parent folder's name: har / ecg)"""
+    name = os.path.basename(vertical_json)
+    base = os.path.join(ROOT, source_run, name)
+    if os.path.exists(base):
+        return base
+    if not tag:
+        return None
+    src = os.path.normpath(os.path.join(ROOT, source_run))
+    bench = BENCH_OF_RUN.get(os.path.basename(os.path.dirname(src)))
+    chip = json.load(open(vertical_json))["board"]
+    if bench is None:
+        return None
+    base = os.path.join(ROOT, "benchmarks", "conv1d", bench, "results", chip, os.path.basename(src),
+                        name[:-5] + "_" + tag + ".json")
+    return base if os.path.exists(base) else None
+
+
 def report(args):
     rows = []
     for folder in sorted(glob.glob(os.path.join(RUNS, "*"))):
         ex = json.load(open(os.path.join(folder, "export.json")))
         for path in sorted(glob.glob(os.path.join(folder, "chip_*.json"))):
-            base = os.path.join(ROOT, ex["source_run"], os.path.basename(path))
-            if not os.path.exists(base):
+            base = standard_result(ex["source_run"], path, args.tag)
+            if base is None:
                 continue
             v, s = json.load(open(path)), json.load(open(base))
             row = dict(run=os.path.basename(folder), source=ex["source_run"], chip=os.path.basename(path)[5:-5],
@@ -161,7 +185,9 @@ def report(args):
                   + " / ".join(f"{a:.3f}->{b:.3f}" for a, b in zip(row["standard_steps"], row["vertical_steps"]))
                   + f"  = simulation {row['equal_simulation']:.1f}%")
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
-    out = os.path.join(HERE, "results", "vertical1d.json")
+    out = os.path.join(HERE, "results", args.out)
+    if os.path.exists(out) and args.out != "vertical1d.json":
+        sys.exit(f"[X] {out} exists (results are never overwritten)")
     json.dump(dict(note="standard = the source run's chip JSON, vertical = the same network with the listed layers on "
                         "v1d_conv (vertical1d.h); times in ms, median over the windows", rows=rows), open(out, "w"), indent=1)
     print(f"[*] -> {out}")
@@ -175,6 +201,8 @@ def main():
     ap.add_argument("--allow-unchecked", action="store_true",
                     help="make: exit 0 even when the C check could not run (no compiler, build failed, crash)")
     ap.add_argument("--cases", type=int, default=5000, help="test: random layers")
+    ap.add_argument("--tag", help="report: the standard results' tag in the benchmark's results/<chip>/ (e.g. dec13), used when the source run has no chip JSON of its own")
+    ap.add_argument("--out", default="vertical1d.json", help="report: file name in results/")
     args = ap.parse_args()
     {"test": test, "make": make, "report": report}[args.what](args)
 

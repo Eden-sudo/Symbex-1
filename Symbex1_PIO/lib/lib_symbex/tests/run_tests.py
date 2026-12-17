@@ -16,13 +16,14 @@ or more, any signed overflow stops the test), sizes up to 4x larger, every bound
 Every test runs three times: with hal/generic, with hal/esp32s3 in its C mode (SYMBEX_HAL_TEST_NO_PIE: the same
 code as on the chip, with the PIE instructions replaced by C), and with the 8-bit code paths the library uses on
 AVR (SYMBEX_U8_BYTEWISE, SYMBEX_POPCOUNT_FORCE_LUT8, SYMBEX_PLANES_PLANE_OUTER, SYMBEX_PLANES_PER_NEURON), and
-with the RP2350's first-layer kernels (hal/rp2350: bit planes, and usada8 with a C stand-in). The PIE and usada8
+with the RP2350's first-layer kernels (hal/rp2350: bit planes, and usada8 with a C stand-in), and with the classic
+ESP32's MAC16 first 1D layer (hal/esp32 with its C stand-in, SYMBEX_HAL_TEST_ESP32). The PIE, usada8 and MAC16
 instructions and AVR itself
 can only be checked on the
 chip (chip_test.py, and the checksums of chip_test.py --kernels).
 
 Covered:
-    hal        popcount32, xnor_popcount, and_popcount, u8_prepare + u8_sum_bits, the whole-layer *_rows forms
+    hal        popcount32, xnor_popcount, and_popcount, u8_prepare + u8_sum_bits + u8_total, the whole-layer *_rows forms
                (xnor, and, u8 with padded and unpadded rows, and_planes), hal_name
     ops        symbex_and (raw, input_u8), symbex_bitops, symbex_bitpack, symbex_mac_1bit (the DSP fixed point)
     dense      forward, argmax, input_u8 + planes + mask (SWAR), threshold, forward_bits, input_u8_bits,
@@ -56,6 +57,8 @@ SOURCES = ["src/ops/symbex_and.c", "src/ops/symbex_bitops.c", "src/ops/symbex_bi
 HALS = {"generic": (["src/hal/generic/symbex_hal_impl.c"], []),
         "esp32s3 (C mode)": (["src/hal/esp32s3/symbex_hal_impl.c"],
                              ["-DCONFIG_IDF_TARGET_ESP32S3", "-DSYMBEX_HAL_TEST_NO_PIE"]),
+        "esp32 (C mode)": (["src/hal/generic/symbex_hal_impl.c", "src/hal/esp32/symbex_hal_impl.c"],
+                           ["-DCONFIG_IDF_TARGET_ESP32", "-DSYMBEX_HAL_TEST_ESP32"]),
         "generic, native count forced": (["src/hal/generic/symbex_hal_impl.c"], ["-DSYMBEX_POPCOUNT_FORCE_NATIVE"]),
         "generic, 8-bit paths (as on AVR)": (["src/hal/generic/symbex_hal_impl.c"],
                                              ["-DSYMBEX_U8_BYTEWISE", "-DSYMBEX_POPCOUNT_FORCE_LUT8", "-DSYMBEX_PLANES_PLANE_OUTER",
@@ -252,7 +255,8 @@ int main(void) { int nw, ni; static uint8_t x[8192]; static uint8_t ws[8192] __a
   static uint32_t w[256] __attribute__((aligned(16)));
   while (fread(&nw, 4, 1, stdin) == 1 && fread(&ni, 4, 1, stdin) == 1 && fread(x, 1, ni, stdin) == (size_t)ni
          && fread(w, 4, nw, stdin) == (size_t)nw) {
-    symbex_u8_prepare(x, ni, ws, nw); printf("%d\\n", symbex_u8_sum_bits(ws, w, nw)); }
+    symbex_u8_prepare(x, ni, ws, nw);
+    printf("%d\\n%d\\n", symbex_u8_sum_bits(ws, w, nw), symbex_u8_total(x, ni, ws, nw)); }
   return 0; }""", hal)
     data, exp = Chunks(), []
     for _ in range(n):
@@ -262,6 +266,7 @@ int main(void) { int nw, ni; static uint8_t x[8192]; static uint8_t ws[8192] __a
         wbits = RNG.integers(0, 2, nw * 32)
         wbits[ni:] = 0                                       # weight padding is 0 (the exporter guarantees it)
         exp.append(int((x.astype(np.int64) * wbits[:ni]).sum()))
+        exp.append(int(x.astype(np.int64).sum()))           # symbex_u8_total
         data += i32(nw, ni) + x.tobytes() + words(wbits, nw).tobytes()
     got = run(exe, data)
     bad = np.nonzero(got != np.array(exp))[0]
@@ -1421,7 +1426,7 @@ def test_bool_net_vertical(hal, n):
     Every second network has an int8 stem (stem_i8) instead of thermometer + binary stem, every other pair a pooled
     int8 classifier (pool_head) instead of the binary one"""
     exe = build("boolnetv", """
-static uint32_t pool32[1 << 19] __attribute__((aligned(16))); static size_t np32;   /* pooled head: 8 x 10 x 2048 */
+static uint32_t pool32[1 << 20] __attribute__((aligned(16))); static size_t np32;   /* pooled head: 8 x 10 x 4608 */
 static int32_t poolI[1 << 15]; static size_t nI; static int16_t pool16[1 << 15]; static size_t n16;
 static uint32_t* take_w(int n) { uint32_t* p = &pool32[np32]; if (fread(p, 4, n, stdin) != (size_t)n) exit(2); np32 += (n + 3) / 4 * 4; return p; }
 static int32_t* take_i(int n) { int32_t* p = &poolI[nI]; if (fread(p, 4, n, stdin) != (size_t)n) exit(2); nI += n; return p; }
@@ -1430,10 +1435,10 @@ static void read_conv(struct SymbexBoolConv* L) { int a[8]; if (fread(a, 4, 8, s
   L->in_ch = a[0]; L->out_ch = a[1]; L->kernel = a[2]; L->stride = a[3]; L->in_h = a[4]; L->in_w = a[5];
   L->out_h = (a[4] + 2 * (a[2] / 2) - a[2]) / a[3] + 1; L->out_w = (a[5] + 2 * (a[2] / 2) - a[2]) / a[3] + 1;
   L->row_words = a[6]; L->weights = take_w(a[1] * a[6]); L->thresholds = take_i(a[1]); L->weight_counts = take_c(a[1] * a[2] * a[2]); (void)a[7]; }
-static uint32_t M[4][32 * 32 * 2] __attribute__((aligned(16))), WIN[4096] __attribute__((aligned(16)));   /* the pooled head's count planes too */ static int32_t SCR[512];
+static uint32_t M[4][96 * 96 + 64] __attribute__((aligned(16))), WIN[16384] __attribute__((aligned(16)));   /* the pooled head's count planes too */ static int32_t SCR[512];
 static struct SymbexBoolBlock B[8]; static struct SymbexBoolConv SC[8];
 static int8_t W8[64 * 28] __attribute__((aligned(16))); static int32_t T8[64], PSC[16], PBI[16];
-int main(void) { int hdr[5]; static uint8_t img[32 * 32 * 3];
+int main(void) { int hdr[5]; static uint8_t img[96 * 96 * 3];
   while (fread(hdr, 4, 5, stdin) == 5) {
     np32 = nI = n16 = 0;
     struct SymbexBoolNet net; memset(&net, 0, sizeof net);
@@ -1505,8 +1510,43 @@ int main(void) { int hdr[5]; static uint8_t img[32 * 32 * 3];
       const int c = symbex_bool_net_run_vertical(&net, &v, img);
       ok &= c == std_class && memcmp(v.hwc, std_map, (size_t)net.fc_words * 4) == 0;
     }
+    /* less RAM (optional): tiles in groups, the same bits. The low-RAM block, then groups of 1..3 tiles forced (any
+       group size must give the same bits), each built, prepared and compact; a block just below work_bytes gives the
+       most tiles per group that fit */
+    { const size_t low = symbex_bool_vertical_low_ram_bytes(&net);
+      ok &= low > 0 && low <= bytes;
+      const size_t sizes[2] = {low, bytes - 16};
+      for (int z = 0; z < 2; z++) {
+        void* w2 = aligned_alloc(16, (sizes[z] + 15) & ~(size_t)15);
+        struct SymbexBoolVertical v2;
+        const int r = symbex_bool_vertical_init(&net, w2, sizes[z], &v2);
+        if (z == 0) ok &= r == 0;
+        if (r == 0) {
+          ok &= (sizes[z] < bytes) == (v2.xq_tiles != 0);
+          const uint16_t g0 = v2.xq_tiles;
+          for (int g = 0; g < 4; g++) {
+            if (g && (!g0 || g >= g0)) break;
+            v2.xq_tiles = (uint16_t)(g ? g : g0); v2.prep = NULL; v2.prep_compact = 0;
+            for (int mode = 0; mode < 3; mode++) {
+              void* pp = NULL;
+              if (mode) {
+                const size_t n2 = mode == 1 ? symbex_bool_vertical_prepared_bytes(&v2) : symbex_bool_vertical_prepared_compact_bytes(&v2);
+                pp = aligned_alloc(16, (n2 + 15) & ~(size_t)15);
+                ok &= (mode == 1 ? symbex_bool_vertical_prepare(&v2, pp, n2) : symbex_bool_vertical_prepare_compact(&v2, pp, n2)) == 0;
+              }
+              for (int rep = 0; rep < 2; rep++) {
+                const int c = symbex_bool_net_run_vertical(&net, &v2, img);
+                ok &= c == std_class && memcmp(v2.hwc, std_map, (size_t)net.fc_words * 4) == 0;
+              }
+              v2.prep = NULL; v2.prep_compact = 0;
+              free(pp);
+            }
+          }
+        }
+        free(w2);
+      } }
     /* the tile cap (tile indices are bytes): an output map of 1024 x 32 (256 tiles of 128) runs, 1056 x 32 is refused */
-    { struct SymbexBoolNet t = net; t.n_blocks = 0; t.stem_i8 = NULL; t.stem.in_ch = (uint16_t)(3 * t.levels); t.in_w = t.stem.in_w = t.stem.out_w = 32;
+    { struct SymbexBoolNet t = net; t.n_blocks = 0; t.stem_i8 = NULL; t.stem.in_ch = (uint16_t)(3 * t.levels); t.stem.kernel = 3; t.stem.stride = 1; t.in_w = t.stem.in_w = t.stem.out_w = 32;
       t.in_h = t.stem.in_h = t.stem.out_h = 1024; ok &= symbex_bool_vertical_check(&t) == NULL;
       t.in_h = t.stem.in_h = t.stem.out_h = 1056; ok &= symbex_bool_vertical_check(&t) != NULL; }
     printf("%d %d\\n", std_class, ok);
@@ -1525,7 +1565,9 @@ int main(void) { int hdr[5]; static uint8_t img[32 * 32 * 3];
 
     for c_ in range(n):
         flags = c_ % 4                                       # bit 0: int8 stem, bit 1: pooled int8 classifier
-        size = int(RNG.choice([8, 16, 32]))
+        # widths that divide 32, and (binary stem only: the int8 stem's planes need them) widths that do not: rows
+        # across words, h * w not a multiple of 32 (6, 12, 20), FOMO's 96 -> 48 -> 24 -> 12
+        size = int(RNG.choice([8, 16, 32] if flags & 1 else [8, 16, 32, 6, 12, 20, 24, 48, 96]))
         lv = 8                                               # k * k * 3 * levels a multiple of 8
         c0 = int(RNG.choice([8, 16, 24]))
         img = u8_data(size * size * 3, c_).reshape(size, size, 3)
@@ -1542,13 +1584,14 @@ int main(void) { int hdr[5]; static uint8_t img[32 * 32 * 3];
         else:
             thr_t = (np.arange(lv) + 1) * 256 // (lv + 1)
             x = (img[:, :, :, None] >= thr_t[None, None, None, :]).reshape(size, size, 3 * lv).astype(np.int64)
-            blob, wb, thr = conv_bytes(3 * lv, c0, 3, 1, size, size, c_)
+            s0 = 2 if size == 96 or (size % 4 == 0 and size >= 12 and c_ % 3 == 2) else 1   # stride 2 stem (FOMO's)
+            blob, wb, thr = conv_bytes(3 * lv, c0, 3, s0, size, size, c_)
             body = blob
-            x = bool_conv_ref(x, wb, thr, 3, 1)
+            x = bool_conv_ref(x, wb, thr, 3, s0)
         n_blocks = int(RNG.integers(1, 5))
-        ch, h = c0, size
+        ch, h = c0, x.shape[0]
         for i in range(n_blocks):
-            mode = int(RNG.integers(0, 3)) if h >= 16 else int(RNG.choice([0, 2]))   # the output keeps h * w >= 32
+            mode = int(RNG.integers(0, 3)) if h % 2 == 0 and h >= 6 else int(RNG.choice([0, 2]))   # stride 2: even h
             cout = ch if mode == 0 else int(RNG.choice([8, 16, 32, 64]))
             s = 2 if mode == 1 else 1
             blob, wb, thr = conv_bytes(ch, cout, 3, s, h, h, c_ + i + 1)
@@ -1804,16 +1847,17 @@ int main(void) { int a[6]; static uint32_t m[32 * 32 * 4], w[8 * 16 * 256] __att
     return n, len(bad), (f"case {bad[0]}: got {got[bad[0]]}, expected {exp[bad[0]]}" if len(bad) else "")
 
 
-def bool1d_case(c, u8, i8=False):
+def bool1d_case(c, u8, i8=False, extra=60, stride=None):
     """one random 1D layer: (sizes, input, weights, thresholds, expected output words, int8 weights or None).
-    i8: the uint8 layer with int8 weights (weights_i8) instead of the 1-bit rows."""
+    i8: the uint8 layer with int8 weights (weights_i8) instead of the 1-bit rows. extra: the random part of the
+    length (longer streams: several 128-step tiles of the vertical engine); stride: fixed instead of 1..3."""
     k = pick(1, 16, c)
     ch = pick(1, 41, c) if not u8 else pick(1, 13, c)
     o = pick(1, 41, c)
-    s = int(RNG.integers(1, 4))
+    s = int(RNG.integers(1, 4)) if stride is None else stride
     p = int(RNG.integers(1, 5))
     n_pre_min = p                                            # at least one pooled output
-    length = k + s * (n_pre_min - 1) + pick(0, 60, c)
+    length = k + s * (n_pre_min - 1) + pick(0, extra, c)
     n_pre = (length - k) // s + 1
     out_len = n_pre // p
     n = k * ch
@@ -1845,7 +1889,7 @@ def test_bool1d(hal, n):
 #include "layers/conv/symbex_bool1d.h"
 int main(void) { int a[11]; static uint32_t in[8192], out[8192], w[200 * 320] __attribute__((aligned(16)));
   static int8_t w8[1 << 19];                                      /* stress sizes: 161 rows x 61 x 49 */
-  static uint32_t win[640] __attribute__((aligned(16))); static uint8_t ws[1 << 17] __attribute__((aligned(16)));   /* >= SYMBEX_BOOL1D_U8_WORK_BYTES at stress sizes */
+  static uint32_t win[640] __attribute__((aligned(16))); static uint8_t ws[1 << 18] __attribute__((aligned(16)));   /* >= SYMBEX_BOOL1D_U8_WORK_BYTES_ALL at stress sizes */
   static uint8_t in8[32768]; static int32_t thr[256], cnt[256], scr[256];
   while (fread(a, 4, 11, stdin) == 11) {
     int u8 = a[0], form = a[1], len = a[2], ch = a[3], o = a[4], k = a[5], s = a[6], p = a[7], ol = a[8], rw = a[9];
@@ -1857,7 +1901,7 @@ int main(void) { int a[11]; static uint32_t in[8192], out[8192], w[200 * 320] __
         fread(thr, 4, (size_t)o, stdin) != (size_t)o) return 1;
     if (i8 && fread(w8, 1, (size_t)(o * k * ch), stdin) != (size_t)(o * k * ch)) return 1;
     struct SymbexBool1D L = {(uint16_t)ch, (uint16_t)o, (uint16_t)k, (uint16_t)s, (uint16_t)p, (uint16_t)len,
-                             (uint16_t)ol, (uint16_t)rw, w, thr, cnt, i8 ? w8 : NULL};
+                             (uint16_t)ol, (uint16_t)rw, w, thr, cnt, i8 ? w8 : NULL, (uint32_t)sizeof ws};
     symbex_bool_force_mode = form;
     for (int i = 0; i < out_w; i++) out[i] = 0xDEADBEEFu;          /* the layer must overwrite every word */
     if (u8) symbex_bool1d_conv_u8(&L, in8, out, ws, scr); else symbex_bool1d_conv(&L, in, out, win, scr);
@@ -1877,6 +1921,50 @@ int main(void) { int a[11]; static uint32_t in[8192], out[8192], w[200 * 320] __
     flat = np.concatenate(exp)
     bad = np.nonzero(got != flat)[0]
     return n, len(bad), (f"value {bad[0]}: got {got[bad[0]]}, expected {flat[bad[0]]}" if len(bad) else "")
+
+
+def test_bool1d_vertical(hal, n):
+    """symbex_bool1d_conv_vertical (the vertical engine for a binary 1D layer) against numpy: stride 1, any kernel,
+    channel count and pool (powers of 2 and not), streams of several 128-step tiles; ONE work block shared by every
+    layer (as in a network) and each layer run twice in it; stride 2-3 must be refused (-1, nothing written)"""
+    exe = build("bool1dv", """
+#include "layers/conv/symbex_bool1d.h"
+int main(void) { int a[9]; static uint32_t in[16384], out[16384], w[200 * 320] __attribute__((aligned(16)));
+  static int32_t thr[256], cnt[256]; static uint32_t work[1 << 20] __attribute__((aligned(16)));
+  while (fread(a, 4, 9, stdin) == 9) {
+    int len = a[0], ch = a[1], o = a[2], k = a[3], s = a[4], p = a[5], ol = a[6], rw = a[7], form = a[8];
+    int in_w = (len * ch + 31) / 32 + 1, used = (ol * o + 31) / 32;
+    if (fread(in, 4, (size_t)in_w, stdin) != (size_t)in_w || fread(w, 4, (size_t)(o * rw), stdin) != (size_t)(o * rw)
+        || fread(cnt, 4, (size_t)o, stdin) != (size_t)o || fread(thr, 4, (size_t)o, stdin) != (size_t)o) return 1;
+    struct SymbexBool1D L = {(uint16_t)ch, (uint16_t)o, (uint16_t)k, (uint16_t)s, (uint16_t)p, (uint16_t)len,
+                             (uint16_t)ol, (uint16_t)rw, w, thr, cnt, NULL, 0};
+    if (SYMBEX_BOOL1D_VERTICAL_WORDS(ch, o, k, p, len, ol) > sizeof work / 4) return 2;
+    symbex_bool_force_mode = form;
+    for (int i = 0; i < used + 1; i++) out[i] = 0xDEADBEEFu;
+    int r = symbex_bool1d_conv_vertical(&L, in, out, work);
+    if (r == 0) r = symbex_bool1d_conv_vertical(&L, in, out, work);     /* twice: the block is reused */
+    if (r != 0) { int untouched = r == -1 && symbex_bool1d_vertical_runs(&L) == 0;
+      for (int i = 0; i < used + 1; i++) untouched &= out[i] == 0xDEADBEEFu;
+      printf("%d\\n", untouched ? -1 : -2); continue; }
+    uint32_t last = (ol * o) & 31 ? (1u << ((ol * o) & 31)) - 1u : ~0u;
+    for (int i = 0; i < used; i++) printf("%u ", i + 1 == used ? out[i] & last : out[i]);
+    printf("\\n"); }
+  return 0; }""", hal)
+    data, exp = Chunks(), []
+    for c in range(n):
+        stride = 1 if c % 8 else int(RNG.integers(2, 4))
+        (length, ch, o, k, s, p, ol, rw), in_data, rows, cnt, thr, e, _ = bool1d_case(c, 0, extra=400, stride=stride)
+        if k * ch > 1016:
+            continue
+        form = int(RNG.integers(1, 3))
+        exp.append(np.array([-1]) if s != 1 else e[:-(-ol * o // 32)])
+        data += i32(length, ch, o, k, s, p, ol, rw, form) + in_data + rows.tobytes() \
+            + cnt.astype(np.int32).tobytes() + thr.astype(np.int32).tobytes()
+    got = run(exe, data)
+    flat = np.concatenate(exp)
+    bad = np.nonzero(got != flat)[0] if len(got) == len(flat) else [0]
+    return len(exp), len(bad), (f"value {bad[0]}: got {got[bad[0]] if len(got) > bad[0] else None}, "
+                                f"expected {flat[bad[0]]}" if len(bad) else "")
 
 
 def test_ternary(hal, n):
@@ -1920,7 +2008,7 @@ int main(void) { int n_in, n_out; static uint32_t inp[72], s[72 * 48], m[72 * 48
 
 TESTS = [("hal: popcount32", test_hal_popcount32), ("hal: name", test_hal_name),
          ("hal: xnor_popcount (real bits only)", test_hal_xnor_popcount),
-         ("hal: and_popcount", test_hal_and_popcount), ("hal: u8_prepare + u8_sum_bits", test_hal_u8_sum_bits),
+         ("hal: and_popcount", test_hal_and_popcount), ("hal: u8_prepare + u8_sum_bits + u8_total", test_hal_u8_sum_bits),
          ("hal: *_rows (xnor, and, u8 padded / unpadded, and_planes)", test_hal_rows),
          ("ops: and_raw + and_input_u8", test_ops_and), ("ops: extract / insert / popcount_and", test_ops_bitops),
          ("ops: load_line_buffer", test_ops_load_line_buffer), ("ops: bitpack_from_scores", test_ops_bitpack),
@@ -1945,6 +2033,7 @@ TESTS = [("hal: popcount32", test_hal_popcount32), ("hal: name", test_hal_name),
          ("bool: per-cell head (FOMO) + grid checksum", test_bool_cell_head),
          ("bool: pooled int8 classifier (count planes x weight planes, windows 1..8, ties)", test_bool_pool_head),
          ("bool1d: 1D conv + fused OR pool, binary and uint8 input, AND and XOR forms", test_bool1d),
+         ("bool1d: vertical engine (symbex_bool1d_conv_vertical), one shared work block, stride > 1 refused", test_bool1d_vertical),
          ("ternary: forward (bits) and input_u8_mask (padding hidden by the mask)", test_ternary)]
 
 

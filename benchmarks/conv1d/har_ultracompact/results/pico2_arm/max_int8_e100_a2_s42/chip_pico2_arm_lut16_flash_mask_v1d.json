@@ -1,0 +1,55 @@
+{
+ "board": "pico2_arm",
+ "hal": "generic: lut16 (64 KB table in RAM), rp2350 first layer: usada8",
+ "popcount": "lut16",
+ "weights": "flash",
+ "first_layer": "mask",
+ "engine": "standard",
+ "n": 1000,
+ "equal_simulation": 100.0,
+ "accuracy": 89.1,
+ "median_ms": 18.282,
+ "min_ms": 18.222,
+ "layers": [
+  {
+   "step": "conv 3->32 k15 L151 (uint8 input, int8 weights) -> 2 acts",
+   "median_ms": 5.03
+  },
+  {
+   "step": "conv 32->32 k15 L137 -> 2 acts + max pool 4",
+   "median_ms": 11.452
+  },
+  {
+   "step": "conv 32->32 k15 L30 -> 2 acts + max pool 4",
+   "median_ms": 1.747
+  },
+  {
+   "step": "classifier",
+   "median_ms": 0.052
+  }
+ ],
+ "ram": {
+  "buffers": 2808,
+  "input_bytes": 453,
+  "popcount_table": 65544,
+  "stack_used": 816,
+  "weights_in_ram": 0,
+  "code_in_ram": 0,
+  "total": 69621
+ },
+ "model_flash": 7224,
+ "code": "flash",
+ "flash_config": "default",
+ "provenance": {
+  "date": "2026-12-14",
+  "commit": "0339d0edd86e",
+  "lib_commit": "48b49e8500a5",
+  "lib_dirty": false,
+  "cpu_mhz": 150,
+  "platform": [
+   "raspberrypi @ 1.20.0+sha.5d4561a",
+   "framework-arduinopico @ 1.60100.0+sha.fd65f6d4",
+   "toolchain-rp2040-earlephilhower @ 5.160100.260719"
+  ]
+ }
+}

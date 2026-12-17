@@ -1,0 +1,115 @@
+{
+ "board": "s3",
+ "weights": "ram",
+ "reps": "best of 7",
+ "rows": [
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "ones": 28,
+   "method": "xnor",
+   "cycles": 17376,
+   "us": 72.4,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "ones": 28,
+   "method": "and",
+   "cycles": 20980,
+   "us": 87.417,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "ones": 28,
+   "method": "vertical",
+   "cycles": 1701,
+   "us": 7.088,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "ones": 58,
+   "method": "xnor",
+   "cycles": 17400,
+   "us": 72.5,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "ones": 58,
+   "method": "and",
+   "cycles": 21004,
+   "us": 87.517,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "ones": 58,
+   "method": "vertical",
+   "cycles": 2324,
+   "us": 9.683,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "ones": 364,
+   "method": "xnor",
+   "cycles": 47786,
+   "us": 199.108,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "ones": 364,
+   "method": "and",
+   "cycles": 73373,
+   "us": 305.721,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "ones": 364,
+   "method": "vertical",
+   "cycles": 6726,
+   "us": 28.025,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "ones": 720,
+   "method": "xnor",
+   "cycles": 47778,
+   "us": 199.075,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "ones": 720,
+   "method": "and",
+   "cycles": 73365,
+   "us": 305.688,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "ones": 720,
+   "method": "vertical",
+   "cycles": 9686,
+   "us": 40.358,
+   "equal_reference": true
+  }
+ ]
+}

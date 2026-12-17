@@ -20,6 +20,17 @@ Every method is checked against a plain C reference on the chip (bits and raw sc
 trusted. Random weights in flash (const; --weights ram: in RAM). Times: best of 7 runs (cycles on the ESP32 boards; on the Pico 2, micros() over 32 calls, in ns
 per call).
 Results: results/dense_short_bench_<board>[_<rev>].json
+
+--set planes_k (Dec 12, 2026; first-layer logbook part 2, H2): the k-bit input path instead, shapes 64 -> 256 (Digits)
+and 784 -> 128 (Fashion), k = 1, 2, 4, 8:
+    pbits<k>    symbex_dense_input_u8_planes_bits (packs the top k bits of x into k planes, counts, thresholds)
+    rows<k>     only the HAL count symbex_and_planes_rows over every neuron, planes already packed
+    kdirect_lut16_<k>   candidate (H2): no s[8], each plane's count shifted straight into the sum
+    kplane_lut16_<k>    candidate (H2): plane outer, each plane counted like k = 1, shifted once (k > 1)
+    k1_lut16_1 / k1_lut8_1 / k1_swar_1   candidates for k = 1: one plane, no per-plane loop (own 64 KB table in
+                internal RAM / 256-byte table / SWAR arithmetic)
+pbits - rows = packing + threshold + the chunk calls. Thresholds are made on the chip around each neuron's score
+(in RAM); weights in flash (--weights ram: RAM). Results: results/dense_short_bench_planesk_<board>[...][_<tag>].json
 """
 import argparse
 import json
@@ -39,6 +50,8 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from compiler_core.chip.core import BOARDS, flash, open_port  # noqa: E402
 
 SHAPES = [(19, 64), (64, 64), (64, 3), (784, 128)]
+SHAPES_PLANES_K = [(64, 256), (784, 128)]
+KS = [1, 2, 4, 8]
 METHODS = ["bits", "bits_unal", "mask", "planes"]
 TICKS = {"s3": ("cycles", 240.0), "esp32": ("cycles", 240.0), "pico2_arm": ("ns", 1000.0),
          "pico2_riscv": ("ns", 1000.0)}
@@ -46,6 +59,7 @@ RESET = {"s3": "usb", "esp32": "rts", "pico2_arm": "pico", "pico2_riscv": "pico"
 
 FIRMWARE = r"""
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #if defined(ESP_PLATFORM)
@@ -64,6 +78,7 @@ FIRMWARE = r"""
 #define SCALE 1000
 #endif
 #include "layers/dense/symbex_dense.h"
+#include "hal/symbex_hal.h"
 #include "bench_data.h"
 
 #define REPS 7
@@ -78,6 +93,64 @@ static const int32_t* thr;
 static void run_bits(void) { symbex_dense_input_u8_bits(xin, thr, bits, cur); }
 static void run_mask(void) { symbex_dense_input_u8_mask(xin, raw, cur); }
 static void run_planes(void) { symbex_dense_input_u8_planes(xin, planes, raw, cur); }
+
+#if SET_PLANES_K
+/* the k-bit input path: the library call, and its HAL count alone on planes packed by the library call */
+static uint8_t kk;
+static int32_t thr_k[MAX_OUT], ref_pos[MAX_OUT];
+static void run_pbits(void) { symbex_dense_input_u8_planes_bits(xin, kk, planes, thr_k, bits, cur); }
+static void run_rows(void) {
+    symbex_and_planes_rows(planes, kk, 8 - kk, cur->weights, (cur->in_features + 31) / 32, cur->out_features, raw);
+}
+/* candidate count loops (H2), same planes and weights as rows<k>; each must equal the plain C positives */
+static uint8_t* t16;                                  /* own 64 KB count table, internal RAM (heap) */
+static uint8_t t8[256];                               /* 256-byte count table */
+static inline uint32_t pc_swar(uint32_t x) {
+    x = x - ((x >> 1) & 0x55555555u);
+    x = (x & 0x33333333u) + ((x >> 2) & 0x33333333u);
+    return (((x + (x >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24;
+}
+#define PC16(x) (t16[(x) & 0xFFFFu] + t16[(x) >> 16])
+#define PC8(x) (t8[(x) & 0xFFu] + t8[((x) >> 8) & 0xFFu] + t8[((x) >> 16) & 0xFFu] + t8[(x) >> 24])
+/* k = 1 only: one plane, one count per neuron, no per-plane array */
+#define K1_LOOP(PC) \
+    const int nw = (cur->in_features + 31) / 32; const uint32_t* w = cur->weights; \
+    for (int r = 0; r < cur->out_features; r++, w += nw) { \
+        uint32_t c = 0; \
+        for (int p = 0; p < nw; p++) { const uint32_t x = planes[p] & w[p]; c += PC(x); } \
+        raw[r] = (int32_t)(c << 7); }
+static void run_k1_lut16(void) { K1_LOOP(PC16) }
+static void run_k1_lut8(void) { K1_LOOP(PC8) }
+static void run_k1_swar(void) { K1_LOOP(pc_swar) }
+/* any k, plane outer: per neuron, each plane counted like k = 1 (weights re-read k times), shifted once */
+static void run_kplane_lut16(void) {
+    const int nw = (cur->in_features + 31) / 32, low = 8 - kk;
+    const uint32_t* w = cur->weights;
+    for (int r = 0; r < cur->out_features; r++, w += nw) {
+        int32_t c = 0;
+        for (int q = 0; q < kk; q++) {
+            const uint32_t* pl = planes + q * nw;
+            uint32_t cq = 0;
+            for (int p = 0; p < nw; p++) { const uint32_t x = pl[p] & w[p]; cq += PC16(x); }
+            c += (int32_t)(cq << (low + q));
+        }
+        raw[r] = c;
+    }
+}
+/* any k, no s[8]: each plane's count shifted straight into the neuron's sum */
+static void run_kdirect_lut16(void) {
+    const int nw = (cur->in_features + 31) / 32, low = 8 - kk;
+    const uint32_t* w = cur->weights;
+    for (int r = 0; r < cur->out_features; r++, w += nw) {
+        int32_t c = 0;
+        for (int p = 0; p < nw; p++) {
+            const uint32_t wv = w[p];
+            for (int q = 0; q < kk; q++) { const uint32_t x = planes[q * nw + p] & wv; c += (int32_t)PC16(x) << (low + q); }
+        }
+        raw[r] = c;
+    }
+}
+#endif
 
 static uint32_t best(void (*f)(void)) {
     uint32_t b = 0xFFFFFFFFu;
@@ -104,6 +177,60 @@ static void reference(const struct SymbexLayerData* L, const uint8_t* x, const i
 static int same_bits(int n_out) { for (int p = 0; p < (n_out + 31) / 32; p++) if (bits[p] != ref_bits[p]) return 0; return 1; }
 static int same_raw(int n_out) { for (int n = 0; n < n_out; n++) if (raw[n] != ref_raw[n]) return 0; return 1; }
 
+#if SET_PLANES_K
+static void bench_once(void) {
+    OUT("DENSE SHORT BENCH ready (%s)\n", LIB_WHERE);
+    static const uint8_t ks[4] = {1, 2, 4, 8};
+    static uint8_t xk[MAX_IN];
+    if (!t16) {
+        t16 = (uint8_t*)malloc(65536);
+        for (uint32_t i = 0; t16 && i < 65536; i++) t16[i] = (uint8_t)pc_swar(i);
+        for (uint32_t i = 0; i < 256; i++) t8[i] = (uint8_t)pc_swar(i);
+    }
+    for (int s = 0; s < N_SHAPES; s++) {
+        cur = &LAYERS[s];
+        const int n_in = cur->in_features, n_out = cur->out_features, words = (n_in + 31) / 32;
+        memcpy(xa, X, n_in);
+        xin = xa;
+        for (int j = 0; j < 4; j++) {
+            kk = ks[j];
+            const uint8_t keep = (uint8_t)(0xFFu << (8 - kk));
+            for (int i = 0; i < n_in; i++) xk[i] = X[i] & keep;
+            memset(ref_bits, 0, sizeof ref_bits);
+            for (int n = 0; n < n_out; n++) {           /* plain C: score, positives, a threshold near the score */
+                int32_t sc = 0, pos = 0;
+                for (int i = 0; i < n_in; i++) {
+                    const int on = (cur->weights[n * words + i / 32] >> (i % 32)) & 1u;
+                    sc += on ? xk[i] : -(int32_t)xk[i];
+                    pos += on ? xk[i] : 0;
+                }
+                thr_k[n] = sc + (int32_t)((n * 37) % 121) - 60;
+                ref_pos[n] = pos;
+                if (sc >= thr_k[n]) ref_bits[n / 32] |= 1u << (n % 32);
+            }
+            memset(bits, 0, sizeof bits);
+            uint32_t c = best(run_pbits);
+            OUT("R:%d|%d|pbits%d|%lu|%d\n", n_in, n_out, kk, (unsigned long)c, same_bits(n_out));
+            memset(raw, 0, sizeof raw);
+            c = best(run_rows);
+            int ok = 1;
+            for (int n = 0; n < n_out; n++) if (raw[n] != ref_pos[n]) ok = 0;
+            OUT("R:%d|%d|rows%d|%lu|%d\n", n_in, n_out, kk, (unsigned long)c, ok);
+#define CAND(name, fn) do { memset(raw, 0, sizeof raw); c = best(fn); ok = 1; \
+            for (int n = 0; n < n_out; n++) if (raw[n] != ref_pos[n]) ok = 0; \
+            OUT("R:%d|%d|" name "%d|%lu|%d\n", n_in, n_out, kk, (unsigned long)c, ok); } while (0)
+            if (t16) CAND("kdirect_lut16_", run_kdirect_lut16);
+            if (t16 && kk > 1) CAND("kplane_lut16_", run_kplane_lut16);
+            if (kk == 1) {
+                if (t16) CAND("k1_lut16_", run_k1_lut16);
+                CAND("k1_lut8_", run_k1_lut8);
+                CAND("k1_swar_", run_k1_swar);
+            }
+        }
+    }
+    OUT("DONE\n");
+}
+#else
 static void bench_once(void) {
     OUT("DENSE SHORT BENCH ready (%s)\n", LIB_WHERE);
     for (int s = 0; s < N_SHAPES; s++) {
@@ -129,6 +256,7 @@ static void bench_once(void) {
     }
     OUT("DONE\n");
 }
+#endif
 
 #if defined(ESP_PLATFORM)
 void app_main(void) {
@@ -154,15 +282,16 @@ def c_array(ctype, name, values, const, per_line=16):
             + ",\n  ".join(lines) + "\n};\n")
 
 
-def write_data(path, where, weights="flash"):
+def write_data(path, where, weights="flash", shapes=SHAPES, planes_k=False):
     rng = np.random.default_rng(2026)
-    max_in, max_out = max(s[0] for s in SHAPES), max(s[1] for s in SHAPES)
+    max_in, max_out = max(s[0] for s in shapes), max(s[1] for s in shapes)
     x = rng.integers(0, 256, max_in)
     with open(path, "w") as f:
-        f.write(f"#pragma once\n#define LIB_WHERE \"{where}\"\n#define N_SHAPES {len(SHAPES)}\n"
-                f"#define MAX_IN {max_in}\n#define MAX_OUT {max_out}\n#define MAX_WORDS {(max_in + 31) // 32}\n")
+        f.write(f"#pragma once\n#define LIB_WHERE \"{where}\"\n#define N_SHAPES {len(shapes)}\n"
+                f"#define MAX_IN {max_in}\n#define MAX_OUT {max_out}\n#define MAX_WORDS {(max_in + 31) // 32}\n"
+                f"#define SET_PLANES_K {int(planes_k)}\n")
         f.write(c_array("uint8_t", "X", x, True))
-        for s, (n_in, n_out) in enumerate(SHAPES):
+        for s, (n_in, n_out) in enumerate(shapes):
             words = (n_in + 31) // 32
             b = np.zeros((n_out, words * 32), np.uint8)
             b[:, :n_in] = rng.integers(0, 2, (n_out, n_in))
@@ -172,8 +301,8 @@ def write_data(path, where, weights="flash"):
             score = ((b[:, :n_in].astype(np.int64) * 2 - 1) * x[:n_in]).sum(-1)
             f.write(c_array("int32_t", f"T{s}", score + rng.integers(-60, 61, n_out), weights == "flash"))
         f.write("static const struct SymbexLayerData LAYERS[N_SHAPES] = {"
-                + ", ".join(f"{{{i}, {o}, 1, W{s}}}" for s, (i, o) in enumerate(SHAPES)) + "};\n")
-        f.write("static const int32_t* const THRS[N_SHAPES] = {" + ", ".join(f"T{s}" for s in range(len(SHAPES)))
+                + ", ".join(f"{{{i}, {o}, 1, W{s}}}" for s, (i, o) in enumerate(shapes)) + "};\n")
+        f.write("static const int32_t* const THRS[N_SHAPES] = {" + ", ".join(f"T{s}" for s in range(len(shapes)))
                 + "};\n")
 
 
@@ -200,7 +329,7 @@ def copy_lib(src, rev):
     return files, get
 
 
-def write_project(project, port, board, rev, code="flash", weights="flash"):
+def write_project(project, port, board, rev, code="flash", weights="flash", planes_k=False):
     src = os.path.join(project, "src")
     if os.path.isdir(src):
         shutil.rmtree(src)
@@ -211,8 +340,8 @@ def write_project(project, port, board, rev, code="flash", weights="flash"):
         files.update([BOARD_HAL[board]])
     for name, rel in files.items():
         open(os.path.join(src, name), "wb").write(get(os.path.join("src", *rel)))
-    write_data(os.path.join(src, "bench_data.h"), f"library {rev or 'work tree'}, code in {code}, weights in {weights}",
-               weights)
+    write_data(os.path.join(src, "bench_data.h"), where_text(rev, code, weights, planes_k), weights,
+               SHAPES_PLANES_K if planes_k else SHAPES, planes_k)
     ram = " -DSYMBEX_CODE_IN_RAM" if code == "ram" else ""
     if board.startswith("pico2"):                    # Arduino-Pico, as compiler_core/chip/core.py builds SYMBEX
         w("platformio.ini", f"[env:{board}]\nplatform = raspberrypi\nboard = {BOARDS[board]}\nframework = arduino\n"
@@ -236,6 +365,11 @@ def write_project(project, port, board, rev, code="flash", weights="flash"):
                             + ' INCLUDE_DIRS "." "include")\n'
                             + (f"target_compile_options(${{COMPONENT_LIB}} PRIVATE{ram})\n" if ram else ""))
     w("src/main.c", FIRMWARE)
+
+
+def where_text(rev, code, weights, planes_k):
+    return (f"library {rev or 'work tree'}, code in {code}, weights in {weights}"
+            + (", set planes_k" if planes_k else ""))
 
 
 def read_results(port, board, where):
@@ -266,12 +400,21 @@ def main():
     ap.add_argument("--code", choices=["flash", "ram"], default="flash", help="ram: -DSYMBEX_CODE_IN_RAM")
     ap.add_argument("--weights", choices=["flash", "ram"], default="flash", help="where the weights and thresholds are")
     ap.add_argument("--no-upload", action="store_true", help="the firmware is already on the board")
+    ap.add_argument("--set", choices=["short", "planes_k"], default="short",
+                    help="short: the u8 kernels on short layers (default); planes_k: the k-bit input path")
+    ap.add_argument("--tag", default="", help="suffix of the results file (planes_k only)")
     a = ap.parse_args()
-    where = f"library {a.lib_rev or 'work tree'}, code in {a.code}, weights in {a.weights}"
+    planes_k = a.set == "planes_k"
+    where = where_text(a.lib_rev, a.code, a.weights, planes_k)
     tag = a.board + (f"_{a.lib_rev.replace('/', '-')}" if a.lib_rev else "") + ("_coderam" if a.code == "ram" else "") + ("_wram" if a.weights == "ram" else "")
+    if planes_k:
+        tag = "planesk_" + tag + (f"_{a.tag}" if a.tag else "")
+        out = os.path.join(HERE, "results", f"dense_short_bench_{tag}.json")
+        if os.path.exists(out):
+            sys.exit(f"[X] {out} exists: results are never overwritten, pass another --tag")
     project = os.path.join(HERE, "runs", f"dense_short_bench_{tag}")
     if not a.no_upload:
-        write_project(project, a.port, a.board, a.lib_rev, a.code, a.weights)
+        write_project(project, a.port, a.board, a.lib_rev, a.code, a.weights, planes_k)
         flash(project, verbose=False, what=where)
     rows = read_results(a.port, a.board, where)
     unit, per_us = TICKS[a.board]

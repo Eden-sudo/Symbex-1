@@ -1,0 +1,23 @@
+{
+ "model": "MLPerf Tiny pretrainedResnet.h5 (via resnet8_lowbit.py)",
+ "target": "c",
+ "esp_ppq": "1.3.16",
+ "esp_dl": "3.3.16",
+ "fp32_model": "models/resnet8_mlperf_fp32.pth",
+ "fp32_sha256": "e9519ef26357416cf39f003a21747106836fe00fd5e743170a2c434c55045a82",
+ "calibration": "1000 training images (resnet8_lowbit split, numpy seed 0), default esp-ppq setting",
+ "model_bytes": 94080,
+ "exp_in": 1,
+ "exp_out": -2,
+ "validation": 91.28,
+ "test": 86.52,
+ "chip_images": 88.75,
+ "fp32_validation": 92.46,
+ "fp32_test": 87.19,
+ "provenance": {
+  "date": "2026-12-14",
+  "commit": "a1947f27d0c8",
+  "lib_commit": "48b49e8500a5",
+  "lib_dirty": false
+ }
+}

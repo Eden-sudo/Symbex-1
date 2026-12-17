@@ -12,7 +12,7 @@ stage) resnet8_symbex.py --spec trains it for --epochs (default 30: a quick rank
 it (the flash and the shape of every layer come from that export). The latency is PREDICTED, without the chip:
     every layer costs (outputs) x (cycles per output of the chip's counting method for its packed window size), the
     method's cycles measured by tools/dev/count_bench.py on each chip (chip_profiles/count_<chip>.json), and one factor per
-    chip calibrated with the measured ResNet-8 (results/symbex/symbex_seeds_s3_swar_w1.json, ..._esp32_lut16_w1.json)
+    chip calibrated with the measured ResNet-8 (results/s3/symbex_seeds_s3_swar_w1.json, results/esp32/..._esp32_lut16_w1.json)
 It is an estimate: the variants worth it are then trained in full and measured on the chip, as the main benchmark:
     python resnet8_symbex.py --spec 16-32-64/1-1-2 --seeds 3 --board s3 --port /dev/ttyUSB0
 Table: accuracy (short training), predicted ms on both chips, flash, and the variants no other beats in both accuracy
@@ -29,6 +29,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILES = os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools", "chip_profiles"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+from compiler_core.results_layout import find_result   # noqa: E402  results/<chip>/
 BASE = "16-32-64/2-2-2"
 CHIPS = {"s3": ("pie", "xnor", "symbex_seeds_s3_swar_w1.json"), "esp32": ("lut16", "and", "symbex_seeds_esp32_lut16_w1.json")}
 
@@ -71,7 +73,7 @@ def raw_cycles(layers, curve):
 
 
 def measured_ms(chip):
-    r = load(os.path.join("results", "symbex", CHIPS[chip][2]))
+    r = load(find_result("results", CHIPS[chip][2]))
     if not r:
         return None
     ms = [s["latency_ms"] for s in r["seeds"] if s.get("latency_ms")]
@@ -106,7 +108,7 @@ def main():
     for chip in CHIPS:
         ms = measured_ms(chip)
         if ms is None:
-            sys.exit(f"[X] results/symbex/{CHIPS[chip][2]} not found: measure the ResNet-8 on the {chip} first (resnet8_symbex.py)")
+            sys.exit(f"[X] {find_result('results', CHIPS[chip][2])} not found: measure the ResNet-8 on the {chip} first (resnet8_symbex.py)")
         factor[chip] = ms / (raw_cycles(base["layers"], curves[chip]) / 240e3)
     rows = []
     for spec in specs:

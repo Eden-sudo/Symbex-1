@@ -19,7 +19,7 @@ Run from benchmarks/conv1d/har_ultracompact/ (environment env_bench). For every 
     input       per split, the mean and spread of each axis (gravity and phone orientation show here)
     orientation each subject's phone "up" or "down" in the pocket (sign of the mean y axis over all their windows:
                 about +0.9 g or -1 g while walking) and the stored accuracy of each group, per split
-Results: results/symbex/har_shift.json. Accuracy in %.
+Results: results/studies/har_shift.json. Accuracy in %.
 """
 import argparse
 import json
@@ -182,7 +182,7 @@ def main():
     ap.add_argument("--arch", choices=list(ARCHS), type=canonical_arch,
                     help="one architecture, min / max10 / max5 / max or xs / s / m / l (default: the four of Table 1)")
     ap.add_argument("--seeds", default="42,43,44")
-    ap.add_argument("--out", default=os.path.join(HERE, "results", "symbex", "har_shift.json"))
+    ap.add_argument("--out", default=os.path.join(HERE, "results", "studies", "har_shift.json"))
     args = ap.parse_args()
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.backends.cudnn.deterministic = True

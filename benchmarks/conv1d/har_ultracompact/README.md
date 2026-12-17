@@ -37,19 +37,22 @@ The README follows the order of the work:
   own trained network** too (same int8 first layer, same weights, same accuracy): **1.06-1.37×**. Every output is exact:
   equal to the integer simulation, window by window.
 - **Against INT8 on real boards** (TFLite Micro, the same architectures, weights in flash), all binary: SYMBEX is
-  **5.3-10.4× faster** on the ESP32, **1.47-1.90× faster** on the ESP32-S3 and **3.3-7.9× faster** on the Pico 2's
-  Cortex-M33 (TFLite with CMSIS-NN). It takes **2-10× less RAM** and
+  **1.8-2.4× faster** on the ESP32 and **2.0-4.7× faster** on the ESP32-S3 (TFLite with ESP-NN 1.6.0; on the S3 with
+  SYMBEX's vertical engine, which also beats ESP-DL), **3.3-7.9× faster** on the Pico 2's Cortex-M33 (TFLite with
+  CMSIS-NN). It takes **2-11× less RAM** (standard engine; the S3's vertical engine needs 8.8-21 KB, from 3× more than TFLite's
+  arena on `xs` to 1.2× less on `l`) and
   **6.5-10× less flash**. INT8 is more accurate on these small networks: about 9 points on the large ones, 23 on the
   smallest.
 - **Where fully binary stops paying: a working theory.** Binary network work usually keeps the first layer in higher
   precision because it is a small share of the work. SYMBEX's measurements suggest the reason and the boundary: the
   gain of binary weights depends on the **data**. A binary input makes the first layer one more binary layer (32
   products per bit count), where fully binary should win. An 8-bit input (here the accelerometer) costs about one
-  operation per input whether the weights have 1 bit or 8. There the int8 first layer is **faster than the fully
-  binary one** on every board measured (equal on the M33's largest network; on the classic ESP32's largest
-  network the bits are faster since the Nov 7 short-layer fix: 12.78 vs 14.07 ms), because the chips multiply bytes faster
-  than they count bit planes (on the ESP32-S3, a new PIE kernel: **1.8-2.5×** for that layer, **1.26-1.70×** for the
-  whole network). It is also **more accurate**: **+4.5-4.8 points** on the two small networks, equal on the large
+  operation per input whether the weights have 1 bit or 8. There the first layer runs fastest on a **multiply
+  kernel, not on bit planes**, because the chips multiply bytes faster than they count bit planes. On the Pico 2 the
+  int8 first layer is 1.05-2.34× faster than the bit planes (a tie on the M33's largest network, 0.99×). On the ESP32
+  and the ESP32-S3 the December library already runs a 1-bit first layer on the same multiply kernel (MAC16 on the
+  ESP32, PIE with ±1 lanes on the S3), so 1-bit and int8 weights take the same time there (within about 2 %; within 5 % with
+  the S3's vertical engine). The int8 weights are also **more accurate**: **+4.5-4.8 points** on the two small networks, equal on the large
   ones. Measured on one task (activity recognition) and checked quickly on two others: a theory to test further, not a
   general rule.
 - **A third factor: the size of the layer.** In a quick test on the ESP32-S3, mlp_fashion's 784 → 128 first layer
@@ -59,8 +62,9 @@ The README follows the order of the work:
 - **Accuracy: an open case.** Bop, wider networks (INT8 widened alike) and two training fixes (clipped latent weights,
   pooling before sign), a cross-validated checkpoint choice and distillation from the float network do not close the
   gap to INT8 (sections 4, 5, 7, 8). The cause is not the fixed thresholds (AdaBN does not help) but the training
-  fit; two-bit or ternary activations after the first layer recover 1-7 points on the test subjects, and the gap stays
-  4.6-14.6 points (section 9).
+  fit. Two-bit or ternary activations after the first layer fix much of that fit (section 9: the variants chosen on
+  validation change the test accuracy by −0.1 to +4.0 points), and with augmentation for new people (section 10) the
+  chosen binary networks stay **6.8-10.4 points** below TFLite INT8 on the test subjects.
 
 ## 1. Binary vs binary: SYMBEX and ultracompactBNN on their processor
 
@@ -130,92 +134,120 @@ validation (4 other subjects, none in training) is 3-12 points above test, mean 
 differences of a few points as within noise. As in mlp_fashion, **INT2 QAT is more accurate per byte
 than SYMBEX** on the large networks (+8 points with about 1.5× the weight bytes); SYMBEX's case is speed and memory.
 
-### Latency, weights in flash (median, ms; 1,000 validation windows, mean of 3 seeds)
+### Latency: every rung of the precision ladder (December 2026)
 
-The all-binary network runs its first layer in one of two forms, with the same weights, thresholds and outputs:
-"bits" (the 8 bit planes of the input, built once per inference, counted against the 1-bit rows) or "±1 bytes" (the
-first-layer weights stored as +1 / −1 bytes and run by the int8 kernel, `har_export.py --first-bytes`).
+Every number below is read from the result JSONs by `ladder_table.py --bench har` (never typed): median ms per
+window, 1,000 validation windows, mean ± sample std over 3 seeds. Weights in flash on every board first, then the
+RAM variant of the main comparison (TFLite INT8 and SYMBEX). INT4 / INT2 are not run in RAM: the board unpacks them to
+int8, so they take the INT8 time.
 
-| Network | ESP32: first layer in bits | ±1 bytes | TFLite INT8 | SYMBEX vs TFLite |
-|---|---|---|---|---|
-| xs | 1.11 | **0.78** | 4.17 | **5.3×** |
-| s | 4.10 | **4.01** | 31.23 | **7.8×** |
-| m | 11.21 | **10.99** | 114.22 | **10.4×** |
-| l | **12.78** | 14.08 | 115.62 | **9.0×** |
+Columns: **FP32** TFLite Micro float; **TFLite INT8** TFLite Micro with ESP-NN 1.6.0 (ESP32 / S3), CMSIS-NN (M33) or its
+reference kernels (Hazard3); **ESP-DL** Espressif's own library (ESP32 / S3 only); **QAT INT8 / INT4 / INT2** the
+`tools/lowbit` networks on ESP-NN kernels (seed 42 only: a ranking); **SYMBEX bits** all binary, first-layer weights
+stored as bits (counted as bit planes on the Pico 2; on the ESP32 and the S3 the library runs them on its multiply
+kernel, MAC16 / PIE, section 3); **±1 bytes** all binary, first-layer weights stored as +1 / −1 bytes on the int8 kernel; **int8 first** SYMBEX with an
+int8 first layer; **vertical** the S3's vertical 1D engine (bit-sliced: many output positions per PIE register; first
+layer bits or int8). Network names: xs, s, m, l are Daghero's min, max10, max5, max.
 
-| Network | ESP32-S3: first layer in bits | ±1 bytes | TFLite INT8 | SYMBEX vs TFLite |
-|---|---|---|---|---|
-| xs | 0.83 | **0.49** | 0.72 | **1.47×** |
-| s | 2.36 | **1.83** | 2.93 | **1.60×** |
-| m | 4.87 | **3.76** | 7.14 | **1.90×** |
-| l | 4.83 | **3.83** | 7.11 | **1.85×** |
+#### ESP32, weights in flash (median ms)
 
-| Network | Pico 2 M33: bits | ±1 bytes | TFLite INT8 (CMSIS-NN) | SYMBEX vs TFLite |
-|---|---|---|---|---|
-| xs | 1.22 | **0.82** | 2.71 | **3.3×** |
-| s | 4.09 | **3.64** | 12.00 | **3.3×** |
-| m | 10.48 | **9.89** | 78.04 | **7.9×** |
-| l | **11.72** | 11.79 | 77.70 | **6.6×** |
+| Network | FP32 | TFLite INT8 | ESP-DL | QAT INT8 (s42) | QAT INT4 (s42) | QAT INT2 (s42) | SYMBEX bits | ±1 bytes | int8 first | best SYMBEX vs TFLite INT8 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| xs (min) | 8.066 ± 0.000 | 1.330 ± 0.016 | 2.887 ± 0.026 | 0.782 | 0.785 | 0.804 | 0.555 ± 0.001 | 0.554 ± 0.001 | 0.554 ± 0.001 | **2.40×** |
+| s (max10) | 87.581 ± 0.001 | 4.883 ± 0.013 | 26.524 ± 0.026 | 3.951 | 4.338 | 4.654 | 2.700 ± 0.002 | 2.695 ± 0.001 | 2.696 ± 0.002 | **1.81×** |
+| m (max5) | 1444.905 ± 0.001 | 18.375 ± 0.000 | 113.576 ± 0.061 | 17.293 | 16.716 | 16.760 | 8.381 ± 0.001 | 8.371 ± 0.001 | 8.371 ± 0.001 | **2.19×** |
+| l (max) | 1369.933 ± 0.003 | 18.362 ± 0.000 | 112.762 ± 0.059 | 17.137 | 16.426 | 16.404 | 8.451 ± 0.002 | 8.433 ± 0.002 | 8.433 ± 0.001 | **2.18×** |
 
-| Network | Pico 2 Hazard3: bits | ±1 bytes | TFLite INT8 (reference kernels) |
-|---|---|---|---|
-| xs | 1.31 | **0.57** | 17.29 |
-| s | 3.59 | **2.56** | 225.72 |
-| m | 8.26 | **5.99** | 1159.86 |
-| l | 10.67 | **8.59** | 1133.74 |
+#### ESP32-S3, weights in flash (median ms)
 
-Every run in these tables is 100 % equal to the simulation; the spread between the 3 seeds is at most 0.03 ms (on the
-S3 at most 0.004 ms). The ESP32's bits columns were measured again on Nov 7, after a faster method for short
-first layers (`symbex_swar_u8_masked_sum` counts the last partial word 4 inputs at a time; before: 1.53 / 4.60 /
-14.71 / 14.77 ms in flash, 1.58 / 4.43 / 13.28 / 13.40 ms in RAM); the other boards do not use that code. The S3's ±1 bytes column uses the PIE kernel of section 3; before it, the bits were faster there
-(`l`: 4.83 vs 8.70 ms).
+| Network | FP32 | TFLite INT8 | ESP-DL | QAT INT8 (s42) | QAT INT4 (s42) | QAT INT2 (s42) | SYMBEX bits | ±1 bytes | int8 first | vertical bits | vertical int8 first | best SYMBEX vs TFLite INT8 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| xs (min) | 6.771 ± 0.000 | 0.663 ± 0.000 | 1.686 ± 0.001 | 0.531 | 0.545 | 0.538 | 0.395 ± 0.001 | 0.399 ± 0.001 | 0.398 ± 0.001 | 0.342 ± 0.006 | 0.328 ± 0.003 | **2.02×** |
+| s (max10) | 64.442 ± 0.000 | 2.890 ± 0.025 | 3.133 ± 0.003 | 2.705 | 3.154 | 3.256 | 1.580 ± 0.001 | 1.569 ± 0.002 | 1.569 ± 0.002 | 0.772 ± 0.013 | 0.753 ± 0.005 | **3.84×** |
+| m (max5) | 667.596 ± 0.001 | 7.044 ± 0.000 | 2.625 ± 0.168 | 6.514 | 7.138 | 7.836 | 3.221 ± 0.001 | 3.193 ± 0.001 | 3.192 ± 0.001 | 1.526 ± 0.010 | 1.501 ± 0.011 | **4.69×** |
+| l (max) | 643.365 ± 0.001 | 7.018 ± 0.000 | 3.116 ± 0.222 | 6.488 | 6.928 | 7.651 | 3.210 ± 0.002 | 3.146 ± 0.001 | 3.145 ± 0.001 | 1.686 ± 0.011 | 1.611 ± 0.011 | **4.36×** |
 
-SYMBEX counting modes: `swar` on the ESP32 and the ESP32-S3 (no lookup table: 1.3-2.8 KB of RAM; `lut16` is up to 8 %
-faster on the ESP32, for 64 KB more, and gives the same speed on the S3), native `cpop` on the Hazard3, `lut16` on the M33 (`swar`:
-1.25 / 4.92 / 14.49 / 15.49 ms all binary with bits, 2.2-3.4 KB of RAM instead of 67 KB).
+#### Pico 2 M33, weights in flash (median ms)
 
-TFLite Micro on the Pico 2 (`har_tflite.py --board pico2_arm | pico2_riscv`, TFLite Micro at a pinned commit, 1,000
-validation windows, 3 seeds, the spread at most 0.01 ms): every run gives 100 % the same class as the PC interpreter.
-On the M33 TFLite runs CMSIS-NN, its optimized kernels for that core: the fair comparison, SYMBEX **3.3-7.9×
-faster**. On the Hazard3 TFLite has only its plain reference kernels (no optimized kernels exist for that core), so
-its 30-194× gap is a reference, not a like-for-like comparison. TFLite's flash / arena on the Pico 2: 7.3 / 2.8 KB
-(`xs`), 20.5 / 7.4 KB (`s`), 41.8 / 12.7 KB (`m`), 42.5 / 12.2 KB (`l`), M33.
+| Network | FP32 | TFLite INT8 | SYMBEX bits | ±1 bytes | int8 first | best SYMBEX vs TFLite INT8 |
+|---|---|---|---|---|---|---|
+| xs (min) | 6.409 ± 0.001 | 2.711 ± 0.001 | 1.216 ± 0.003 | 0.822 ± 0.001 | 0.824 ± 0.002 | **3.30×** |
+| s (max10) | 135.224 ± 0.004 | 11.995 ± 0.003 | 4.072 ± 0.008 | 3.621 ± 0.002 | 3.622 ± 0.005 | **3.31×** |
+| m (max5) | 1168.824 ± 0.015 | 78.042 ± 0.004 | 10.386 ± 0.016 | 9.848 ± 0.002 | 9.849 ± 0.000 | **7.92×** |
+| l (max) | 1107.817 ± 0.016 | 77.705 ± 0.001 | 11.606 ± 0.004 | 11.715 ± 0.003 | 11.714 ± 0.004 | **6.70×** |
 
-### Latency, weights in RAM (median, ms)
+#### Pico 2 Hazard3, weights in flash (median ms)
 
-| Network | ESP32: all binary (lut16) | int8 first layer (lut16) | TFLite INT8 | S3: all binary, bits | ±1 bytes | int8 first layer | TFLite INT8 |
-|---|---|---|---|---|---|---|---|
-| xs | 1.15 | 0.79 | 3.74 | 0.83 | **0.49** | **0.49** | 0.71 |
-| s | 3.93 | 3.74 | 28.72 | 2.36 | **1.83** | **1.83** | 2.93 |
-| m | 9.77 | 9.33 | 100.97 | 4.87 | **3.76** | **3.76** | 6.40 |
-| l | **11.39** | 12.30 | 102.70 | 4.83 | **3.83** | **3.84** | 6.16 |
+| Network | FP32 | TFLite INT8 | SYMBEX bits | ±1 bytes | int8 first | best SYMBEX vs TFLite INT8 |
+|---|---|---|---|---|---|---|
+| xs (min) | 22.576 ± 0.857 | 17.288 ± 0.007 | 1.335 ± 0.003 | 0.573 ± 0.000 | 0.570 ± 0.000 | **30.33×** |
+| s (max10) | 368.356 ± 1.364 | 225.724 ± 0.007 | 3.640 ± 0.005 | 2.566 ± 0.001 | 2.561 ± 0.001 | **88.15×** |
+| m (max5) | 2558.564 ± 15.249 | 1159.855 ± 0.012 | 8.291 ± 0.042 | 5.992 ± 0.001 | 5.998 ± 0.001 | **193.55×** |
+| l (max) | 2472.832 ± 6.938 | 1133.742 ± 0.005 | 10.885 ± 0.009 | 8.592 ± 0.001 | 8.594 ± 0.001 | **131.96×** |
 
-TFLite with the weights in RAM copies the whole model at boot. On the S3, SYMBEX takes the same time with the weights in
-flash or in RAM (its weights fit the cache: 0.7-6.5 KB). On the Pico 2, the weights in RAM change SYMBEX's latency by
-under 10 %.
+#### ESP32, weights in ram (median ms)
+
+| Network | TFLite INT8 | SYMBEX bits | ±1 bytes | int8 first | best SYMBEX vs TFLite INT8 |
+|---|---|---|---|---|---|
+| xs (min) | 0.990 ± 0.007 | 0.579 ± 0.001 | 0.578 ± 0.001 | 0.577 ± 0.001 | **1.72×** |
+| s (max10) | 3.911 ± 0.000 | 2.510 ± 0.002 | 2.504 ± 0.001 | 2.504 ± 0.002 | **1.56×** |
+| m (max5) | 14.151 ± 0.000 | 6.927 ± 0.001 | 6.914 ± 0.001 | 6.914 ± 0.001 | **2.05×** |
+| l (max) | 13.846 ± 0.000 | 7.075 ± 0.001 | 7.050 ± 0.002 | 7.049 ± 0.001 | **1.96×** |
+
+#### ESP32-S3, weights in ram (median ms)
+
+| Network | TFLite INT8 | SYMBEX bits | ±1 bytes | int8 first | best SYMBEX vs TFLite INT8 |
+|---|---|---|---|---|---|
+| xs (min) | 0.699 ± 0.000 | 0.395 ± 0.001 | 0.399 ± 0.000 | 0.398 ± 0.001 | **1.77×** |
+| s (max10) | 2.894 ± 0.015 | 1.580 ± 0.001 | 1.569 ± 0.002 | 1.569 ± 0.002 | **1.84×** |
+| m (max5) | 6.313 ± 0.000 | 3.221 ± 0.001 | 3.193 ± 0.001 | 3.192 ± 0.000 | **1.98×** |
+| l (max) | 6.074 ± 0.000 | 3.211 ± 0.002 | 3.146 ± 0.001 | 3.145 ± 0.001 | **1.93×** |
+
+Every SYMBEX run is 100 % equal to the integer simulation and every TFLite run gives 100 % the classes of the PC
+interpreter (`ladder_table.py` flags any other). Earlier tables of this README (November) were measured with an older
+ESP-NN and an older library. On the classic ESP32 TFLite INT8 is now 3.1-6.4× faster (`l`: 115.6 → 18.4 ms) and SYMBEX
+1.3-1.5× faster than the library of December 13, before the MAC16 first layer of section 3 (`l`, best form: 12.79 →
+8.43 ms), so SYMBEX's lead there drops from 5.3-10.4× (November) to **1.8-2.4×**. On the ESP32-S3 the standard engine
+gained 1.17-1.22× with the int8 first layer and 1.27-1.81× all binary (first layer on PIE, section 3), and against the
+older TFLite the lead was 1.48-1.90×; the vertical engine raises it to **2.0-4.7×** against ESP-NN 1.6.0; it beats ESP-DL on every network (`m`: 1.50 vs
+2.63 ms). Section 10's two-bit / ternary networks were measured again on this library, then with their first layer on its kernels; the older numbers of sections
+1 and 3-9 (accuracy, GVSoC instruction counts) do not depend on it.
+
+SYMBEX counting modes: `swar` on the ESP32 (flash) and the ESP32-S3, `lut16` on the ESP32 (RAM) and both Pico 2 cores.
+On the Pico 2's Hazard3 TFLite has only its plain reference kernels (no optimized kernels exist for that core), so its
+30-194× gap is a reference, not a like-for-like comparison. TFLite's flash / arena on the Pico 2: 7.3 / 2.8 KB (`xs`),
+20.5 / 7.4 KB (`s`), 41.8 / 12.7 KB (`m`), 42.5 / 12.2 KB (`l`), M33.
 
 ### Memory (`l` network)
 
 | | SYMBEX all binary, bits | first layer as ±1 bytes | SYMBEX int8 first layer | TFLite INT8 |
 |---|---|---|---|---|
 | Flash (weights + thresholds) | **5.6 KB** | 6.5 KB | 6.5 KB | 42.5 KB |
-| RAM (no lookup table) | **2.4-2.7 KB** | 2.4-2.7 KB | 2.4-2.7 KB | 10.3 KB (ESP32) / 25.5 KB (S3) of arena |
+| RAM (buffers + input; no lookup table, no stack) | **2.4 KB** (S3, Pico 2); 6.9 KB (ESP32) | 2.4 KB (S3) | 1.9 KB (Pico 2); 2.4 KB (S3); 6.9 KB (ESP32) | 25.4 KB (ESP32) / 25.5 KB (S3) / 12.2 KB (Pico 2) of arena |
 
 The ±1 bytes cost little flash: the 1-bit rows are padded to 4 words (128 bits) for the 45 weights of a row, so bytes
-take 2.8× that layer's rows, not 8×. Smallest network (`xs`): SYMBEX 0.7 KB of flash (bits or bytes), 1.3-1.6 KB of
-RAM; TFLite 7.3 KB of flash, 2.7-2.9 KB of arena.
+take 2.8× that layer's rows, not 8×. On the ESP32 the MAC16 first layer keeps a work buffer of the input window (`l`:
++4.4 KB; the library of December 13 needed 2.4 KB there). The S3's vertical engine needs 21.1 KB on `l` (128 windows
+per register). Smallest network (`xs`): SYMBEX 0.7 KB of flash (bits or bytes), 1.3 KB of RAM (ESP32 2.7 KB, S3
+vertical 8.8 KB); TFLite 7.3 KB of flash, 10.9 KB (ESP32) / 2.9 KB (S3) / 2.8 KB (Pico 2) of arena. All from the
+`ram` fields of the seed-42 JSONs.
 
 ### Notes
 
 - **The ESP32-S3 has SIMD on both sides:** TFLite runs on ESP-NN, which uses the S3's PIE vector unit for its int8
   products; SYMBEX uses it to count bits and, since section 3, for the first layer too. The classic ESP32 has no SIMD
-  for either: there SYMBEX is 5.3-10.4× faster.
+  for either: there SYMBEX is 1.8-2.4× faster with ESP-NN 1.6.0 (5.3-10.4× against the older ESP-NN of November).
 - **The first layer decides the whole network:** the binary layers after it take the same time in every variant
-  (Hazard3, `l`: 2.81 vs 2.86 ms; S3, `l`: 2.65 ms with bits, bytes or int8), so the differences between the columns
-  are the first layer alone. All binary with bits, it is 32-92 % of the network.
-- **The first layer was 1.1-4.4× faster in this version** (bit planes built once for the whole input instead of per
-  step, no padding of the window to 128 inputs except for the S3's PIE, a running sum): Hazard3 `xs` 5.45 → 1.31 ms,
-  M33 2.13 → 1.22 ms, ESP32 2.37 → 1.53 ms (1.11 ms after the Nov 7 short-layer fix); the S3 already had its PIE path (0.84 → 0.83 ms).
+  (`l`, from the per-step times of the tables above: ESP32 6.88 ms, S3 2.65 ms, M33 6.77-6.78 ms, Hazard3 2.81-2.83
+  ms, with bits, bytes or int8), so the differences between the columns are the first layer alone. All binary with
+  bits, the first layer is 12-91 % of the network (ESP32 13-45 %, S3 12-35 %, M33 31-68 %, Hazard3 64-91 %).
+- **The first layer got faster twice.** In November, 1.0-4.2× (bit planes built once for the whole input instead of
+  per step, no padding of the window to 128 inputs except for the S3's PIE, a running sum; whole `xs` network, all
+  binary, from the README of that time, whose runs were not kept: Hazard3 5.45 → 1.31 ms, M33 2.13 → 1.22 ms, ESP32
+  2.37 → 1.53 ms, then 1.11 ms after the Nov 7 short-layer fix; S3 0.84 → 0.83 ms). The library of December 13 (the
+  `*_dec13.json` files) gives Hazard3 1.34, M33 1.22, ESP32 1.12 and S3 0.72 ms. In December the classic ESP32 moved the first layer to its MAC16 unit and the S3 to PIE with
+  the 1-bit weights as ±1 lanes (section 3): the same `xs` network now takes 0.555 ms on the ESP32 and 0.395 ms on the
+  S3 (tables above).
 
 ## 3. Where fully binary stops paying: the first layer (a working theory)
 
@@ -224,8 +256,14 @@ RAM; TFLite 7.3 KB of flash, 2.7-2.9 KB of arena.
 To compare with ultracompactBNN on equal terms, SYMBEX also had to run **their** network, which keeps the first layer
 in int8 (section 1). On the boards that layer first ran on a generic C kernel. Writing a PIE kernel for it on the
 ESP32-S3 (`symbex_s8_dot_rows`: 16 products per `ee.vmulas.s8.accx`, rows at any alignment so the weights stay in
-flash) made the first layer **1.8-2.5× faster than SYMBEX's own bit planes**, which had been the fastest form on the
-S3. The same kernel runs the all-binary network's first layer as ±1 bytes, at the same speed.
+flash) made the first layer **1.25-2.0× faster than SYMBEX's own bit planes** (library of December 13), which had been the fastest
+form on the S3. The same kernel ran the all-binary network's first layer as ±1 bytes, at the same speed.
+
+**December: the library now does it for 1-bit weights too.** On the classic ESP32 the first 1D layer runs on the
+MAC16 unit with 1-bit or int8 weights (`symbex_mac16_window_bits`), and on the S3 a 1-bit first layer runs as +1 / −1
+int8 lanes on PIE, 16 output channels per instruction (`symbex_s8_conv1d_bits_pm1`; the bit planes stay as the
+fallback, `symbex_bool1d.c`). So on those two chips the "bits" column of section 2 no longer counts bit planes in the
+first layer, and 1-bit and int8 first layers take the same time. The Pico 2 still counts bit planes there.
 
 ### What the earlier work says, and what this suggests (a working theory)
 
@@ -245,12 +283,13 @@ What the theory expects (the evidence so far in the last row):
 |---|---|---|
 | First layer | one more binary layer: 32 products per bit count | about one operation per input, 1-bit or 8-bit weights |
 | Expected best form | **fully binary** | **int8 first layer**, where the chip has a fast multiply-accumulate and the weights fit its memory |
-| Evidence so far | indirect: no benchmark here has a binary input yet; the binary layers, 1.14-1.59× fewer instructions than ultracompactBNN, 0.19 cycles per product (Hazard3) | the int8 first layer is faster than the bits on all four boards (M33, l: within 1 %; ESP32, l: the bits are faster, 12.78 vs 14.07 ms) and more accurate (tables below) |
+| Evidence so far | indirect: no benchmark here has a binary input yet; the binary layers, 1.14-1.59× fewer instructions than ultracompactBNN, 0.19 cycles per product (Hazard3) | a multiply kernel beats the bit planes in the first layer: on the Pico 2 the int8 first layer is 1.05-2.34× faster (M33, l: a tie, 0.99×); on the ESP32 and the S3 the library runs 1-bit weights on the multiply kernel too, so both tie. The int8 weights are more accurate (tables below) |
 
 If the theory holds, the earlier practice is right for 8-bit data, for a reason it did not state: with an 8-bit
-input, the first layer does not gain from 1-bit weights at all. And on chips that multiply bytes fast (here all four
-boards, most of all the ESP32-S3's PIE), the int8 first layer **beats the fully binary network** in speed, not only in
-accuracy. The last layer (the classifier) weighs little here: 0.009 ms of 3.84 ms (0.2 %) on the S3.
+input, the first layer does not gain from 1-bit weights at all. Where the first layer still counts bit planes (the
+Pico 2), the int8 first layer **beats the fully binary network** in speed (Hazard3 1.27-2.34×, M33 1.05-1.47× on
+`xs` / `s` / `m`, a tie on `l`), not only in accuracy. On the ESP32 and the S3 the library now runs 1-bit weights on
+the same multiply kernel, so the two tie in speed (within about 2 %) and the int8 weights keep the accuracy. The last layer (the classifier) weighs little here: 0.007 ms of 3.14 ms (0.2 %) on the S3, `l`.
 
 ### The theory: binary weights pay off only where the input is binary too
 
@@ -275,33 +314,39 @@ cache (mlp_fashion, below).
 | m | 56.8 ± 0.9 % | 57.0 ± 1.5 % | +0.2 | 5.6 KB | 5.7 KB |
 | l | 58.8 ± 1.1 % | 58.5 ± 3.2 % | −0.3 | 5.6 KB | 6.5 KB |
 
-Latency of the int8 first layer (weights in flash, ms, mean of 3 seeds; in parentheses the all-binary network as ±1
-bytes, the same kernel):
+Latency, December library (section 2; weights in flash, median ms, mean of 3 seeds): int8 first layer, in
+parentheses the all-binary network with bits / as ±1 bytes:
 
-| Network | ESP32 | ESP32-S3 | Pico 2 Hazard3 | Pico 2 M33 | TFLite INT8, ESP32 / S3 |
+| Network | ESP32 | ESP32-S3 | Pico 2 Hazard3 | Pico 2 M33 | TFLite INT8 (ESP-NN 1.6.0), ESP32 / S3 |
 |---|---|---|---|---|---|
-| xs | 0.77 (0.78) | 0.49 (0.49) | 0.56 (0.57) | 0.84 (0.82) | 4.17 / 0.72 |
-| s | 4.00 (4.01) | 1.83 (1.83) | 2.59 (2.56) | 3.66 (3.64) | 31.23 / 2.93 |
-| m | 10.98 (10.99) | 3.76 (3.76) | 6.00 (5.99) | 9.90 (9.89) | 114.22 / 7.14 |
-| l | 14.07 (14.08) | 3.84 (3.83) | 8.59 (8.59) | 11.81 (11.79) | 115.62 / 7.11 |
+| xs | 0.554 (0.555 / 0.554) | 0.398 (0.395 / 0.399) | 0.570 (1.335 / 0.573) | 0.824 (1.216 / 0.822) | 1.330 / 0.663 |
+| s | 2.696 (2.700 / 2.695) | 1.569 (1.580 / 1.569) | 2.561 (3.640 / 2.566) | 3.622 (4.072 / 3.621) | 4.883 / 2.890 |
+| m | 8.371 (8.381 / 8.371) | 3.192 (3.221 / 3.193) | 5.998 (8.291 / 5.992) | 9.849 (10.386 / 9.848) | 18.375 / 7.044 |
+| l | 8.433 (8.451 / 8.433) | 3.145 (3.210 / 3.146) | 8.594 (10.885 / 8.592) | 11.714 (11.606 / 11.715) | 18.362 / 7.018 |
 
-The first layer alone on the ESP32-S3 (ms, from the per-step times of `chip_test.py`):
+The first layer alone on the ESP32-S3 (ms, from the per-step times of `chip_test.py`, flash, mean of 3 seeds):
 
-| Network | bits | int8 (PIE) | faster | whole network, bits → int8 |
+| Network | Dec 13: bit planes | Dec 13: int8 (PIE) | December: 1-bit as ±1 PIE lanes | December: int8 (PIE) |
 |---|---|---|---|---|
-| xs | 0.57 | 0.23 | 2.5× | 0.83 → 0.49 ms (1.70×) |
-| s | 0.97 | 0.45 | 2.2× | 2.36 → 1.83 ms (1.29×) |
-| m | 2.06 | 0.96 | 2.2× | 4.87 → 3.76 ms (1.29×) |
-| l | 2.18 | 1.19 | 1.8× | 4.83 → 3.84 ms (1.26×) |
+| xs | 0.461 | 0.229 | 0.138 | 0.137 |
+| s | 0.772 | 0.448 | 0.195 | 0.181 |
+| m | 1.291 | 0.955 | 0.415 | 0.387 |
+| l | 1.485 | 1.189 | 0.562 | 0.498 |
 
-Every run is 100 % equal to the simulation (48 runs on the S3: 4 networks × 3 forms × 3 seeds, flash and RAM). With the
-int8 first layer, SYMBEX is still **5.4-10.4× faster than TFLite on the ESP32 and 1.47-1.90× on the S3**, with
+"Dec 13" is the library of December 13 (`*_dec13.json`), before the ±1 lanes. There the PIE int8 kernel made that
+layer 1.25-2.0× faster than the bit planes (whole network 1.08-1.48×: `l` 4.13 → 3.84 ms). The December library is
+faster in both forms, and the int8 weights keep only a small lead in that layer (1.0-1.13×; whole network within
+about 2 %).
+
+Every run is 100 % equal to the simulation. With the int8 first layer SYMBEX is **1.8-2.4× faster than TFLite INT8
+(ESP-NN 1.6.0) on the ESP32 and 1.7-2.2× on the S3** (standard engine; 2.0-4.7× with the vertical engine), with
 6.5-10× less flash. TFLite stays more accurate: 4.5 points on `s`, about 9 on the large networks, 19 on `xs`.
 
 ### Does it carry over to the other benchmarks? A quick check
 
 The same question for mlp_fashion and ResNet-8 on the ESP32-S3, with the real library kernels and random weights at the
-real shapes (`benchmarks/experiments/chip_kernels/int8_first_bench.py`, results in `experiments/chip_kernels/results/int8_first_bench_s3.json`,
+real shapes (`benchmarks/experiments/chip_kernels/int8_first_bench.py`, results in
+`benchmarks/experiments/chip_kernels/results/int8_first_bench_s3.json`,
 every method equal to a C reference on the chip):
 
 | First layer | today (1-bit weights) | int8 weights | |
@@ -313,8 +358,10 @@ every method equal to a C reference on the chip):
 - **mlp_fashion: no.** Its first layer has 100 KB of int8 weights, which do not fit the S3's flash cache, while the
   1-bit weights (14 KB) do. In RAM, the two forms are within 18 %, as the theory predicts. The MLP keeps its 1-bit
   first layer.
-- **ResNet-8: a small gain, an estimate.** An int8 stem would save about 3 ms of the 39.2 ms (~8 %, comparing the
-  microbenchmark with the profile of the real stem). It needs an int8 stem in the CDT and retraining; it is future work.
+- **ResNet-8: a small gain, measured later.** The estimate here was about 3 ms of the 39.2 ms (~8 %). The int8 stem
+  was then trained and measured in the ResNet-8 benchmark (November 3, 3 seeds, exact): 35.54 vs 39.19 ms on the S3
+  (1.10×) and +4.5 points on validation; slower on the chips without SIMD (classic ESP32 0.93×, Hazard3 0.87×), as
+  the theory predicts.
 - **Why conv1d gains and the others do not:** its first layer is small (32 rows × 45 weights: 1.4 KB in int8), so the
   int8 weights cost almost no flash and stay in the cache; the gain is the speed of the kernel and the accuracy of the
   weights, at no cost. The three factors together decide: 8-bit data, a chip that multiplies fast, a layer that fits.
@@ -323,7 +370,7 @@ every method equal to a C reference on the chip):
 
 ## 4. Bop for the binary weights (November 13, validation only)
 
-**Question.** Bop gave the binary ResNet-8 +2.5 points (benchmarks/experiments/training_gap). Does it close part of the
+**Question.** Bop gave the binary ResNet-8 +2.5 points (`benchmarks/experiments/training_gap`). Does it close part of the
 gap to INT8 here?
 
 **What.** `har_train.py --optimizer bop --bop-gamma g` (the CDT's Bop for the 1-bit weights, the rest with Adam),
@@ -392,7 +439,9 @@ with INT8 resized the same way), not the optimizer.
 same way (`har_tflite.py --arch ...`). Same recipe as the rest of this README: Adam, 100 epochs, seeds 42, 43, 44, the
 best validation epoch. All of it was screened on the validation subjects only (`--no-test`).
 
-**Result.** Validation accuracy, mean ± sample std over 3 seeds (× 1 = the networks of the sections above):
+**Result.** Validation accuracy, mean ± sample std over 3 seeds (× 1 = the networks of the sections above; INT8 model
+= the size of one seed's `.tflite` file, so `xs` × 1 reads 7.4 KB here and 7.3 KB in section 2, the mean of three
+seeds, 7.29-7.36 KB):
 
 | Network | width | SYMBEX all-binary | SYMBEX int8 first layer | TFLite INT8 | INT8 model |
 |---|---|---|---|---|---|
@@ -419,7 +468,7 @@ was scored on the test subjects:
 - **The × 1 rows are already scored** (sections 1-2); they are not scored again.
 
 **Test subjects (scored once).** Mean ± sample std over 3 seeds; per seed (42 / 43 / 44) in the JSONs
-(`results/symbex/har_capacity.json`, `results/tflite/tflite_pc_<arch>_s*.json`):
+(`results/studies/har_capacity.json`, `results/pc/tflite_pc_<arch>_s*.json`):
 
 | Network | width | SYMBEX all-binary | SYMBEX int8 first layer | TFLite INT8 | gap (best SYMBEX) |
 |---|---|---|---|---|---|
@@ -506,7 +555,7 @@ beats Adam by more than the larger of the two standard deviations; then, and onl
 once with it.
 
 **Result.** Validation accuracy, mean ± sample std over 3 seeds (Bop γ 1e-3 from section 4 for reference; per-seed
-values and the frozen-weight audit in `results/symbex/har_training_fixes.json`):
+values and the frozen-weight audit in `results/studies/har_training_fixes.json`):
 
 | Network | first layer | Adam | clip | pool first | clip + pool first | Bop γ 1e-3 |
 |---|---|---|---|---|---|---|
@@ -523,7 +572,7 @@ values and the frozen-weight audit in `results/symbex/har_training_fixes.json`):
 pool first on `s` all-binary (+1.3 against a spread of 1.3); pool first gives about +1 on the two small networks
 but −2.4 on `m` all-binary. The fixes are correct (no frozen bits, gradient to the true maximum) and pooling first
 makes the seeds steadier on `xs` and `s` (smaller spreads), but they do not move the accuracy. The same holds on
-ResNet-8 (PR #47, clip: 70.93 ± 1.02 vs Adam 71.28 ± 0.81 on validation; int8 stem 75.33 ± 0.72 vs 75.63 ± 0.50). The binary networks of
+ResNet-8 (PR #47, clip: 70.93 ± 1.02 vs Adam 71.17 ± 0.32 on validation; int8 stem 75.33 ± 0.72 vs 75.63 ± 0.50). The binary networks of
 this benchmark were not held back by these two defects.
 
 ### Where HAR stands: an open case
@@ -539,20 +588,21 @@ Measured so far on this task, with the same architectures as INT8:
 
 The gap to INT8 is real and none of the training levers tried closes it. On the test subjects the binary `l` network
 (58.5-58.8 %) is still below a Random Forest on the raw windows (62.2 %, section 6). SYMBEX keeps its speed here
-(5.3-10.4× on the ESP32, 1.47-1.90× on the S3, 3.3-7.9× on the M33, exact on every board), but on this task the
-accuracy cost of going binary is high, and we report it as such: in ECG (`../ecg_mitbih`), another 1D task with the
+(1.8-2.4× on the ESP32, 2.0-4.7× on the S3, 3.3-7.9× on the M33, exact on every board), but on this task the
+accuracy cost of going binary is high, and we report it as such: in ECG (`benchmarks/conv1d/ecg_mitbih`), another 1D task with the
 same engine, the binary networks tie INT8.
 
-What could be tried next, ideas not measured (each chosen on validation, the test scored once at the end):
+What could be tried next, the list as written on November 13 (each chosen on validation, the test scored once at the
+end); sections 8-10 later measured items 1-4, noted in each item:
 
 1. **A steadier choice of checkpoint** (measured in section 8: about one point). The binary networks drop more from validation to test (69.3 → 58.5 on `l`)
    than TFLite or the Random Forest. Cross-validation over the 20 training subjects instead of 4 validation people,
    and averaging the last epochs instead of picking the best of 100, would show how much of the gap is the choice.
 2. **More than one bit after the first layer** (measured in section 9: +1 to +7 on the test subjects, the gap stays). The working hypothesis (not measured): the accelerometer's amplitude
    matters for activity recognition and a 1-bit map loses it right after the first layer; ECG's shape and RR intervals
-   survive it. Two-bit activations in the first binary layer (`../../experiments/pair_bits`) would test that at a
+   survive it. Two-bit activations in the first binary layer (`benchmarks/experiments/pair_bits`) would test that at a
    known cost.
-3. **Distillation from the float or INT8 network** (measured in section 8: within the spread on the test subjects). It gave nothing on ResNet-8 (`../../experiments/training_gap`),
+3. **Distillation from the float or INT8 network** (measured in section 8: within the spread on the test subjects). It gave nothing on ResNet-8 (`benchmarks/experiments/training_gap`),
    but it was never tried here.
 4. **Augmentation chosen for binary.** In ECG it helped INT8 and hurt the binary networks; a light version (time shift,
    small scaling) chosen on validation for both methods alike.
@@ -622,7 +672,7 @@ flattered (section 4).
 
 **Answer.** Neither closes the gap. On the test subjects distillation gives +1.1 and +0.4 points (paired by seed:
 −1.0 / +1.4 / +2.7 and +2.1 / −2.4 / +1.3), within the spread; nothing is exported. The checkpoint choice is worth
-about one point on the larger networks. Per-seed values: `results/symbex/har_cv_distill.json`.
+about one point on the larger networks. Per-seed values: `results/studies/har_cv_distill.json`.
 
 What these screenings add to the picture: on `l` the binary networks are about 4-5 points below INT8 on the
 validation subjects (section 5) but 9 below on the test subjects, and they drop more from validation to test than INT8 or a Random Forest
@@ -690,7 +740,7 @@ passing variant with the best validation mean.
 | l | binary | 68.6 ± 0.9 | 70.7 ± 0.6 ✓ | 71.1 ± 1.0 ✓ | 83.8 / 93.9 / 93.3 |
 | l | int8 | 69.3 ± 0.9 | **71.8 ± 0.4** ✓ | 71.7 ± 0.1 ✓ | 88.6 / 96.6 / 95.8 |
 
-Test subjects, scored once (all 15 passing variants; per-seed values in `results/symbex/har_acts.json`):
+Test subjects, scored once (all 15 passing variants; per-seed values in `results/studies/har_acts.json`):
 
 | Network | first layer | 1 bit | 2 bits | ternary | TFLite INT8 |
 |---|---|---|---|---|---|
@@ -711,10 +761,10 @@ TFLite INT8 on the test subjects (1 bit, int8 first layer: 4.5-18.6). The best t
 (61.8 %), is still below the Random Forest (62.2 %). And the drop from validation to test is unchanged (`l`, 2 bits:
 70.7 → 61.8): with the fit fixed, what remains is how the networks carry over to new people. Nothing is exported:
 these activations had no C kernel yet; two bits would roughly double the work of the binary layers (an estimate,
-not measured; section 10 adds the kernel and measures it: 1.3-2.2×). Next, if pursued: augmentation for new people (moderate rotation, ±20°,
+not measured; section 10 adds the kernel and measures it: 1.4-2.6×). Next, if pursued: augmentation for new people (moderate rotation, ±20°,
 and amplitude scaling 0.8-1.2, the same for INT8) on top of the two-bit networks, chosen on validation.
 
-## 10. Augmentation for new people, and the two-bit networks in C on the chips (November 14)
+## 10. Augmentation for new people, and the two-bit networks in C on the chips (November 14; chips measured again in December, first layer on the library's kernels December 14)
 
 **Question.** Section 9 fixed most of the training fit with two-bit / ternary activations, but the drop from
 validation to test stayed. (a) Does augmentation that imitates new people (another phone angle, another amplitude)
@@ -744,7 +794,7 @@ variants that have a test score (without augmentation, or passing with it), agai
 | TFLite INT8 | | xs 61.1 → 60.9, s 70.2 → 71.9 ✓, m 73.7 → 74.2, l 73.6 → 73.4 | | |
 
 Test subjects of the passing variants, scored once (without → with augmentation; per seed in
-`results/symbex/har_augment.json`): `xs` binary 2 bits 38.8 → 39.3, `xs` int8 2 bits 44.6 → 45.7 ± 3.4, `s` int8
+`results/studies/har_augment.json`): `xs` binary 2 bits 38.8 → 39.3, `xs` int8 2 bits 44.6 → 45.7 ± 3.4, `s` int8
 1 bit 57.9 → 58.2, `l` binary 2 bits 61.8 → 63.0 ± 3.8, `l` int8 1 bit 58.5 → 64.8 ± 2.4, TFLite `s` 62.4 → 64.6 ± 2.9.
 
 Headline (test, the variants chosen on validation, bold above):
@@ -763,31 +813,66 @@ bit planes, and a binary layer counts each plane with lib_symbex's row functions
 "−1", raw from two AND counts). Each output takes the number of its ascending thresholds raw reaches (3 or 2, folded
 from BatchNorm like the 1-bit threshold); pooling = max of raw before the thresholds. First layer: the int8 one of
 section 3 (PIE on the S3). Integer simulation = PyTorch on every validation and test window (fidelity 100 %), C on the
-PC = simulation (100 %). On the chips: the four networks chosen in (a), seed 42, weights in flash, the flags of the
-1-bit rows of section 2 (`chip_test.py`), 1,000 validation windows.
+PC = simulation (100 %). On the chips: the four networks chosen in (a), seed 42, weights in flash, 1,000 validation
+windows, `chip_test.py` with `swar` on the S3 and `lut16` elsewhere (the ESP32 was measured with both). Measured in
+November and again on the December library (the library of section 2): the times were the same within 0.2 % on every
+chip (November runs in `results/<board>/<run>/*_nov.json`, December in `*_v1d.json`), because these networks ran their
+own first layer and none of the December changes reached them.
 
-**Result (b).** Median ms, every run equal to the integer simulation on 100 % of the windows (in brackets: × the 1-bit
-network with the same int8 first layer; TFLite INT8 of the same architecture, flash):
+**First layer on the library's kernels (December 14, ESP32 and S3).** `planes1d.h` (`pl_first_bits`) now runs the
+first layer on the kernels the 1-bit networks use since December (section 3): MAC16 on the ESP32
+(`symbex_mac16_window_bits`), PIE on the S3 (`symbex_s8_conv1d_bits`, 16 channels per instruction). Those kernels give
+one bit per output (raw ≥ threshold), so the layer makes one pass per threshold (3 for 2 bits, 2 for ternary) and
+builds the two planes from those bits (2 bits: high bit = the middle threshold, low bit = XOR of the three; ternary:
+"+1" = the upper threshold, "−1" = not the lower one). Pooling stays exact: the OR of the bits over the pooled steps is
+the bit of the max. On the S3 a pass fills 16 channels, so with fewer than 8 output channels (`xs`, 4) the earlier
+dot-product path is kept: measured, the new path was slower there (first layer 0.387 vs 0.262 ms). Simulation = C on
+the PC with the ESP32 and S3 stand-ins (1,000 windows, 100 %), and every chip run below equal to the simulation on
+100 % of the windows. Results in `results/<board>/<run>/*_first.json`.
+
+**Result (b).** Median ms, seed 42, every run equal to the integer simulation on 100 % of the windows. ESP32 and S3:
+first layer on the library's kernels (December 14); Pico 2: December library (`*_v1d.json`). In brackets: × the 1-bit
+network with the same int8 first layer (seed 42, section 2; ESP32 / S3: library of December 13, `*_dec13.json`); then
+TFLite INT8 of the same architecture (seed 42, flash, ESP-NN 1.6.0 on the ESP32 / S3):
 
 | Network | ESP32 | ESP32-S3 | Pico 2 M33 | Pico 2 Hazard3 |
 |---|---|---|---|---|
-| xs (2 bits) | 1.06 (1.27×) · TFLite 4.17 | 0.74 (1.53×) · 0.72 | 1.19 (1.42×) · 2.71 | 0.95 (1.71×) · 17.3 |
-| s (ternary) | 6.51 (1.65×) · 31.2 | 2.96 (1.61×) · 2.91 | 5.43 (1.48×) · 12.0 | 4.75 (1.83×) · 226 |
-| m (ternary) | 17.8 (1.80×) · 114 | 7.07 (1.88×) · 7.14 | 17.6 (1.78×) · 78.0 | 12.9 (2.16×) · 1160 |
-| l (2 bits) | 21.6 (1.66×) · 116 | 6.68 (1.74×) · 7.11 | 18.3 (1.55×) · 77.7 | 14.7 (1.71×) · 1134 |
+| xs (2 bits) | 0.96 (1.19×) · TFLite 1.31 | 0.74 (1.53×) · 0.66 | 1.19 (1.44×) · 2.71 | 0.95 (1.67×) · 17.3 |
+| s (ternary) | 4.31 (1.18×) · 4.87 | 2.83 (1.54×) · 2.86 | 5.43 (1.50×) · 12.0 | 4.75 (1.86×) · 226 |
+| m (ternary) | 13.5 (1.51×) · 18.4 | 6.59 (1.75×) · 7.04 | 17.6 (1.79×) · 78.0 | 12.9 (2.16×) · 1160 |
+| l (2 bits) | 13.8 (1.24×) · 18.4 | 6.54 (1.70×) · 7.02 | 18.3 (1.56×) · 77.7 | 14.7 (1.71×) · 1134 |
+
+On the ESP32 the time is the `lut16` run and the brackets compare `swar` with `swar` (each network's 1-bit form was
+measured with `swar` only): `swar` two-bit runs 0.94 / 4.76 / 16.6 / 17.4 ms. Before and after the first-layer change
+(median ms, `lut16` on the ESP32):
+
+| Network | ESP32 before → after | ESP32-S3 before → after | RAM added (ESP32 / S3) |
+|---|---|---|---|
+| xs | 1.06 → 0.96 (1.10×) | 0.74 → 0.74 (path kept) | +2.3 KB / 0 |
+| s | 6.51 → 4.31 (1.51×) | 2.96 → 2.83 (1.04×) | +3.0 KB / +0.7 KB |
+| m | 17.8 → 13.5 (1.32×) | 7.07 → 6.59 (1.07×) | +5.0 KB / +1.6 KB |
+| l | 21.6 → 13.8 (1.56×) | 6.68 → 6.54 (1.02×) | +7.2 KB / +2.1 KB |
+
+RAM added = the chip's measured buffers (`ram` in the JSONs): on the ESP32 the MAC16 workspace (input and weight rows
+widened to 16 bits) and the threshold bits, on the S3 the threshold bits. The ESP32 gains most (its first layer was
+plain C); on the S3 the earlier PIE dot-product path was already fast, and three passes of the new kernel cost almost
+the same. What is left on the S3 is the binary layers: with two planes they count twice (`l`: 4.44 of 6.54 ms in its
+second layer).
 
 The earlier estimate (`har_acts_speed.py`, proxy networks) was close on the M33 and below the real time elsewhere;
-both are in `results/symbex/har_acts_speed.json`. On the Hazard3 the kernel uses the HAL row functions, not the inline
+both are in `results/studies/har_acts_speed.json`. On the Hazard3 the kernel uses the HAL row functions, not the inline
 two-window path of the 1-bit layers, so its numbers may be a little pessimistic there.
 
 **Answer.** (a) Augmentation helps a few variants on validation (5 binary, 1 INT8); on the test subjects most gains
 are within the spread. The chosen binary networks stay 6.8-10.4 points below TFLite INT8; `xs` gains the most (the
 gap shrinks from 14.6 to 10.4). One unchosen variant stands out on the test subjects, `l` int8 first layer 1 bit
-augmented (64.8 %), but validation did not pick it, so it is not a result. (b) Two bits or ternary cost 1.3-2.2× the
-1-bit time, exact on every chip. On the ESP32, the M33 and the Hazard3 the networks stay 2.2-90× faster than TFLite
-INT8; on the S3 they tie it (0.94-1.04×), so there the extra accuracy costs the speed advantage. Next, if pursued: a
-row function that counts both planes in one pass (one load of the weights instead of two), and the vertical engine in
-1D for the S3.
+augmented (64.8 %), but validation did not pick it, so it is not a result. (b) Two bits or ternary cost 1.44-2.16× the
+1-bit time on the Pico 2, 1.18-1.51× on the ESP32 and 1.53-1.75× on the S3, exact on every chip. On the M33 and the
+Hazard3 the networks stay 2.2-90× faster than TFLite INT8. With the first layer on the library's kernels (December 14)
+they beat ESP-NN 1.6.0 on the ESP32 again: 1.13-1.36× with `lut16` (before: 0.75-1.24×). On the S3 they tie it
+(0.89-1.07×; `xs` 0.89×): there the extra accuracy still costs the speed advantage. Next, if pursued: a row function
+that counts both planes in one pass (one load of the weights instead of two), and the S3's vertical 1D engine
+(section 2, 1-bit only today) for the two-bit / ternary networks.
 
 ## Decisions (and why)
 
@@ -802,8 +887,9 @@ row function that counts both planes in one pass (one load of the weights instea
   Both networks are trained with the same recipe. SYMBEX also runs their network (int8 first layer), so the strict
   comparison (same network, same precision per layer) is there too.
 - **Bits or bytes for the first layer is a choice per chip, not per network:** the same 1-bit weights and thresholds,
-  exported both ways, give the same outputs. With the S3's PIE kernel, the bytes are now the fastest form on every
-  chip measured (on the M33, `l`, the two are within 1 %); an automatic choice in the CDT should still measure both.
+  exported both ways, give the same outputs. On the Pico 2 the bytes are faster (M33 `l`: a tie, 0.99×); on the
+  ESP32 and the S3 the December library already runs 1-bit weights on its multiply kernel, so both forms tie. An
+  automatic choice in the CDT should still measure both.
 - **The S3's int8 kernel lives in the library** (`hal/esp32s3`, `symbex_s8_dot_rows`), as it is general: any first
   layer with int8 or ±1-byte weights uses it. The threshold shift for the uint8 input (T − 128·Σw) is computed once per
   layer, in 64 bits and clamped, so any threshold stays exact.
@@ -858,9 +944,12 @@ SYMBEX takes any count.
 | `har_lowbit.py` | INT8 / INT4 / INT2 baselines with `tools/lowbit`, from the same float networks |
 | `ucbnn_check.py`, `ucbnn_gvsoc.py` | the single-layer checks and measurements (section "Earlier") |
 | `pulp/Dockerfile` | PULP GCC, PULP SDK and GVSoC (pulp-open) on Ubuntu 22.04 |
-| `../../experiments/chip_kernels/int8_first_bench.py` | the quick check of section 3: an int8 first layer for mlp_fashion and ResNet-8 on the S3 |
+| `benchmarks/experiments/chip_kernels/int8_first_bench.py` | the quick check of section 3: an int8 first layer for mlp_fashion and ResNet-8 on the S3 |
 
 ## Reproduce
+
+Paths in the text of this README are from the repository root; the commands below run from this folder (the
+`chip_test.py` ones from `tools/`), so their paths are relative.
 
 **Without training:** [`reference/`](reference/README.md) holds seed 42 of the `l` network, fully binary, ready to compile or
 measure, next to its INT8 model.
@@ -909,8 +998,12 @@ python har_acts_speed.py report
 python ../../experiments/chip_kernels/int8_first_bench.py --port /dev/ttyACM0
 ```
 
-Results: `results/symbex/` (SYMBEX on GVSoC, accuracy), `results/ucbnn/` (ultracompactBNN on GVSoC), `results/tflite/`,
-`results/lowbit/`, `runs/<run>/chip_<board>_<popcount>_<weights>_mask.json` (SYMBEX on the boards).
+Results, one folder per chip: `results/<board>/` (esp32, s3, pico2_arm, pico2_riscv: TFLite Micro, ESP-DL, low-bit and
+SYMBEX, whose runs keep their folder, `results/<board>/<run>/chip_<board>_<popcount>_<weights>_mask*.json`),
+`results/pc/` (TFLite and ESP-DL on the PC, SYMBEX `results/pc/<run>/train.json` and `export.json`), `results/studies/`
+(SYMBEX on GVSoC, accuracy and the studies of sections 4-10, low-bit training), `results/ucbnn/` (ultracompactBNN on
+GVSoC), `results/rf/` (random forest), `results/energy/`. A new run writes to `runs/<run>/`; its published copy goes to
+these folders.
 
 ## Future work
 
@@ -922,9 +1015,8 @@ Results: `results/symbex/` (SYMBEX on GVSoC, accuracy), `results/ucbnn/` (ultrac
    chip and layer shape and lets the CDT pick, like `arithmetic = "auto"`.
 4. **First-layer kernels per chip:** SMLAD on the M33 (the S3's PIE kernel is done), with a running sum of the input
    where the instruction has no sign.
-5. **An int8 stem for ResNet-8:** about 8 % of the network on the S3 (estimate from `int8_first_bench.py`), to be
-   trained and measured.
+5. **An int8 stem for ResNet-8:** done (November 3, ResNet-8 benchmark): 1.10× faster on the S3, +4.5 points.
 6. **Early exit in the OR pool, per channel:** measured on the PC, half of the steps of the first binary layer can be
    skipped (a channel that already gave 1 in its pool window); it trades against the 4-channel blocks, to be measured.
 7. **The binary layers on chips without a native bit count** (ESP32, S3, M33): the blocked kernels of the RI5CY.
-8. The rest of the ESP32 grid (`swar` with the weights in RAM), energy on the other boards (classic ESP32 done: [ENERGY.md](ENERGY.md), 8.7× less energy per window).
+8. The rest of the ESP32 grid (`swar` with the weights in RAM), energy on the other boards (classic ESP32 done: [ENERGY.md](ENERGY.md), 8.7× less energy per window, measured in November against the older ESP-NN; to be measured again).

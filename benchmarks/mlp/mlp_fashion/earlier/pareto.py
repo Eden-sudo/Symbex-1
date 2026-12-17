@@ -92,7 +92,7 @@ def symbex_dir_rows(folder):
 
 
 def tflite_rows(fp32_published):
-    path = os.path.join("results", "tflite", "tflite_pc.json")
+    path = os.path.join("results", "pc", "tflite_pc.json")   # results/<chip>/ since December 2026
     if not os.path.exists(path):
         return []
     d = json.load(open(path))
@@ -102,7 +102,7 @@ def tflite_rows(fp32_published):
 
 def int_rows():
     rows = []
-    for path in sorted(glob.glob(os.path.join("results", "earlier", "int*_pc.json")) + glob.glob(os.path.join("results", "lowbit", "int*_pc.json"))):
+    for path in sorted(glob.glob(os.path.join("results", "earlier", "int*_pc.json")) + glob.glob(os.path.join("results", "pc", "int*_pc.json"))):
         d = json.load(open(path))
         b = d["bits"]
         for method, r in d["metodos"].items():

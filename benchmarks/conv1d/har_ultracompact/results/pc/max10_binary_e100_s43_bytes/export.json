@@ -1,0 +1,60 @@
+{
+ "arch": "max10",
+ "first": "binary",
+ "seed": 43,
+ "validation": {
+  "accuracy_torch": 62.6105044201768,
+  "accuracy_sim": 62.6105044201768,
+  "fidelity": 99.84399375975039
+ },
+ "test": {
+  "accuracy_torch": 56.041131105398456,
+  "accuracy_sim": 56.041131105398456,
+  "fidelity": 100.0
+ },
+ "header": "runs/max10_binary_e100_s43_bytes/model_symbex.h",
+ "flash_bytes": 3188,
+ "ram_buffers": 1152,
+ "steps": [
+  "conv 3->8 k15 L151 (uint8 input, +-1 bytes)",
+  "conv 8->32 k7 L137 + OR pool 4",
+  "conv 32->32 k7 L32 + OR pool 4",
+  "classifier"
+ ],
+ "layers": [
+  {
+   "cin": 3,
+   "cout": 8,
+   "k": 15,
+   "stride": 1,
+   "pool": 1,
+   "length": 151,
+   "out_length": 137,
+   "bit_ops": 49320
+  },
+  {
+   "cin": 8,
+   "cout": 32,
+   "k": 7,
+   "stride": 1,
+   "pool": 4,
+   "length": 137,
+   "out_length": 32,
+   "bit_ops": 229376
+  },
+  {
+   "cin": 32,
+   "cout": 32,
+   "k": 7,
+   "stride": 1,
+   "pool": 4,
+   "length": 32,
+   "out_length": 6,
+   "bit_ops": 172032
+  }
+ ],
+ "images": 1000,
+ "first_bytes": true,
+ "exactness": 100.0,
+ "exactness_native": 100.0
+}

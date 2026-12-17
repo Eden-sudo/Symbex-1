@@ -354,6 +354,29 @@ void symbex_and_planes_rows(const uint32_t* planes, int k, int low, const uint32
     return;
 #endif
     const uint8_t* t = count_table();
+    /* one plane (1-bit input): one count per neuron, no per-plane counts. Measured Dec 12, 2026
+       (chip_kernels/dense_short_bench.py --set planes_k, best of 7, exact, weights in flash): ESP32 64 -> 256
+       45.6k -> 13.1k cycles (3.5x), 784 -> 128 167k -> 54k (3.1x). k > 1 keeps the loop below (a plane-outer form
+       won at 784 inputs but lost at 64 -> 256, k = 8: open, first-layer logbook part 2). */
+    if (k == 1) {
+        if (t) {
+            for (int r = 0; r < n_rows; r++, w += n_words) {
+                uint32_t c = 0;
+                for (int p = 0; p < n_words; p++) {
+                    const uint32_t x = planes[p] & W(w, p);
+                    c += (uint32_t)(t[x & 0xFFFFU] + t[x >> 16]);
+                }
+                out[r] = (int32_t)(c << low);
+            }
+        } else {
+            for (int r = 0; r < n_rows; r++, w += n_words) {
+                uint32_t c = 0;
+                for (int p = 0; p < n_words; p++) c += (uint32_t)pc_notable(planes[p] & W(w, p));
+                out[r] = (int32_t)(c << low);
+            }
+        }
+        return;
+    }
     for (int r = 0; r < n_rows; r++, w += n_words) {
         int32_t s[8] = {0, 0, 0, 0, 0, 0, 0, 0};
         for (int p = 0; p < n_words; p++) {
@@ -376,6 +399,19 @@ void symbex_and_planes_rows(const uint32_t* planes, int k, int low, const uint32
 #if !defined(PATH_LUT16)
     (void)t;
 #endif
+}
+
+/* every chip but the ESP32-S3 (the RP2350 and SYMBEX_U8_EXTERNAL builds too): the plain sum over x, 4 bytes per turn
+   in 4 sums. Unrolled on purpose (Dec 11, 2026): GCC builds the one-byte loop as a branch loop on Xtensa (5
+   instructions per byte; ESP32 Fashion +4.4 k cycles per image), the unrolled one as a zero-overhead `loop`. */
+int32_t symbex_u8_total(const uint8_t* x, int n_inputs, const uint8_t* workspace, int n_words) {
+    (void)workspace; (void)n_words;
+    int32_t s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+    int i = 0;
+    for (; i + 4 <= n_inputs; i += 4) { s0 += x[i]; s1 += x[i + 1]; s2 += x[i + 2]; s3 += x[i + 3]; }
+    int32_t s = s0 + s1 + s2 + s3;
+    for (; i < n_inputs; i++) s += x[i];
+    return s;
 }
 
 #if !defined(SYMBEX_HAL_RP2350) && !defined(SYMBEX_U8_EXTERNAL)   /* the RP2350 has its own: hal/rp2350/ */

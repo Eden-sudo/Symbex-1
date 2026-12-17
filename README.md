@@ -225,6 +225,10 @@ The full standard, the references and how to repeat a benchmark: [docs/en/method
   separate environment that imports nothing from SYMBEX.
 - **Measured on the chip:** medians over 1000 inferences, one core, at the stock clock (240 MHz on the ESP32 chips,
   150 MHz on the Pico 2); RAM measured on the chip.
+- **Internal SRAM only:** the working memory of every method stays in the chip's own SRAM (a few hundred KB), never in
+  external PSRAM: every chip has it, it is fast, and TFLite Micro / ESP-DL are measured the same way. "Does not fit"
+  means "does not fit in the internal SRAM" ([why](docs/en/methodology.md#internal-sram-first)). A faster engine is
+  always shown with the RAM it costs.
 - **Three seeds for both methods** (42, 43, 44; except the published MLPerf Tiny model, a single one): accuracy as mean ±
   standard deviation.
 - **Validation split:** every choice (checkpoint, threshold, variant, shape) is made on a validation split carved out

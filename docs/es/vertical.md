@@ -210,9 +210,15 @@ en RAM: `.time_critical` en el RP2350, IRAM en los chips ESP32 (4.9 KB de IRAM e
 en el Pico 2 quita la dependencia de la caché de flash de 16 KB (ver [Otros chips](#otros-chips-pico-2)).
 
 Formas que ejecuta (`symbex_bool_vertical_check` dice qué parte de una red no): kernels 1×1 y 3×3; stride 1, o stride 2
-con kernel 3×3 y una entrada del doble de la salida; anchos de mapa que dividen 32 y `h·w` múltiplo de 32; mapas de
-salida de hasta 32768 píxeles (256 bloques de 128); `k·k·C_in`
-múltiplo de 8 y menor que 2048; un termómetro de como mucho 32 bits por píxel. ResNet-8 en CIFAR-10 las cumple todas.
+con kernel 3×3 y una entrada del doble de la salida; anchos de mapa de hasta 127 cuyo patrón de
+columnas se repite en 32 palabras o menos (`w / mcd(w, 32) ≤ 32`; los anchos que dividen 32 van por un camino más rápido;
+los bits que pasan de `h·w` quedan a 0); mapas de salida de hasta 32768 píxeles (256 bloques de 128); `k·k·C_in`
+múltiplo de 8 y menor que 2048; un termómetro de como mucho 32 bits por píxel. ResNet-8 en CIFAR-10 las cumple todas,
+y FOMO también (96 → 48 → 24 → 12 de ancho): en el S3, pesos en flash, 3 semillas, exacto al 100 %, 49.45 ± 0.09 ms frente
+a 126.35 del motor estándar (2.56×) y 60.35 de ESP-DL, con 206 KB de RAM (48.40 ± 0.09 ms con los pesos también en RAM,
+247 KB; los modos compact y prepared piden 410 / 642 KB y no caben; al ESP32 clásico le faltan 42 KB, así que allí FOMO
+sigue en el motor estándar). El stem int8 aún pide un ancho
+de salida que divida 32. Las redes 1D corren en el motor estándar.
 Los demás chips ejecutan los mismos pasos en C portable (correcto y exacto; la gran aceleración viene de los registros de
 128 bits del S3, el Pico 2 está abajo). Las instancias separadas no comparten nada (cada llamada guarda su estado de
 conteo en su propia pila y su bloque de trabajo), así que dos redes pueden correr a la vez en dos núcleos, o en dos

@@ -280,7 +280,7 @@ static uint32_t host_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC
 """ + VERTICAL_C + r"""
 /* ================= timing and checks ================= */
 #define REPS 7
-static uint32_t xin[MAX_IN / 32] __attribute__((aligned(16)));
+static uint32_t xin[(MAX_IN + 31) / 32] __attribute__((aligned(16)));
 static uint32_t bits[MAX_GROUPS * 4] __attribute__((aligned(16))), ref_bits[MAX_GROUPS * 4];
 static int32_t raw[MAX_OUT];
 static int cs, cx;
@@ -520,10 +520,17 @@ def main():
     ap.add_argument("--weights", choices=["flash", "ram"], default="flash", help="where the weights and thresholds are")
     ap.add_argument("--no-upload", action="store_true", help="the firmware is already on the board")
     ap.add_argument("--host", action="store_true", help="build and run on this PC (gcc, portable C): the exactness check")
+    ap.add_argument("--shapes", default="", help="other shapes, e.g. 64x256,784x128 (inputs a multiple of 8); the results "
+                                                 "file gets the suffix _<shapes>")
     a = ap.parse_args()
+    if a.shapes:
+        global SHAPES
+        SHAPES = [tuple(int(v) for v in sh.split("x")) for sh in a.shapes.split(",")]
+        if any(i % 8 for i, _ in SHAPES):
+            sys.exit("[X] the inputs must be a multiple of 8")
     if a.host:
         return host(a.weights)
-    tag = a.board + ("_wram" if a.weights == "ram" else "")
+    tag = a.board + ("_wram" if a.weights == "ram" else "") + (f"_{a.shapes.replace(',', '_')}" if a.shapes else "")
     project = os.path.join(HERE, "runs", f"dense_vertical_bench_{tag}")
     where = f"weights in {a.weights}"
     if not a.no_upload:
@@ -541,6 +548,8 @@ def main():
         sys.exit("[X] a method differs from its reference: the times are not trusted")
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
     path = os.path.join(HERE, "results", f"dense_vertical_bench_{tag}.json")
+    if a.shapes and os.path.exists(path):
+        sys.exit(f"[X] {path} exists: results are never overwritten")
     with open(path, "w") as f:
         json.dump(dict(board=a.board, weights=a.weights, reps="best of 7",
                        rows=[dict(n_in=i, n_out=o, ones=k, method=m, **({unit: t}), us=round(t / per_us, 3),

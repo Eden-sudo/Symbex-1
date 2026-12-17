@@ -1,0 +1,55 @@
+{
+ "board": "pico2_riscv",
+ "hal": "generic: NATIVE popcount, 32-bit words, rp2350 first layer: 8 bit planes + counts",
+ "popcount": "lut16",
+ "weights": "ram",
+ "first_layer": "mask",
+ "engine": "standard",
+ "n": 1000,
+ "equal_simulation": 100.0,
+ "accuracy": 72.0,
+ "median_ms": 0.523,
+ "min_ms": 0.514,
+ "layers": [
+  {
+   "step": "conv 3->4 k7 L151 (uint8 input, int8 weights)",
+   "median_ms": 0.428
+  },
+  {
+   "step": "conv 4->4 k7 L145 + OR pool 4",
+   "median_ms": 0.066
+  },
+  {
+   "step": "conv 4->4 k7 L34 + OR pool 4",
+   "median_ms": 0.013
+  },
+  {
+   "step": "classifier",
+   "median_ms": 0.016
+  }
+ ],
+ "ram": {
+  "buffers": 404,
+  "input_bytes": 453,
+  "popcount_table": 0,
+  "stack_used": 1012,
+  "weights_in_ram": 768,
+  "code_in_ram": 0,
+  "total": 2637
+ },
+ "model_flash": 768,
+ "code": "flash",
+ "flash_config": "default",
+ "provenance": {
+  "date": "2026-12-13",
+  "commit": "fe13a3edb26c",
+  "lib_commit": "3f9b485c7b15",
+  "lib_dirty": false,
+  "cpu_mhz": 150,
+  "platform": [
+   "raspberrypi @ 1.20.0+sha.5d4561a",
+   "framework-arduinopico @ 1.60100.0+sha.fd65f6d4",
+   "toolchain-rp2040-earlephilhower @ 5.160100.260719"
+  ]
+ }
+}

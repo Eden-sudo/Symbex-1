@@ -162,8 +162,17 @@ def write_header(net, path, in_len, in_ch):
     max_rw = max([c["rw"] for c in convs] + [4])
     max_out = max(max(c["cout"] for c in convs), n_cls)
     work = -(-convs[0]["k"] * convs[0]["cin"] // 16) * 16
+    # the classic ESP32 / ESP32-S3 first layer on lib_symbex's kernels (planes1d.h pl_first_bits): n_thr bit maps, and
+    # on the ESP32 the MAC16 workspace (PL_MAC16_BYTES) and the n_thr x out_ch negated thresholds before them
+    c0 = convs[0]
+    bits_bytes = 4 * n_thr * pw[0]
+    mac16 = (4 * ((c0["h"] * c0["cin"] + 9) & ~1) + 2 * c0["cout"] * (4 * -(-c0["k"] * c0["cin"] // 4) + 4))
+    work_board = {"esp32": -(-max(work, mac16 + 4 * n_thr * c0["cout"] + bits_bytes) // 16) * 16,
+                  "s3": -(-max(work, bits_bytes if c0["cout"] >= 8 else 0) // 16) * 16,
+                  "other": work}  # S3: below 8 channels planes1d.h keeps the dot-product path (PL_S3_BITS_MIN_CH)
     n_pingpong = min(2, len(convs) - 1)
-    ram = 4 * (n_pingpong * pingpong + 2 * pw[-1] + 2 * max_rw + 3 * max_out) + work
+    ram_base = 4 * (n_pingpong * pingpong + 2 * pw[-1] + 2 * max_rw + 3 * max_out)
+    ram = ram_base + work
     kernel = open(os.path.join(HERE, "planes1d.h")).read()
     guard = "HAR_ACTS1D_MODEL_H"
     with open(path, "w") as f:
@@ -194,11 +203,18 @@ def write_header(net, path, in_len, in_ch):
                         for m in ("M_A", "M_B")[:n_pingpong])
                 + f"static uint32_t M_F[{2 * pw[-1]}] __attribute__((aligned(16)));\n"
                 f"static uint32_t B_WINDOW[{2 * max_rw}] __attribute__((aligned(16)));\n"
-                f"static int8_t B_WORK[{work}] __attribute__((aligned(16)));\n"
+                "#if defined(CONFIG_IDF_TARGET_ESP32)\n"
+                f"#define PL_WORK_BYTES {work_board['esp32']}\n"
+                "#elif defined(CONFIG_IDF_TARGET_ESP32S3)\n"
+                f"#define PL_WORK_BYTES {work_board['s3']}\n"
+                "#else\n"
+                f"#define PL_WORK_BYTES {work_board['other']}\n"
+                "#endif\n"
+                "static int8_t B_WORK[PL_WORK_BYTES] __attribute__((aligned(16)));\n"
                 f"static int32_t B_RAW[{max_out}], B_TMP[{max_out}], B_ACC[{max_out}];\n\n")
         f.write(f"#define SYMBEX_MLP_N_INPUTS {in_len * in_ch}      /* uint8 (int8 + 128), time-major: {in_len} x {in_ch} */\n"
                 f"#define SYMBEX_MLP_N_CLASSES {n_cls}\n#define SYMBEX_MLP_N_STEPS {len(steps)}\n"
-                f"#define SYMBEX_MLP_BYTES_BUFFERS {ram}u\n"
+                f"#define SYMBEX_MLP_BYTES_BUFFERS ({ram_base}u + PL_WORK_BYTES)\n"
                 "static const char* const symbex_mlp_steps[SYMBEX_MLP_N_STEPS] = {\n"
                 + "".join(f"    \"{s}\",\n" for s in steps) + "};\n")
         f.write("static inline int symbex_mlp_infer(const uint8_t* x) {\n    SYMBEX_MARK(0);\n")

@@ -20,18 +20,26 @@ in `benchmarks/`, read these profiles.
 
 ## fine_profile.py — where the time of a network goes, on the chip
 
-Builds an exported model (a run folder of the CDT or of a benchmark) with CPU cycle counters inside lib_symbex and runs
-it on the board.
+Runs an exported model (a run folder of the CDT or of a benchmark: an MLP, a 1D or a 2D convolution) on the board
+and times every step (layer) with the CPU cycle counter. For 2D convolutions it also builds lib_symbex with cycle
+counters inside its layers and times every library function.
 
 ```
 python fine_profile.py <export folder> --board s3 --port /dev/ttyUSB0 --plain     # latency per layer, no counters
 python fine_profile.py <export folder> --board s3 --port /dev/ttyUSB0             # + time per library function
 python fine_profile.py <export folder> --board esp32 --port /dev/ttyUSB0 --popcount lut16 --weights ram
+python fine_profile.py <export folder> --board s3 --port /dev/ttyACM0 --usb --header <chip run>/src/model_symbex.h \
+    --json <out.json>                                                              # S3 native USB; save the steps
 ```
 
 `--plain` gives the latency to report (the normal library). Without it, every part of the library (thermometer, window
 copy, bit count, thresholds, OR pool, OR shortcut, classifier) with its ms per image, % of the time, calls and cycles per
-call; the counters' own cost is subtracted.
+call; the counters' own cost is subtracted. `--header` profiles another header than the export's (e.g. the one a chip
+run measured), `--json` writes the steps (and functions) to a new file (never overwrites).
+
+What depends on the architecture lives in `profile_arch/`, one module per architecture (`mlp`, `conv1d`, `conv2d`):
+how to recognize its header (`matches`), its name, and whether the library has counters inside its layers (`FINE`,
+only `conv2d` today). A new architecture is a new module there.
 
 ## train_bench.py — how fast the CDT trains, and what it uses
 

@@ -35,7 +35,11 @@ def test_results_age_classifies_baselines():
     ra = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ra)
     for f in ("mlp/mlp_fashion/results/earlier/int4_pc.json", "x/results/tflite/tflite_s3.json",
-              "x/results/lowbit/a.json", "x/results/ucbnn/ucbnn_gvsoc.json"):
+              "x/results/lowbit/a.json", "x/results/ucbnn/ucbnn_gvsoc.json",
+              # results/<chip>/ (December 2026): the method is in the file name
+              "x/results/s3/tflite_s3.json", "x/results/esp32/lowbit_esp_nn_esp32_flash.json",
+              "x/results/pc/int8_e15_pc.json", "x/results/esp32/espdl_esp32_h128_512_flash.json"):
         assert ra.NOT_SYMBEX.search(f), f
-    for f in ("x/results/symbex/symbex_seeds_s3_swar_w1.json", "x/results/earlier/symbex_s42_chip_uno_flash_swar.json"):
+    for f in ("x/results/symbex/symbex_seeds_s3_swar_w1.json", "x/results/earlier/symbex_s42_chip_uno_flash_swar.json",
+              "x/results/esp32/symbex_x1_s42_chip_esp32_swar_flash.json"):
         assert not ra.NOT_SYMBEX.search(f), f

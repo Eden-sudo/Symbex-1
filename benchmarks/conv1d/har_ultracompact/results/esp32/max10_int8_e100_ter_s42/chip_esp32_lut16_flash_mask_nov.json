@@ -1,0 +1,42 @@
+{
+ "board": "esp32",
+ "hal": "generic: lut16 (64 KB table in RAM)",
+ "popcount": "lut16",
+ "weights": "flash",
+ "first_layer": "mask",
+ "n": 1000,
+ "equal_simulation": 100.0,
+ "accuracy": 85.6,
+ "median_ms": 6.505,
+ "min_ms": 6.499,
+ "layers": [
+  {
+   "step": "conv 3->8 k15 L151 (uint8 input, int8 weights) -> ternary acts",
+   "median_ms": 2.951
+  },
+  {
+   "step": "conv 8->32 k7 L137 -> ternary acts + max pool 4",
+   "median_ms": 2.502
+  },
+  {
+   "step": "conv 32->32 k7 L32 -> ternary acts + max pool 4",
+   "median_ms": 1.026
+  },
+  {
+   "step": "classifier",
+   "median_ms": 0.022
+  }
+ ],
+ "ram": {
+  "buffers": 1136,
+  "input_bytes": 453,
+  "popcount_table": 65540,
+  "stack_used": 488,
+  "weights_in_ram": 0,
+  "code_in_ram": 0,
+  "total": 67617
+ },
+ "model_flash": 3184,
+ "code": "flash",
+ "flash_config": "default"
+}

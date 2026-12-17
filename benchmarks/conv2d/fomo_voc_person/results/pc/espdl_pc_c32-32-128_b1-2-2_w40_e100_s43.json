@@ -1,0 +1,53 @@
+{
+ "model": "FP32 RealFOMO runs/fp32_c32-32-128_b1-2-2_w40_e100_s43 (fomo_train.py --fp32, GPU)",
+ "target": "esp32s3",
+ "esp_ppq": "1.3.16",
+ "esp_dl": "3.3.16",
+ "seed": 43,
+ "fp32_model": "runs/fp32_c32-32-128_b1-2-2_w40_e100_s43/model.pth",
+ "fp32_sha256": "af5d5022d98915306b1d4d89f5defc48ca161667447649e0d57fe7e17c2fe55f",
+ "calibration": "500 training images (model.split_indices training part, numpy seed 0), default esp-ppq setting",
+ "model_bytes": 236656,
+ "exp_in": 1,
+ "exp_out": -1,
+ "threshold": -6,
+ "validation": {
+  "precision": 23.014440433212997,
+  "recall": 36.42857142857142,
+  "f1": 28.20796460176991,
+  "tp": 255,
+  "fp": 853,
+  "fn": 445
+ },
+ "test": {
+  "precision": 25.66145999362448,
+  "recall": 35.5565371024735,
+  "f1": 29.809294575078688,
+  "tp": 1610,
+  "fp": 4664,
+  "fn": 2918
+ },
+ "fp32_threshold": -1.4068903369823276,
+ "fp32_validation": {
+  "precision": 26.75709001233046,
+  "recall": 31.0,
+  "f1": 28.722700198544015,
+  "tp": 217,
+  "fp": 594,
+  "fn": 483
+ },
+ "fp32_test": {
+  "precision": 29.544487015751386,
+  "recall": 30.653710247349824,
+  "f1": 30.088879254281387,
+  "tp": 1388,
+  "fp": 3310,
+  "fn": 3140
+ },
+ "provenance": {
+  "date": "2026-12-14",
+  "commit": "a1947f27d0c8",
+  "lib_commit": "48b49e8500a5",
+  "lib_dirty": false
+ }
+}

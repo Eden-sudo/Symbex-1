@@ -22,6 +22,7 @@ Run from tools/:
     python chip_test.py runs/resnet8 --board s3 --engine vertical_prepared          # ... lists prepared in RAM (faster)
     python chip_test.py runs/resnet8 --board s3 --engine vertical_compact           # ... lists prepared, thresholds compact
     python chip_test.py runs/resnet8 --board pico2_riscv --engine vertical --code ram # ... its inner loops in RAM
+    python chip_test.py runs/fomo --board esp32 --engine vertical --low-ram         # ... tiles in groups: less RAM
     python chip_test.py runs/resnet8 --board s3 --usb --port ttyACM0 --energy 120   # + energy with a USB meter
     python chip_test.py --kernels --board s3                                        # kernel benchmark only (no model)
     python chip_test.py --kernels --board s3 --weights ram                          # ... with the weights in RAM
@@ -83,9 +84,13 @@ def main():
                     help="fully binary conv headers: auto (default) = vertical on the ESP32-S3 when the header carries it, "
                          "standard elsewhere; the standard engine or the vertical one (fastest on the ESP32-S3); "
                          "vertical_prepared: its lists and thresholds prepared in RAM (more RAM, faster); "
-                         "vertical_compact: lists prepared, thresholds compact (about half that RAM)")
+                         "vertical_compact: lists prepared, thresholds compact (about half that RAM); "
+                         "1D headers (export/bool1d.py): vertical only, on their binary layers of enough steps")
     ap.add_argument("--code", choices=["flash", "ram"], default="flash",
                     help="where the engine's inner loops run (vertical engine): flash (default) or RAM (-DSYMBEX_CODE_IN_RAM)")
+    ap.add_argument("--low-ram", action="store_true",
+                    help="vertical engines: the low-RAM work block (-DSYMBEX_BOOL_VERTICAL_LOW_RAM, tiles in groups): "
+                         "less RAM, somewhat slower, same results")
     ap.add_argument("--flash-config", choices=["default", "fast"], default="default",
                     help="ESP32 boards: fast = the flash in quad mode (QIO) and, on the ESP32-S3, the largest caches "
                          "(32 KB instructions, 64 KB data); default = ESP-IDF's (DIO, 16 / 32 KB)")
@@ -143,14 +148,16 @@ def main():
                               args.board, args.port, args.baud, args.samples, not args.no_upload, args.popcount, flash,
                               weights=args.weights, first_layer=args.first_layer, int8=int8, usb=args.usb,
                               engine=args.engine, code=args.code, flash_config=args.flash_config,
-                              energy=args.energy)
+                              energy=args.energy, low_ram=args.low_ram)
         res["code"] = args.code
+        res["low_ram"] = args.low_ram
         res["flash_config"] = args.flash_config
         args.engine = res.get("engine", args.engine)      # "auto" resolved: the file name says which engine ran
     except (RuntimeError, ValueError) as e:
         sys.exit(f"[X] {e}")
     path = os.path.join(args.folder, f"chip_{args.board}_{args.popcount}_{args.weights}_{args.first_layer}"
                                      + ("" if args.engine == "standard" else "_" + args.engine)
+                                     + ("_lowram" if args.low_ram else "")
                                      + ("_coderam" if args.code == "ram" else "")
                                      + ("_fastflash" if args.flash_config == "fast" else "")
                                      + ("_energy" if args.energy else "") + ".json")

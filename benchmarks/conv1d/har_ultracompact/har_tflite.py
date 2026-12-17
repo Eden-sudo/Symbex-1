@@ -10,6 +10,7 @@ in INT8 with TensorFlow Lite, the way anyone deploys a network on a microcontrol
     python har_tflite.py --arch max --seed 42 --board s3 --port /dev/ttyACM0 --usb
     python har_tflite.py --arch max --seed 42 --board pico2_arm --port /dev/ttyACM1      # Pico 2 M33 (CMSIS-NN)
     python har_tflite.py --arch max --seed 42 --board pico2_riscv --port /dev/ttyACM1    # Pico 2 Hazard3 (reference)
+    python har_tflite.py --arch max --seed 42 --float --board esp32 --port /dev/ttyUSB0  # the FP32 rung (float kernels)
 
 Run from benchmarks/conv1d/har_ultracompact/ with the benchmark environment (env_bench: TensorFlow), after
 har_data.py. The network is the float version of model.BinaryHAR, written directly in Keras: every conv (no padding,
@@ -26,8 +27,12 @@ are scored once. Then:
             (the same windows chip_test.py sends to the SYMBEX network)
 --augment: every epoch, each training window gets a random rotation (+-20 degrees) and amplitude (0.8-1.2), rounded to
 int8 (har_data.augment, the same as har_train.py --augment); files named <arch>_aug_s<seed>.
-Results: models/har_int8_<arch>_s<seed>.tflite (+ .weights.h5, the float Keras weights), results/tflite/tflite_pc_<arch>_s<seed>.json,
-results/tflite/tflite_<board>_<arch>_s<seed>[_ram].json.
+Results: models/har_int8_<arch>_s<seed>.tflite (+ .weights.h5, the float Keras weights), results/pc/tflite_pc_<arch>_s<seed>.json,
+results/<board>/tflite_<board>_<arch>_s<seed>[_ram].json.
+--float: the FP32 rung of the precision ladder: the same Keras weights converted with no quantization (float32
+weights, input x / 127 and output), scored on the PC (validation and test) and run with TensorFlow Lite Micro's float
+kernels on the board; files get _fp32 (models/har_fp32_<arch>_s<seed>.tflite, results/pc/tflite_pc_<arch>_s<seed>_fp32
+.json, tflite_<board>_<arch>_s<seed>_fp32[_ram].json), never overwriting the INT8 ones.
 """
 import argparse
 import json
@@ -40,6 +45,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(1, os.path.join(HERE, "..", "..", "mlp", "mlp_fashion"))
 from har_data import augment, canonical_arch, load                                                                  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+from compiler_core.results_layout import find_result, results_file, write_json   # noqa: E402  results/<chip>/
 
 ARCHS = {                                  # the same as model.ARCHS (kept here: model.py imports torch)
     "min":    [("conv", 4, 7), ("conv", 4, 7), ("pool", 4), ("conv", 4, 7), ("pool", 4)],
@@ -91,7 +98,10 @@ def predict_tflite(tflite, x_u8):
                      experimental_op_resolver_type=OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES)
     it.allocate_tensors()
     inp, out = it.get_input_details()[0], it.get_output_details()[0]
-    table = input_table(*inp["quantization"])
+    if inp["dtype"] == np.float32:                                   # the FP32 model (--float): x / 127, as FLOAT_IO
+        table = (np.arange(256, dtype=np.float32) - 128) / np.float32(127)
+    else:
+        table = input_table(*inp["quantization"])
     pred = []
     for x in x_u8:
         it.set_tensor(inp["index"], table[x].reshape(inp["shape"]))
@@ -152,8 +162,9 @@ def convert(arch, weights, path, tf):
 def run_pc(arch, seed, epochs, lr, tf, test=True, aug=False):
     name = f"{arch}{'_aug' if aug else ''}_s{seed}"
     path = os.path.join("models", f"har_int8_{name}.tflite")
-    out = os.path.join("results", "tflite", f"tflite_pc_{name}.json")
-    info = json.load(open(out)) if os.path.exists(out) else {}
+    old = find_result("results", f"tflite_pc_{name}.json")           # an earlier run's best epoch and float accuracy
+    info = json.load(open(old)) if os.path.exists(old) else {}
+    out = results_file("results", f"tflite_pc_{name}.json")
     if not os.path.exists(path):
         info = train_convert(arch, seed, epochs, lr, path, tf, aug)
     tflite = open(path, "rb").read()
@@ -165,10 +176,35 @@ def run_pc(arch, seed, epochs, lr, tf, test=True, aug=False):
         pred, ops = predict_tflite(tflite, (x.astype(np.int16) + 128).astype(np.uint8).reshape(len(x), -1))
         res[split] = 100 * float((pred == y).mean())
     res["ops"] = ops
-    json.dump(res, open(out, "w"), indent=1)
+    write_json(out, res)                                             # atomic: boards measured in parallel
     print(f"    {name}: INT8 {res['kb']:.1f} KB | validation {res['validation']:.2f}% | "
           + (f"test {res['test']:.2f}%" if test else "test not scored")
           + f"  (best epoch {res['best_epoch']}) -> {out}")
+    return tflite, res
+
+
+def run_pc_fp32(arch, seed, tf, test=True):
+    """the FP32 rung: the trained Keras weights (models/har_int8_<arch>_s<seed>.weights.h5) as a float32 .tflite,
+    scored with the interpreter on the PC; results/pc/tflite_pc_<arch>_s<seed>_fp32.json"""
+    name = f"{arch}_s{seed}"
+    h5 = os.path.join("models", f"har_int8_{name}.weights.h5")
+    if not os.path.exists(h5):
+        sys.exit(f"[X] {h5} missing: train the INT8 model first (without --float)")
+    path = os.path.join("models", f"har_fp32_{name}.tflite")
+    if not os.path.exists(path):
+        model = build(arch, tf, batch=1)
+        model.load_weights(h5)
+        open(path, "wb").write(tf.lite.TFLiteConverter.from_keras_model(model).convert())
+    tflite = open(path, "rb").read()
+    res = dict(arch=arch, seed=seed, precision="fp32", model=path, weights_h5=h5, kb=len(tflite) / 1024)
+    for split in ("validation", "test") if test else ("validation",):
+        x, y = load(split)
+        pred, ops = predict_tflite(tflite, (x.astype(np.int16) + 128).astype(np.uint8).reshape(len(x), -1))
+        res[split] = 100 * float((pred == y).mean())
+    res["ops"] = ops
+    out = write_json(results_file("results", f"tflite_pc_{name}_fp32.json"), res)
+    print(f"    {name}: FP32 {res['kb']:.1f} KB | validation {res['validation']:.2f}% | "
+          + (f"test {res['test']:.2f}%" if test else "test not scored") + f" -> {out}")
     return tflite, res
 
 
@@ -181,8 +217,9 @@ def measure_board(args, tflite, ops, x_u8, classes, project, memory=None):
         missing = [o for o in ops if o not in TFLM_OPS]
         if missing:
             sys.exit(f"[X] ops without a TFLite Micro resolver call in TFLM_OPS: {missing}")
+        fp32 = getattr(args, "fp32", False)
         tflm_project(project, tflite, args.board, args.port, args.baud, args.arena_kb, x_u8.shape[1], classes,
-                     args.weights == "ram", args.usb)
+                     args.weights == "ram", args.usb, float_io=fp32)
         main_cc = os.path.join(project, "src", "main.cc")
         src = open(main_cc).read()
         old_ops = ("static tflite::MicroMutableOpResolver<6> ops;\n    ops.AddFullyConnected(); ops.AddReshape(); "
@@ -193,22 +230,42 @@ def measure_board(args, tflite, ops, x_u8, classes, project, memory=None):
         src = src.replace(old_ops, f"static tflite::MicroMutableOpResolver<{len(ops)}> ops;\n    "
                           + " ".join(f"ops.{TFLM_OPS[o]}();" for o in ops))
         src = src.replace(old_in, "roundf(((p - 128) / 127.0f) / inp->params.scale)")   # = input_table()
+        if fp32:                                                      # FLOAT_IO: the float input x / 127
+            old_f = "x[(i)] / 255.0f)"
+            if old_f not in src:
+                sys.exit("[X] the FLOAT_IO input of mlp_fashion's firmware changed: update this script")
+            src = src.replace(old_f, "(x[(i)] - 128) / 127.0f)")
         open(main_cc, "w").write(src)
     return measure_chip(project, args.board, args.port, args.baud, x_u8, not args.no_upload, args.usb, memory)
 
 
+def chip_provenance(project):
+    """date, commits and the firmware's packages (ESP-NN version on the ESP32s) of a chip result; None if unknown"""
+    tools = os.path.join(HERE, "..", "..", "..", "tools")
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    try:
+        from compiler_core.chip.provenance import platformio_packages, provenance
+    except ImportError:
+        return None
+    return provenance(platform=platformio_packages(project))
+
+
 def run_board(args, tflite, ops):
-    name = f"{args.arch}_s{args.seed}"
+    name = f"{args.arch}_s{args.seed}" + ("_fp32" if args.fp32 else "")
     x, _ = load("validation")
     n = min(args.windows, len(x))
     x_u8 = (x[:n].astype(np.int16) + 128).astype(np.uint8).reshape(n, -1)
     pc_pred, _ = predict_tflite(tflite, x_u8)
-    suffix = "_ram" if args.weights == "ram" else ""
+    suffix = ("_ram" if args.weights == "ram" else "") + (f"_{args.tag}" if args.tag else "")
+    out = find_result("results", f"tflite_{args.board}_{name}{suffix}.json")   # new layout, or an older copy
+    if os.path.exists(out):
+        sys.exit(f"[X] {out} exists: results are never overwritten (pass a new --tag)")
     project = os.path.join("runs", "tflite", f"tflm_{args.board}_{name}{suffix}")
     memory = {}
     chip, times, arena = measure_board(args, tflite, ops, x_u8, CLASSES, project, memory)
     equal = 100 * float((chip == pc_pred).mean())
-    print(f"\n    {name} INT8, TensorFlow Lite Micro on {args.board} ({n} validation windows, model in {args.weights})")
+    print(f"\n    {name} {'FP32' if args.fp32 else 'INT8'}, TensorFlow Lite Micro on {args.board} ({n} validation windows, model in {args.weights})")
     print(f"    same class as the PC interpreter : {equal:.2f}%" + ("" if equal == 100 else "  [X]"))
     print(f"    latency                          : median {np.median(times) / 1000:.3f} ms | min {times.min() / 1000:.3f} ms")
     print(f"    flash (model) / RAM (arena)      : {len(tflite) / 1024:.1f} KB / {arena / 1024:.1f} KB")
@@ -220,10 +277,11 @@ def run_board(args, tflite, ops):
         print(f"    RAM in total                     : {ram['total'] / 1024:.1f} KB (arena {arena / 1024:.1f}, "
               f"interpreter {memory['objects'] / 1024:.1f}, input {memory['input_bytes'] / 1024:.1f}, heap "
               f"{memory['heap'] / 1024:.1f}, stack {memory['stack_used'] / 1024:.1f} of {memory['stack_reserved'] / 1024:.0f})")
-    out = os.path.join("results", "tflite", f"tflite_{args.board}_{name}{suffix}.json")
-    json.dump(dict(arch=args.arch, seed=args.seed, board=args.board, weights=args.weights, windows=n, equal_to_pc=equal,
-                   median_ms=float(np.median(times)) / 1000, min_ms=float(times.min()) / 1000,
-                   model_kb=len(tflite) / 1024, arena_kb=arena / 1024, ram=ram), open(out, "w"), indent=1)
+    out = write_json(results_file("results", f"tflite_{args.board}_{name}{suffix}.json"),
+                     dict(arch=args.arch, seed=args.seed, board=args.board, weights=args.weights, windows=n,
+                          equal_to_pc=equal, median_ms=float(np.median(times)) / 1000, min_ms=float(times.min()) / 1000,
+                          model_kb=len(tflite) / 1024, arena_kb=arena / 1024, ram=ram,
+                          precision="fp32" if args.fp32 else "int8", provenance=chip_provenance(project)))
     print(f"    -> {out}")
 
 
@@ -247,10 +305,15 @@ def main():
     ap.add_argument("--windows", type=int, default=1000, help="validation windows sent to the board")
     ap.add_argument("--arena-kb", type=int, default=64, help="TFLite Micro arena (default 64 KB)")
     ap.add_argument("--no-upload", action="store_true")
+    ap.add_argument("--tag", default="",
+                    help="suffix of the chip result (tflite_<board>_<name>[_ram]_<tag>.json, its own firmware folder): "
+                         "a re-measurement next to the old file; an existing result is never overwritten")
+    ap.add_argument("--float", dest="fp32", action="store_true",
+                    help="the FP32 rung: the Keras weights with no quantization, TFLite Micro's float kernels; "
+                         "results get _fp32, never overwrite INT8")
     args = ap.parse_args()
     os.chdir(HERE)
     os.makedirs("models", exist_ok=True)
-    os.makedirs(os.path.join("results", "tflite"), exist_ok=True)
     import tensorflow as tf
     for g in tf.config.list_physical_devices("GPU"):                 # share the GPU with other trainings
         tf.config.experimental.set_memory_growth(g, True)
@@ -262,7 +325,10 @@ def main():
             t = [r[split] for r in rows if r["arch"] == a]
             print(f"    {a:<6} {np.mean(t):5.1f} +- {np.std(t, ddof=1):.1f} %   ({', '.join(f'{v:.1f}' for v in t)})")
         return
-    tflite, res = run_pc(args.arch, args.seed, args.epochs, args.lr, tf, not args.no_test, args.augment)
+    if args.fp32:                                                     # the trained weights only: no INT8 run
+        tflite, res = run_pc_fp32(args.arch, args.seed, tf, not args.no_test)
+    else:
+        tflite, res = run_pc(args.arch, args.seed, args.epochs, args.lr, tf, not args.no_test, args.augment)
     if args.board:
         if args.augment:
             sys.exit("[X] --augment with --board: the board runs measure the networks of the README tables")

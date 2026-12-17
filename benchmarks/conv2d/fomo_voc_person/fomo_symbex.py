@@ -14,8 +14,8 @@ fomo_train.py (skipped if runs/<name>_s<seed>/ already holds model.pth and train
 fomo_export.py (always: the C check on the PC, EXACTNESS must be 100%) and, with --board, tools/chip_test.py on the
 same images (equality with the integer simulation must be 100%; latency; RAM). Every number in the summary is read
 from the files these scripts write (train.json, export.json, chip_<board>_<popcount>_<weights>_mask.json), never typed.
-Summary: results/symbex/symbex_seeds_<board>_<popcount>[_ram]_<name>.json (results/symbex/symbex_seeds_pc_<name>.json without a
-board), <name> = c<channels>_b<blocks>_w<weight>_e<epochs>. --summary trains, exports and measures nothing: it rebuilds
+Summary: results/<board>/symbex_seeds_<board>_<popcount>[_ram]_<name>.json (results/pc/symbex_seeds_pc_<name>.json without a
+board), <name> = c<channels>_b<blocks>_w<weight>_e<epochs>; --tag adds _<tag> (a new file, never overwritten). --summary trains, exports and measures nothing: it rebuilds
 the summary from the files already in the run folders.
 """
 import argparse
@@ -28,6 +28,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools"))
 LIB = os.path.normpath(os.path.join(HERE, "..", "..", "..", "Symbex1_PIO", "lib", "lib_symbex"))
+sys.path.insert(0, TOOLS)
+from compiler_core.results_layout import results_file, write_json   # noqa: E402  results/<chip>/
 
 
 def load(path):
@@ -62,14 +64,20 @@ def main():
     ap.add_argument("--popcount", choices=["swar", "lut16"], default="lut16", help="counting mode (swar: minimum RAM)")
     ap.add_argument("--redo", action="store_true", help="train again seeds that are already trained")
     ap.add_argument("--summary", action="store_true", help="no training, export or chip run: summarize the run folders")
+    ap.add_argument("--engine", choices=["standard", "vertical", "vertical_compact", "vertical_prepared"], default="standard",
+                    help="the engine chip_test.py measures (--board), or, with --summary, the runs measured with it "
+                         "(vertical: lib_symbex's vertical engine, the fastest on the S3; docs/en/vertical.md)")
+    ap.add_argument("--tag", default="",
+                    help="suffix of the summary (symbex_seeds_..._<name>_<tag>.json); an existing tagged summary is "
+                         "never overwritten (e.g. dec14: the Dec 14, 2026 retrain on the current split)")
     args = ap.parse_args()
     os.chdir(HERE)
-    os.makedirs(os.path.join("results", "symbex"), exist_ok=True)
     name = f"c{args.channels}_b{args.blocks}_w{args.weight:g}_e{args.epochs}"
     rows = []
     for seed in [42 + i for i in range(args.seeds)]:
         out_dir = os.path.join("runs", f"{name}_s{seed}")
-        chip_json = os.path.join(out_dir, f"chip_{args.board}_{args.popcount}_{args.weights}_mask.json")
+        chip_json = os.path.join(out_dir, f"chip_{args.board}_{args.popcount}_{args.weights}_mask"
+                                          f"{'' if args.engine == 'standard' else '_' + args.engine}.json")
         if args.summary:
             if not os.path.exists(chip_json if args.board else os.path.join(out_dir, "export.json")):
                 print(f"[!] seed {seed}: nothing measured in {out_dir} for this setting: skipped")
@@ -92,7 +100,7 @@ def main():
             if not run([sys.executable, os.path.join(TOOLS, "chip_test.py"), os.path.abspath(out_dir),
                         "--board", args.board, "--port", args.port, "--popcount", args.popcount,
                         "--weights", args.weights, "--samples", str(args.images), "--lib-path", LIB,
-                        "--engine", "standard"]                    # the engine of its results (chip_test.py: "auto")
+                        "--engine", args.engine]                   # never chip_test.py's "auto": the name says which ran
                        + (["--usb"] if args.usb else []), cwd=TOOLS):
                 print(f"[X] the chip measurement failed on seed {seed}")
         tr, ex = load(os.path.join(out_dir, "train.json")), load(os.path.join(out_dir, "export.json"))
@@ -126,10 +134,15 @@ def main():
     if args.summary and not rows:
         sys.exit("[X] --summary: no measured seed for this board and setting")
     tag = f"{args.board}_{args.popcount}{'_ram' if args.weights == 'ram' else ''}" if args.board else "pc"
-    path = os.path.join("results", "symbex", f"symbex_seeds_{tag}_{name}.json")
-    json.dump(dict(channels=args.channels, blocks=args.blocks, weight=args.weight, epochs=args.epochs, board=args.board,
-                   weights=args.weights, popcount=args.popcount, seeds=rows),
-              open(path, "w"), indent=1)
+    if args.board and args.engine != "standard":
+        tag += "_" + args.engine
+    path = results_file("results", f"symbex_seeds_{tag}_{name}{'_' + args.tag if args.tag else ''}.json",
+                        args.board or "pc")
+    if args.tag and os.path.exists(path):
+        sys.exit(f"[X] {path} exists (never overwritten): use another --tag")
+    write_json(path, dict(channels=args.channels, blocks=args.blocks, weight=args.weight, epochs=args.epochs,
+                          board=args.board, weights=args.weights, popcount=args.popcount,
+                          engine=args.engine if args.board else None, seeds=rows))
     print(f"    -> {path}")
 
 

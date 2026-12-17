@@ -1,0 +1,42 @@
+{
+ "board": "pico2_arm",
+ "hal": "generic: lut16 (64 KB table in RAM), rp2350 first layer: usada8",
+ "popcount": "lut16",
+ "weights": "flash",
+ "first_layer": "mask",
+ "n": 1000,
+ "equal_simulation": 100.0,
+ "accuracy": 87.7,
+ "median_ms": 17.613,
+ "min_ms": 17.573,
+ "layers": [
+  {
+   "step": "conv 3->32 k7 L151 (uint8 input, int8 weights) -> ternary acts",
+   "median_ms": 3.031
+  },
+  {
+   "step": "conv 32->32 k15 L145 -> ternary acts + max pool 4",
+   "median_ms": 12.825
+  },
+  {
+   "step": "conv 32->32 k15 L32 -> ternary acts + max pool 4",
+   "median_ms": 1.706
+  },
+  {
+   "step": "classifier",
+   "median_ms": 0.049
+  }
+ ],
+ "ram": {
+  "buffers": 2920,
+  "input_bytes": 453,
+  "popcount_table": 65544,
+  "stack_used": 808,
+  "weights_in_ram": 0,
+  "code_in_ram": 0,
+  "total": 69725
+ },
+ "model_flash": 6072,
+ "code": "flash",
+ "flash_config": "default"
+}

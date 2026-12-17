@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i + 1 < in_words; i++) in[i] = dens == 0 ? rnd() & rnd() : dens == 1 ? rnd() : rnd() | rnd();
         if ((in_len * cin) & 31) in[in_words - 2] &= (1u << ((in_len * cin) & 31)) - 1u;
         struct SymbexBool1D L = {(uint16_t)cin, (uint16_t)cout, (uint16_t)kq, 1, (uint16_t)pool, (uint16_t)in_len,
-                                 (uint16_t)out_len, (uint16_t)row_words, W, T, C, NULL};
+                                 (uint16_t)out_len, (uint16_t)row_words, W, T, C, NULL, 0};
         uint32_t* ref = calloc(out_words, 4);
         uint32_t* got = malloc(out_words * 4);
         memset(got, 0xA5, out_words * 4);

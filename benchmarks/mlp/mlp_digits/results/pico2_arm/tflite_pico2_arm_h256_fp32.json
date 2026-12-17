@@ -1,0 +1,27 @@
+{
+ "board": "pico2_arm",
+ "model_ram": false,
+ "n": 360,
+ "shape": "64-256-10",
+ "precision": "fp32",
+ "accuracy": 99.16666666666667,
+ "equal_pc": 100.0,
+ "median_ms": 8.147,
+ "min_ms": 8.073,
+ "arena_kb": 1.796875,
+ "flash_kb": 76.5546875,
+ "provenance": {
+  "date": "2026-12-12",
+  "commit": "2241b214cc1b",
+  "lib_commit": "ce41f1873871",
+  "lib_dirty": false,
+  "fp32_sha256": "7bf057f3f14309f8d90dec15f1ab73f2aca871ae93bb300f392c679b335e816a",
+  "cpu_mhz": 150,
+  "platform": [
+   "raspberrypi @ 1.20.0+sha.5d4561a",
+   "framework-arduinopico @ 1.60100.0+sha.fd65f6d4",
+   "toolchain-rp2040-earlephilhower @ 5.160100.260719"
+  ],
+  "tflm": "tflite-micro 85c6999a1f0032f64f3b0002431a357b451275c4"
+ }
+}

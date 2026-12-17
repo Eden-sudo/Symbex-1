@@ -23,12 +23,13 @@ binarization imposes changes: a thermometer input, 1-bit weights and activations
 exports it to lib_symbex (layers/conv/symbex_bool) and, with --board, measures it with the same firmware and the same
 tables as every other benchmark (100% equal to the integer simulation, accuracy, latency per layer, RAM).
 Each seed lands in runs/w<width>_s<seed>/; a seed already trained is only exported again (seconds; the export depends
-on the board), --redo trains it again. Summary: results/symbex/symbex_seeds_<board>_<popcount>[_ram]_w<width>.json
-(results/symbex/symbex_seeds_pc_w<width>.json without a board; with --epochs, in results/sizing/). --summary runs no CDT: it
+on the board), --redo trains it again. Summary: results/<board>/symbex_seeds_<board>_<popcount>[_ram]_w<width>.json
+(results/pc/symbex_seeds_pc_w<width>.json without a board; with --epochs, in results/sizing/; --tag adds _<tag>: a new
+file, never overwritten). --summary runs no CDT: it
 rebuilds the summary from the chip_<board>_<popcount>_<weights>_mask.json files that tools/chip_test.py leaves in each
 run folder (the S3's native USB port: chip_test.py runs/w1_s42 --board s3 --port /dev/ttyACM0 --usb).
 --engine vertical: with --board, the CDT's chip stage measures the vertical engine (docs/en/vertical.md; default standard,
-the engine of the published tables); with --summary, the runs measured with chip_test.py --engine vertical, summarized into results/symbex/symbex_seeds_<board>_<popcount>[_ram]_w<width>_vertical.json;
+the engine of the published tables); with --summary, the runs measured with chip_test.py --engine vertical, summarized into results/<board>/symbex_seeds_<board>_<popcount>[_ram]_w<width>_vertical.json;
 --engine vertical_prepared the same with its lists and thresholds prepared in RAM (_vertical_prepared.json);
 --engine vertical_compact with the lists prepared and the thresholds compact (_vertical_compact.json).
 """
@@ -40,6 +41,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+from compiler_core.results_layout import results_file, write_json   # noqa: E402  results/<chip>/
 CDT = os.path.normpath(os.path.join(HERE, "..", "..", "..", "tools", "cdt.py"))
 
 
@@ -113,6 +116,9 @@ def main():
     ap.add_argument("--clip", action="store_true",
                     help="clamp Adam's latent 1-bit weights to [-1, 1] after every step ([training] clip_latent; run "
                          "folders get _clip). Without it a weight past 1 freezes (compiler_core/train/health.py)")
+    ap.add_argument("--tag", default="",
+                    help="suffix of the summary (symbex_seeds_..._<name>[_<engine>]_<tag>.json); an existing tagged "
+                         "summary is never overwritten")
     ap.add_argument("--spec", default="", help='a variant of the sizing study: "16-32-64/2-2-2" = channels / blocks '
                                                'per stage (replaces --width)')
     args = ap.parse_args()
@@ -126,7 +132,6 @@ def main():
                  "not in lib_symbex")
     vert = "" if args.engine == "standard" else "_" + args.engine
     os.chdir(HERE)
-    os.makedirs(os.path.join("results", "symbex"), exist_ok=True)
     rows = []
     if args.spec:
         sys.path.insert(0, HERE)
@@ -200,12 +205,13 @@ def main():
     if args.summary and not rows:
         sys.exit("[X] --summary: no measured seed for this board and setting")
     tag = f"{args.board}_{args.popcount}{'_ram' if args.weights == 'ram' else ''}" if args.board else "pc"
-    folder = os.path.join("results", "sizing") if args.epochs else os.path.join("results", "symbex")     # quick --epochs runs: the sizing study
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, f"symbex_seeds_{tag}_{name}{vert}.json")
-    json.dump(dict(width=args.width, spec=args.spec or None, variant=args.variant or None, board=args.board, weights=args.weights, popcount=args.popcount,
-                   engine=args.engine, seeds=rows),
-              open(path, "w"), indent=1)
+    folder = "sizing" if args.epochs else (args.board or "pc")        # quick --epochs runs: the sizing study
+    path = results_file("results", f"symbex_seeds_{tag}_{name}{vert}{'_' + args.tag if args.tag else ''}.json", folder)
+    if args.tag and os.path.exists(path):
+        sys.exit(f"[X] {path} exists (never overwritten): use another --tag")
+    path = write_json(path,
+                      dict(width=args.width, spec=args.spec or None, variant=args.variant or None, board=args.board,
+                           weights=args.weights, popcount=args.popcount, engine=args.engine, seeds=rows))
     print(f"    -> {path}")
 
 

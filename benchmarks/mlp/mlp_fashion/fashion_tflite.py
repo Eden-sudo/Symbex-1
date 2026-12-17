@@ -3,7 +3,7 @@ fashion_tflite.py -- mlp_fashion benchmark, official INT8 side (TensorFlow Lite)
 
     python fashion_tflite.py                    # convert to INT8 with TFLite and evaluate it on the PC
     python fashion_tflite.py --board esp32      # ... and measure it on the board with TensorFlow Lite Micro
-    python fashion_tflite.py --table-only       # only the comparison table, from results/tflite/ (no board)
+    python fashion_tflite.py --table-only       # only the comparison table, from results/<board>/ (no board)
     python fashion_tflite.py --shape 128-512 --board s3 --port /dev/ttyACM0 --usb   # INT8 of the binary-sized MLP
     python fashion_tflite.py --shape 128-512 --board pico2_arm --port /dev/ttyACM1    # Pico 2 M33, TFLite Micro + CMSIS-NN
     python fashion_tflite.py --shape 128-512 --model reference/fashion_int8_h128_512.tflite --board s3 --port /dev/ttyACM0 --usb
@@ -31,7 +31,7 @@ It does not need the SYMBEX side to have run: the FP32 model is trained here (mo
   4. with --board: ESP-IDF project with TFLite Micro, flashed with PlatformIO; the images are streamed over
      serial and the chip reports the class and the latency it measured; the predictions must equal the
      PC interpreter's
-Results: results/tflite/tflite_pc.json and results/tflite/tflite_<board>.json; with both sides done, a comparison table.
+Results: results/pc/tflite_pc.json and results/<board>/tflite_<board>.json; with both sides done, a comparison table.
 """
 import argparse
 import json
@@ -44,6 +44,8 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
+from compiler_core.results_layout import find_result, results_file, write_json   # noqa: E402  results/<chip>/
 MEAN, STD = 0.2860, 0.3530
 BOARDS = {"esp32": "esp32dev", "s3": "esp32-s3-devkitc-1", "pico2_arm": "rpipico2", "pico2_riscv": "rpipico2"}
 
@@ -65,6 +67,8 @@ def run_provenance(board=None, project_dir=None, fp32_path=None):
 MHZ = {"esp32": 240, "s3": 240, "pico2_arm": 150, "pico2_riscv": 150}
 # esp-nn for the ESP32 boards (--esp-nn): the version of the Dec 9, 2026 measurements
 ESP_NN = "1.6.0"
+# esp-tflite-micro for the ESP32 boards (--esp-tflm in the scripts that offer it): every ESP result so far used 1.4.1
+ESP_TFLM = "1.4.1"
 # TensorFlow Lite Micro for the Pico 2: built from the official repository at this commit (Nov 3, 2026)
 TFLM_REPO = "https://github.com/tensorflow/tflite-micro"
 TFLM_COMMIT = "85c6999a1f0032f64f3b0002431a357b451275c4"
@@ -486,10 +490,11 @@ def model_sources(w, tflite):
 
 
 def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram=False, usb=False,
-                 float_io=False, esp_nn=ESP_NN, per_op=False):
+                 float_io=False, esp_nn=ESP_NN, per_op=False, esp_tflm=ESP_TFLM):
     """float_io: the model takes and gives float32 (the FP32 model, --float), not int8; esp_nn: the esp-nn version
     (ESP32 boards; TFLite Micro's kernels come from it); per_op: the firmware times every operator (cycle counter
-    through TFLite Micro's profiler interface) and prints a "P:" line after each image"""
+    through TFLite Micro's profiler interface) and prints a "P:" line after each image; esp_tflm: the esp-tflite-micro
+    version (ESP32 boards; from 1.4.2 on, schema_generated.h lives under tensorflow/lite/micro/schema)"""
     if board.startswith("pico2"):
         return tflm_project_pico(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_classes, model_ram,
                                  float_io)
@@ -512,18 +517,21 @@ def tflm_project(project_dir, tflite, board, port, baud, arena_kb, n_inputs, n_c
     # pinned: every ESP result was measured with 1.4.1 (1.4.2 moved schema_generated.h and does not build here).
     # esp-nn was NOT pinned before Dec 9, 2026: it came in as a dependency of esp-tflite-micro at its newest version
     # (1.4.1 in October, 1.5.0 on Nov 15, 1.6.0 on Dec 9); the provenance's idf_components says which one ran.
-    w("src/idf_component.yml", 'dependencies:\n  espressif/esp-tflite-micro: "==1.4.1"\n'
+    w("src/idf_component.yml", f'dependencies:\n  espressif/esp-tflite-micro: "=={esp_tflm}"\n'
                                f'  espressif/esp-nn: "=={esp_nn}"\n')
     sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "tools"))
     from compiler_core.chip.provenance import idf_components
     locked = idf_components(project_dir) or {}
-    if locked and locked.get("espressif/esp-nn") != esp_nn:           # a pin change must resolve again
+    if locked and (locked.get("espressif/esp-nn") != esp_nn            # a pin change must resolve again
+                   or locked.get("espressif/esp-tflite-micro", esp_tflm) != esp_tflm):
         os.remove(os.path.join(project_dir, "dependencies.lock"))
     model_sources(w, tflite)
     w("src/main.cc", f"#define BAUD_RATE {baud}\n#define ARENA_KB {arena_kb}\n#define N_INPUTS {n_inputs}\n"
                      f"#define N_CLASSES {n_classes}\n" + ("#define MODEL_IN_RAM 1\n" if model_ram else "")
                      + ("#define USB_SERIAL_JTAG 1\n" if usb else "") + ("#define FLOAT_IO 1\n" if float_io else "")
-                     + ("#define PER_OP 1\n" if per_op else "") + MAIN_TFLM)
+                     + ("#define PER_OP 1\n" if per_op else "")
+                     + (MAIN_TFLM if esp_tflm == "1.4.1" else MAIN_TFLM.replace(
+                         "tensorflow/lite/schema/schema_generated.h", "tensorflow/lite/micro/schema/schema_generated.h")))
 
 
 def measure_chip(project_dir, board, port, baud, x_u8, upload, usb=False, memory=None, ops=None):
@@ -624,7 +632,7 @@ def final_table(r_tfl, board):
     import glob
     tflite = {}
     for suffix, place in (("", "flash"), ("_ram", "ram")):
-        path = os.path.join("results", "tflite", f"tflite_{board}{suffix}.json")
+        path = find_result("results", f"tflite_{board}{suffix}.json")
         if os.path.exists(path):
             tflite[place] = json.load(open(path))
     symbex = {"flash": [], "ram": []}
@@ -673,7 +681,7 @@ def main():
                     help="copy the .tflite to internal RAM at boot (fair against SYMBEX --weights ram; the ESP32-S3 "
                          "has room for it, the classic ESP32 usually does not)")
     ap.add_argument("--table-only", action="store_true",
-                    help="only print the comparison table from results/tflite/ (no conversion, no board needed)")
+                    help="only print the comparison table from results/<board>/ (no conversion, no board needed)")
     ap.add_argument("--shape", default="256-128",
                     help="hidden widths h1-h2 of the FP32 model (models/fashion_mlp_<h1>_<h2>.pth, as in "
                          "fashion_sizing.py): INT8 of a network sized for binary; other than 256-128, results get "
@@ -717,7 +725,7 @@ def main():
     os.chdir(HERE)
     if args.table_only:
         board = args.board or "esp32"
-        path = os.path.join("results", "tflite", f"tflite_{board}{tag}{'_ram' if args.model_ram else ''}.json")
+        path = find_result("results", f"tflite_{board}{tag}{'_ram' if args.model_ram else ''}.json")
         if not os.path.exists(path):
             sys.exit(f"[X] {path} not found: measure the TFLite model on the board first (--board {board})")
         final_table(json.load(open(path)), board)
@@ -758,8 +766,7 @@ def main():
     same = "not compared" if pred_k is None else f"{r_pc['acuerdo_fp32']:.2f}%"
     print(f"    accuracy {r_pc['accuracy']:.2f}% | same class as FP32 {same} | "
           f".tflite {len(tflite) / 1024:.1f} KB | input scale {in_scale:.6f}, zero point {zero_point}")
-    os.makedirs(os.path.join("results", "tflite"), exist_ok=True)
-    json.dump(r_pc, open(f"results/tflite/tflite_pc{tag}.json", "w"), indent=1)
+    write_json(results_file("results", f"tflite_pc{tag}.json"), r_pc)   # atomic: boards measured in parallel
 
     if args.board:
         print(f"[*] 4. {kind} on the chip ({args.board}, TensorFlow Lite Micro)")
@@ -792,11 +799,11 @@ def main():
         print(f"\n    ON THE CHIP: equal to the PC interpreter {r['equal_pc']:.2f}% {status} | accuracy {r['accuracy']:.2f}%"
               f" | latency median {r['median_ms']:.3f} ms | arena {r['arena_kb']:.1f} KB | model {r['flash_kb']:.1f} KB")
         suffix = tag + nn_tag + ("_ram" if args.model_ram else "") + op_tag
-        json.dump(r, open(f"results/tflite/tflite_{args.board}{suffix}.json", "w"), indent=1)
+        out = write_json(results_file("results", f"tflite_{args.board}{suffix}.json"), r)
         if not tag:                                      # the table compares with the SYMBEX side of 256-128
             final_table(r, args.board)
         else:
-            print(f"    -> results/tflite/tflite_{args.board}{suffix}.json")
+            print(f"    -> {out}")
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ import sys
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LIB = "Symbex1_PIO/lib/lib_symbex"
-NOT_SYMBEX = re.compile(r"(^|/)(tflite|lowbit|rf|ucbnn|int\d+)(/|_)|/tflite_[^/]*$")   # earlier/int4_pc.json: MAC
+NOT_SYMBEX = re.compile(r"(^|/)(tflite|lowbit|espdl|rf|ucbnn|int\d+)(/|_)|/tflite_[^/]*$")   # earlier/int4_pc.json: MAC
 
 
 def git(*args):

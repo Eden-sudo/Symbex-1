@@ -1,0 +1,249 @@
+{
+ "board": "s3",
+ "library": "work tree",
+ "code": "flash",
+ "weights": "flash",
+ "reps": "best of 7",
+ "rows": [
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits1",
+   "cycles": 46806,
+   "us": 195.025,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows1",
+   "cycles": 39740,
+   "us": 165.583,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kdirect_lut16_1",
+   "cycles": 33560,
+   "us": 139.833,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "k1_lut16_1",
+   "cycles": 13329,
+   "us": 55.538,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "k1_lut8_1",
+   "cycles": 16919,
+   "us": 70.496,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "k1_swar_1",
+   "cycles": 17938,
+   "us": 74.742,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits2",
+   "cycles": 57878,
+   "us": 241.158,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows2",
+   "cycles": 50236,
+   "us": 209.317,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kdirect_lut16_2",
+   "cycles": 51992,
+   "us": 216.633,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits4",
+   "cycles": 78372,
+   "us": 326.55,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows4",
+   "cycles": 69692,
+   "us": 290.383,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kdirect_lut16_4",
+   "cycles": 88856,
+   "us": 370.233,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits8",
+   "cycles": 119360,
+   "us": 497.333,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows8",
+   "cycles": 108604,
+   "us": 452.517,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "kdirect_lut16_8",
+   "cycles": 162584,
+   "us": 677.433,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits1",
+   "cycles": 173448,
+   "us": 722.7,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows1",
+   "cycles": 143548,
+   "us": 598.117,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kdirect_lut16_1",
+   "cycles": 184600,
+   "us": 769.167,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "k1_lut16_1",
+   "cycles": 44945,
+   "us": 187.271,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "k1_lut8_1",
+   "cycles": 79127,
+   "us": 329.696,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "k1_swar_1",
+   "cycles": 85522,
+   "us": 356.342,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits2",
+   "cycles": 235847,
+   "us": 982.696,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows2",
+   "cycles": 198844,
+   "us": 828.517,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kdirect_lut16_2",
+   "cycles": 299800,
+   "us": 1249.167,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits4",
+   "cycles": 352411,
+   "us": 1468.379,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows4",
+   "cycles": 302780,
+   "us": 1261.583,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kdirect_lut16_4",
+   "cycles": 530200,
+   "us": 2209.167,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits8",
+   "cycles": 585576,
+   "us": 2439.9,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows8",
+   "cycles": 510652,
+   "us": 2127.717,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "kdirect_lut16_8",
+   "cycles": 991000,
+   "us": 4129.167,
+   "equal_reference": true
+  }
+ ]
+}

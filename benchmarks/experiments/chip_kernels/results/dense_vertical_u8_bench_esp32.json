@@ -1,0 +1,408 @@
+{
+ "board": "esp32",
+ "weights": "flash",
+ "reps": "best of 7",
+ "unit": "cycles",
+ "rows": [
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 0,
+   "method": "u8",
+   "t": 38994,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 162.475
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 0,
+   "method": "and_u8",
+   "t": 87543,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 364.762
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 0,
+   "method": "planes8",
+   "t": 134733,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 561.388
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 0,
+   "method": "vpack",
+   "t": 670,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 2.792
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 0,
+   "method": "vertical8",
+   "t": 63967,
+   "ok": true,
+   "plane_ones": 157,
+   "us": 266.529
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 1,
+   "method": "u8",
+   "t": 39026,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 162.608
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 1,
+   "method": "and_u8",
+   "t": 87551,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 364.796
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 1,
+   "method": "planes8",
+   "t": 134673,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 561.138
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 1,
+   "method": "vpack",
+   "t": 670,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 2.792
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 1,
+   "method": "vertical8",
+   "t": 54062,
+   "ok": true,
+   "plane_ones": 123,
+   "us": 225.258
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 2,
+   "method": "u8",
+   "t": 39106,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 162.942
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 2,
+   "method": "and_u8",
+   "t": 87571,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 364.879
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 2,
+   "method": "planes8",
+   "t": 134789,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 561.621
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 2,
+   "method": "vpack",
+   "t": 670,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 2.792
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 2,
+   "method": "vertical8",
+   "t": 62344,
+   "ok": true,
+   "plane_ones": 171,
+   "us": 259.767
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 3,
+   "method": "u8",
+   "t": 39018,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 162.575
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 3,
+   "method": "and_u8",
+   "t": 87549,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 364.788
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 3,
+   "method": "planes8",
+   "t": 134753,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 561.471
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 3,
+   "method": "vpack",
+   "t": 670,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 2.792
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "image": 3,
+   "method": "vertical8",
+   "t": 62602,
+   "ok": true,
+   "plane_ones": 164,
+   "us": 260.842
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 0,
+   "method": "u8",
+   "t": 424503,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 1768.763
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 0,
+   "method": "and_u8",
+   "t": 435125,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 1813.021
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 0,
+   "method": "planes8",
+   "t": 659511,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 2747.963
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 0,
+   "method": "vpack",
+   "t": 7600,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 31.667
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 0,
+   "method": "vertical8",
+   "t": 242222,
+   "ok": true,
+   "plane_ones": 1910,
+   "us": 1009.258
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 1,
+   "method": "u8",
+   "t": 424491,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 1768.713
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 1,
+   "method": "and_u8",
+   "t": 435113,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 1812.971
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 1,
+   "method": "planes8",
+   "t": 659875,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 2749.479
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 1,
+   "method": "vpack",
+   "t": 7600,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 31.667
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 1,
+   "method": "vertical8",
+   "t": 261585,
+   "ok": true,
+   "plane_ones": 2098,
+   "us": 1089.938
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 2,
+   "method": "u8",
+   "t": 424479,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 1768.662
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 2,
+   "method": "and_u8",
+   "t": 435101,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 1812.921
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 2,
+   "method": "planes8",
+   "t": 658203,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 2742.512
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 2,
+   "method": "vpack",
+   "t": 7600,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 31.667
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 2,
+   "method": "vertical8",
+   "t": 181007,
+   "ok": true,
+   "plane_ones": 1268,
+   "us": 754.196
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 3,
+   "method": "u8",
+   "t": 424475,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 1768.646
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 3,
+   "method": "and_u8",
+   "t": 435097,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 1812.904
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 3,
+   "method": "planes8",
+   "t": 658715,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 2744.646
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 3,
+   "method": "vpack",
+   "t": 7600,
+   "ok": true,
+   "plane_ones": 0,
+   "us": 31.667
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "image": 3,
+   "method": "vertical8",
+   "t": 205886,
+   "ok": true,
+   "plane_ones": 1526,
+   "us": 857.858
+  }
+ ]
+}

@@ -1,0 +1,38 @@
+{
+ "arch": "min",
+ "seed": 43,
+ "board": "esp32",
+ "weights": "ram",
+ "windows": 1000,
+ "equal_to_pc": 100.0,
+ "median_ms": 0.994,
+ "min_ms": 0.984,
+ "model_kb": 7.3359375,
+ "arena_kb": 10.87109375,
+ "ram": {
+  "arena": 11132,
+  "objects": 368,
+  "input_bytes": 709,
+  "heap": 176,
+  "stack_used": 1900,
+  "model_in_ram": 7512,
+  "total": 21797
+ },
+ "precision": "int8",
+ "provenance": {
+  "date": "2026-12-13",
+  "commit": "b514162b9d6c",
+  "lib_commit": "c64f4303a108",
+  "lib_dirty": false,
+  "platform": [
+   "espressif/esp-nn @ 1.6.0",
+   "espressif/esp-tflite-micro @ 1.4.1",
+   "espressif32 @ 7.1.3",
+   "framework-arduinoespressif32 @ 4.20017.260907+sha.dcc1105b",
+   "framework-espidf @ 4.60100.0",
+   "toolchain-esp32ulp @ 1.23800.240113",
+   "toolchain-riscv32-esp @ 15.2.0+20251204",
+   "toolchain-xtensa-esp-elf @ 15.2.0+20251204"
+  ]
+ }
+}

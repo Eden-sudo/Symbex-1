@@ -192,11 +192,11 @@ elsewhere; `stem3_rows` in `symbex_bool.c`, rows up to 64 wide, the window path 
 "now" is the CDT's network (latency does not depend on the weights; the three seeds agree to 0.01 ms). With it, the
 most accurate network is also faster than the thermometer network on the ESP32 (62.52 vs 63.25 ms, flash) and the M33
 (67.77 vs 74.58); on Hazard3 it is 1.8 ms slower (57.94 vs 56.15) for 5.3 more points (test). The S3 keeps its PIE kernel; the CDT's
-network measured there too (3 seeds × 1,000 images, every image equal to the simulation, `results/symbex/symbex_seeds_s3_swar*_w1_int8stem_pool2*.json`): standard 32.33 ms flash / 32.32 ms RAM, vertical
+network measured there too (3 seeds × 1,000 images, every image equal to the simulation, `results/s3/symbex_seeds_s3_swar*_w1_int8stem_pool2*.json`): standard 32.33 ms flash / 32.32 ms RAM, vertical
 9.70 ± 0.02, compact 7.07 ± 0.02, **prepared 6.02 ± 0.01 ms** (weights in flash; 15 / 44 / 54 / 138 / 217 KB of RAM).
 
 **The vertical engine on the Pico 2 and the classic ESP32** (`docs/en/vertical.md`), same network, 3 seeds × 1,000 images,
-every image equal to the simulation, weights in flash, lut16 (`results/symbex/symbex_seeds_{pico2_*,esp32_lut16}_w1_int8stem_pool2_vertical*.json`), ms (RAM):
+every image equal to the simulation, weights in flash, lut16 (`results/{pico2_*,esp32}/symbex_seeds_{pico2_*,esp32_lut16}_w1_int8stem_pool2_vertical*.json`), ms (RAM):
 
 | Core | standard | vertical | compact | prepared |
 |---|---|---|---|---|
@@ -251,10 +251,27 @@ Profiles: `python ../../../tools/dev/fine_profile.py runs/w1_s44 --board s3` and
 |---|---|
 | `model.py` | the binary ResNet-8 with any channels and blocks per stage, the thermometer, CIFAR-10 |
 | `symbex.toml` | the CDT configuration (method `boolean`, 150 epochs, labels only) |
-| `resnet8_symbex.py` | the CDT per seed and per board; summary in `results/symbex/symbex_seeds_<board>_<popcount>_w1.json` (`..._w1_<variant>.json` with `--variant`) (`--summary`: from runs measured with `tools/chip_test.py`; older summaries in `results/earlier/`) |
+| `resnet8_symbex.py` | the CDT per seed and per board; summary in `results/<board>/symbex_seeds_<board>_<popcount>_w1.json` (`..._w1_<variant>.json` with `--variant`) (`--summary`: from runs measured with `tools/chip_test.py`; older summaries in `results/earlier/`) |
 | `resnet8_tflite.py` | the official MLPerf Tiny INT8 model, on the PC and with TFLite Micro on the boards |
 | `resnet8_train.py` | evaluates a trained model on its own (`--check`) |
 | `resnet8_sizing.py` | the sizing study: variants, predicted latency, Pareto front (`results/sizing/sizing.json`; every variant's quick training in `results/sizing/`) |
+
+## Low-bit integer baselines (INT8, INT4, INT2): the plan, written before running (Dec 13, 2026)
+
+`resnet8_lowbit.py` quantizes the **official MLPerf Tiny FP32 ResNet-8** (the model whose INT8 version TFLite runs)
+with `tools/lowbit`: weights per output channel at 8, 4 and 2 bits, int8 activations, ESP-NN integer arithmetic.
+
+- **Fixed recipe, nothing chosen afterwards:** post-training (max-abs and MSE weight scales, 1,000 calibration
+  images) and quantization-aware training (QAT: Adam lr 1e-3, 15 epochs, cosine, batch 256, seeds 42 / 43 / 44), both
+  recipes (distillation from the FP32 model, and labels only), as in every lowbit study.
+- **Data:** validation = 5,000 of the 50,000 training images (fixed split, seed 42); QAT trains on the other 45,000.
+  MLPerf trained the FP32 model on all 50,000, so the FP32 and post-training validation numbers are optimistic.
+  The 10,000 test images are scored once per final model; no choice is made on them.
+- **Exact:** the C (ESP-NN kernels, TFLite's int8 add) must equal the integer simulation on 100 % of the images, on
+  the PC and on every board; weights in flash on every chip (INT4 / INT2 in RAM are not run: they are unpacked to int8
+  and run as INT8).
+- **What is reported:** validation and test, mean ± standard deviation over the 3 seeds, the weight bytes and the
+  latency; INT4 / INT2 are our library on ESP-NN kernels, not an official toolchain.
 
 ## Future work
 

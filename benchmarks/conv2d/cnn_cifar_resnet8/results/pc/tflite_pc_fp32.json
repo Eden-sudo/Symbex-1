@@ -1,0 +1,7 @@
+{
+ "model": "MLPerf Tiny pretrainedResnet.tflite",
+ "url": "https://github.com/mlcommons/tiny/raw/bceb91c5ad2e2deb295547d81505721d3a87d578/benchmark/training/image_classification/trained_models/pretrainedResnet.tflite",
+ "fp32_accuracy": 87.19,
+ "model_kb": 310.6875,
+ "input": "raw pixels"
+}

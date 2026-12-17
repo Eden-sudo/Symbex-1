@@ -55,14 +55,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from dense_vertical_bench import (EP, RESET, TICKS, VERTICAL_C, c_array, copy_lib, flash,  # noqa: E402
                                   open_port, pack_rows, planes_of, write_project)
+from dense_vertical_u8_bench import EPU, U8_C  # noqa: E402
 
 FIRST = re.compile(r"    symbex_and_input_u8\(x, (\d+), symbex_mlp_w0, (\d+), (\d+), work, raw\);\n"
                    r"    symbex_dense_threshold\(raw, symbex_mlp_t0, out_bits, \3\);\n")
-FIRST_METHODS = {"lib": 1, "pipe": 2, "vert": 3, "pipe2": 4, "vert2": 5}
+FIRST_METHODS = {"lib": 1, "pipe": 2, "vert": 3, "pipe2": 4, "vert2": 5, "vert8": 6}
 FIRST_PARTS = {"lib": ["prepare + sum", "rows", "threshold"], "pipe": ["prepare + sum", "rows", "threshold"],
                "vert": ["nonzero list + sum", "thresholds -> QACC start", "rows + bits"],
                "pipe2": ["sum (PIE)", "thresholds", "rows + bits"],
-               "vert2": ["nonzero list + sum", "QACC start (packed)", "rows + bits"]}
+               "vert2": ["nonzero list + sum", "QACC start (packed)", "rows + bits"],
+               "vert8": ["pack u8 -> 8 planes", "8 plane counts + shifted adds", "threshold"]}
 LAYER = re.compile(r"    symbex_and_raw\(in_bits, (\d+), symbex_mlp_w(\d+), (\d+), (\d+), symbex_mlp_cw\2, raw\);\n"
                    r"    symbex_dense_threshold\(raw, symbex_mlp_t\2, out_bits, \4\);\n")
 
@@ -105,9 +107,8 @@ SYMBEX_FAST_CODE static void pipe_rows(const uint8_t* work, const uint32_t* w, i
 #endif
 static void first_layer(const uint8_t* x, uint32_t* out_bits) {
     FIRST_MARK(0);
-    int32_t total = 0;
-    for (int i = 0; i < FIRST_N; i++) total += x[i];
     symbex_u8_prepare(x, FIRST_N, first_work, FIRST_STRIDE);
+    const int32_t total = symbex_u8_total(x, FIRST_N, first_work, FIRST_STRIDE);   /* the library's (PIE on the S3) */
     FIRST_MARK(1);
 #if FIRST_METHOD == 2 && defined(VERT_PIE)
     pipe_rows(first_work, symbex_mlp_w0, FIRST_STRIDE, FIRST_M, first_raw);
@@ -412,8 +413,21 @@ static void first_layer(const uint8_t* x, uint32_t* out_bits) {
 #endif
     FIRST_MARK(3);
 }
+#elif FIRST_METHOD == 6
+/* H4 (LOGBOOK_first_layer.md, dense_vertical_u8_bench.py): 128 neurons per register, the 8 input planes counted
+   vertically, the counts added shifted into EPU planes, one 3-operand add for the threshold. Portable C (+ the
+   conv engine's PIE counting on the S3). */
+#define U8_MARK(k) FIRST_MARK(k)
+#define VERT_MAX_GROUPS FIRST_GROUPS
+@U8_C@
+static void first_layer(const uint8_t* x, uint32_t* out_bits) {
+    FIRST_MARK(0);
+    dense_vertical_u8(x, FIRST_N, FIRST_GROUPS, (const vplane_t*)first_wt, (const vplane_t*)first_ev, out_bits);
+    FIRST_MARK(3);
+}
 #endif
 '''
+FIRST_C = FIRST_C.replace("@U8_C@", U8_C)
 
 FIRMWARE = r"""
 #include <stdio.h>
@@ -577,6 +591,26 @@ def first_files(text, first):
            f"#define FIRST_STRIDE {stride}\n#define FIRST_M {n_out}\n")
     if first in ("lib", "pipe"):
         return cfg, n_out, 0, 0, 4 * n_out + 32 * stride        # first_raw + first_work
+    if first == "vert8":
+        bias, lim = 1 << (EPU - 1), 255 * n_in + 1
+        if n_in % 8 or lim >= bias:
+            sys.exit(f"[X] vert8 needs inputs in multiples of 8 and 255 * inputs + 1 below 2^19 ({n_in})")
+        groups = (n_out + 127) // 128
+        w = header_array(text, "symbex_mlp_w0").reshape(n_out, stride).astype(np.uint64)
+        b = ((w[:, :, None] >> np.arange(32, dtype=np.uint64)) & 1).reshape(n_out, stride * 32)[:, :n_in].astype(np.int64)
+        lanes = np.zeros((groups * 128, n_in + 1), np.int64)
+        lanes[:n_out, :n_in] = b
+        wt = np.concatenate([planes_of(lanes[g * 128:(g + 1) * 128]) for g in range(groups)])
+        e = np.full(groups * 128, lim, np.int64)                        # padding lanes: never 1
+        e[:n_out] = np.clip(header_array(text, "symbex_mlp_t0"), -lim, lim)   # same bits
+        v = bias - e
+        ep = np.stack([(v >> i) & 1 for i in range(EPU)])
+        ev = np.concatenate([planes_of(ep[:, g * 128:(g + 1) * 128].T) for g in range(groups)])
+        cfg += f"#define FIRST_GROUPS {groups}\n"
+        for name, arr in (("first_wt", wt), ("first_ev", ev)):
+            cfg += c_array("uint32_t", name, arr, False, 8).replace("static uint32_t", "static SYMBEX_ROM uint32_t", 1)
+        ram = 4 * 8 * (n_in // 32 + 1) + 16 * (groups * EPU + 16 + EPU)          # xpl, acc, c8, scu
+        return cfg, n_out, 4 * (wt.size + ev.size), 4 * n_out * (stride + 1), ram   # w0 and t0 no longer read
     if n_out % 32 or n_in % 16 or n_in < 32 or 255 * n_in + 1 >= 2 ** 19:
         sys.exit(f"[X] {first} needs inputs in multiples of 16 (32+), neurons of 32 and 255 * inputs + 1 below 2^19 "
                  f"({n_in}, {n_out})")
@@ -653,14 +687,17 @@ def vertical_files(run, n_img, min_neurons, weights, per_layer=False, first=None
     first_cfg, first_m, first_add, first_drop, first_ram = first_files(text, first)
     if first is not None:
         vbody = FIRST.sub("    first_layer(x, out_bits);\n", vbody)
-    if not layers:
+    if not layers and first is None:
         sys.exit(f"[X] no binary layer with {min_neurons}+ neurons in {run}")
+    max_in = max([l["n_in"] for l in layers] + ([int(FIRST.search(text).group(1))] if first == "vert8" else []) + [8])
+    if first == "vert8" and 4 * ((first_m + 127) // 128) > words:
+        sys.exit("[X] vert8: the first layer's output buffer is smaller than its groups of 128 neurons")
     model_std = rom_bytes(text)
     model_vert = (model_std - rom_bytes(text, set(replaced)) + 4 * sum(arr.size for _, arr in data)
                   + first_add - first_drop)
     buffers = int(re.search(r"#define SYMBEX_MLP_BYTES_BUFFERS (\d+)", text).group(1))
     memory = dict(model_bytes_standard=model_std, model_bytes_vertical=model_vert, buffers_bytes_standard=buffers,
-                  buffers_bytes_vertical=buffers + vertical_kernel_ram(max(l["n_in"] for l in layers)) + first_ram,
+                  buffers_bytes_vertical=buffers + vertical_kernel_ram(max_in) + first_ram,
                   note="model = the SYMBEX_ROM arrays (flash, or RAM with --weights ram); buffers = static RAM: "
                        "symbex_mlp_infer's (SYMBEX_MLP_BYTES_BUFFERS) + the vertical kernel's, counted from the code")
     n_inputs = int(re.search(r"#define SYMBEX_MLP_N_INPUTS (\d+)", text).group(1))
@@ -676,7 +713,7 @@ def vertical_files(run, n_img, min_neurons, weights, per_layer=False, first=None
         open(os.path.join(src, "model_symbex.h"), "w").write(text)
         open(os.path.join(src, "first_cfg.h"), "w").write(first_cfg)
         open(os.path.join(src, "vert_sizes.h"), "w").write(
-            f"#pragma once\n#define VERT_MAX_IN {max(l['n_in'] for l in layers)}\n#define N_IMG {n_img}\n"
+            f"#pragma once\n#define VERT_MAX_IN {max_in}\n#define N_IMG {n_img}\n"
             f"#define WHERE \"{where}\"\n#define N_STEPS {n_steps}\n")
         with open(os.path.join(src, "vert_model.h"), "w") as f:
             f.write("#pragma once\n")
@@ -708,7 +745,10 @@ def parse_steps(lines, r):
     return r
 
 
-def host(write, layers, per_layer=False):
+HOST_SIMD = {"none": ["-O2"], "128": ["-O3", "-march=x86-64-v2"], "256": ["-O3", "-march=x86-64-v3"]}
+
+
+def host(write, layers, per_layer=False, simd="none"):
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "src")
         os.makedirs(src)
@@ -718,7 +758,7 @@ def host(write, layers, per_layer=False):
         write(src)
         open(os.path.join(src, "main.c"), "w").write(FIRMWARE)
         exe = os.path.join(d, "bench")
-        subprocess.run(["gcc", "-O2", "-DSYMBEX_HOST"] + (["-DPER_LAYER"] if per_layer else []) + ["-I", src, "-I", os.path.join(src, "include"), "-o", exe,
+        subprocess.run(["gcc"] + HOST_SIMD[simd] + ["-DSYMBEX_HOST"] + (["-DPER_LAYER"] if per_layer else []) + ["-I", src, "-I", os.path.join(src, "include"), "-o", exe,
                         os.path.join(src, "main.c")] + [os.path.join(src, n) for n in files], check=True)
         out = subprocess.run([exe], check=True, capture_output=True, text=True).stdout
     r = parse(next(l for l in out.splitlines() if l.startswith("M:")))
@@ -758,23 +798,32 @@ def main():
     ap.add_argument("--weights", choices=["flash", "ram"], default="flash", help="ram: -DSYMBEX_ROM= (every layer)")
     ap.add_argument("--no-upload", action="store_true", help="the firmware is already on the board")
     ap.add_argument("--host", action="store_true", help="build and run on this PC (portable C): the exactness check")
+    ap.add_argument("--host-simd", choices=sorted(HOST_SIMD), default="none",
+                    help="with --host: none = gcc -O2 (as before); 128 = -O3 -march=x86-64-v2 (SSE4.2, 128-bit "
+                         "vectors); 256 = -O3 -march=x86-64-v3 (AVX2, 256-bit): the compiler vectorizes the portable C")
     ap.add_argument("--per-layer", action="store_true",
                     help="time every layer (both engines) at the header's SYMBEX_MARK points; results file _layers")
     ap.add_argument("--first", choices=sorted(FIRST_METHODS),
                     help="the second function's uint8 first layer: lib (the library's, in parts), pipe (idea 1), "
                          "vert (idea 2); results file _first<method>")
+    ap.add_argument("--tag", default="",
+                    help="suffix added to the results file (and the firmware folder), e.g. after a library change: "
+                         "the earlier files are never overwritten")
     a = ap.parse_args()
     write, layers, where, memory = vertical_files(a.run, a.images, a.min_neurons, a.weights, a.per_layer, a.first)
     print("[*] vertical layers: " + ", ".join(f"{l['layer']} ({l['n_in']} -> {l['n_out']})" for l in layers))
     print(f"[*] model bytes standard {memory['model_bytes_standard']}, vertical {memory['model_bytes_vertical']}; "
           f"static RAM standard {memory['buffers_bytes_standard']}, vertical {memory['buffers_bytes_vertical']}")
     if a.host:
-        r = host(write, layers, a.per_layer)
+        r = host(write, layers, a.per_layer, a.host_simd)
         unit, per_us = "ns", 1000.0
     else:
         tag = (f"{os.path.basename(os.path.normpath(a.run))}_{a.board}" + ("_wram" if a.weights == "ram" else "")
-               + ("_layers" if a.per_layer else "") + (f"_first{a.first}" if a.first else ""))
+               + ("_layers" if a.per_layer else "") + (f"_first{a.first}" if a.first else "")
+               + (f"_{a.tag}" if a.tag else ""))
         project = os.path.join(HERE, "runs", f"mlp_vertical_chip_{tag}")
+        if os.path.exists(os.path.join(HERE, "results", f"mlp_vertical_chip_{tag}.json")):
+            sys.exit(f"[X] results/mlp_vertical_chip_{tag}.json exists: give another --tag (never overwritten)")
         if not a.no_upload:
             write_project(project, a.port, a.board, a.weights, FIRMWARE, write, "mlp_vertical_chip",
                           " ".join(f for f in ("-DSYMBEX_ROM=" if a.weights == "ram" else "",
@@ -788,8 +837,9 @@ def main():
     print(f"  equal to the simulation: standard {r['equal_sim_standard']}/{n}, vertical {r['equal_sim_vertical']}/{n}; "
           f"accuracy (vertical) {100 * r['correct_vertical'] / n:.1f} %")
     print(f"  median per image: standard {r['median_standard'] / per_us:.1f} us, vertical {r['median_vertical'] / per_us:.1f} us "
-          f"({r['median_standard'] / r['median_vertical']:.2f}x); inputs of the vertical layers that were 1: "
-          f"{100 * r['ones_share'] / sum(l['n_in'] for l in layers) * len(layers):.1f} % (mean)")
+          f"({r['median_standard'] / r['median_vertical']:.2f}x)"
+          + (f"; inputs of the vertical layers that were 1: "
+             f"{100 * r['ones_share'] / sum(l['n_in'] for l in layers) * len(layers):.1f} % (mean)" if layers else ""))
     for eng in ("standard", "vertical"):
         if f"steps_{eng}" in r:
             st = r[f"steps_{eng}"]
@@ -810,6 +860,8 @@ def main():
     prov = provenance(cpu_mhz=BOARD_MHZ.get(a.board), platform=platformio_packages(project))
     os.makedirs(os.path.join(HERE, "results"), exist_ok=True)
     path = os.path.join(HERE, "results", f"mlp_vertical_chip_{tag}.json")
+    if os.path.exists(path):
+        sys.exit(f"[X] {path} exists: give another --tag (results are never overwritten)")
     with open(path, "w") as f:
         json.dump(dict(run=os.path.basename(os.path.normpath(a.run)), board=a.board, weights=a.weights, unit=unit,
                        vertical_layers=layers, first_layer=a.first, **r, memory=memory,

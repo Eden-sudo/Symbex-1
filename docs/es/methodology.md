@@ -94,6 +94,10 @@ Cada benchmark marca esta lista. Una casilla vacía se escribe en el README del 
 - [ ] Reloj de fábrica (240 MHz en los dos ESP32, 150 MHz en el Pico 2), un núcleo, la mediana de 1000 inferencias.
 - [ ] **Pesos en flash primero** (como se despliega un modelo normalmente), después pesos en RAM. Todos los métodos
       comparados tienen sus pesos en el mismo lugar.
+- [ ] **La memoria de trabajo en la SRAM interna del chip** (activaciones, búferes), nunca en la PSRAM externa, para
+      todos los métodos (ver [Primero la SRAM interna](#primero-la-sram-interna)).
+- [ ] **La RAM junto a la velocidad:** un motor o modo más rápido se reporta con la RAM que cuesta, y una aceleración
+      comprada con RAM se muestra como un intercambio (ms y KB lado a lado), nunca solo como velocidad.
 - [ ] **Exacto**: la placa da la misma salida que la simulación entera en el 100 % de las entradas verificadas (las de
       validación), entrada por entrada, para SYMBEX y para las referencias enteras.
 
@@ -110,6 +114,25 @@ Cada benchmark marca esta lista. Una casilla vacía se escribe en el README del 
       sentido.
 - [ ] Placa completa en el puerto USB (chip, regulador, puente USB). En el ESP32-S3 se usa el puerto USB-A del
       medidor (su puerto USB-C marca un 20 % más).
+
+## Primero la SRAM interna
+
+Cada chip medido tiene una SRAM interna pequeña junto al procesador: unos 300 KB útiles para datos en el ESP32 y el
+ESP32-S3, 520 KB en total en el Pico 2. Algunos módulos ESP32-S3 (N16R8, el que se usa aquí) llevan además PSRAM externa (8 MB)
+dentro de la misma cápsula metálica, pero es un chip aparte en un bus, leído a través de una caché. Los benchmarks
+dejan la memoria de trabajo (activaciones y búferes del motor) en la SRAM interna, por cuatro razones:
+
+| Razón | Detalle |
+|---|---|
+| Todos los chips la tienen | Las placas ESP32 clásicas, el Pico 2 y muchos módulos ESP32-S3 (N8, N16) no tienen PSRAM |
+| Es rápida | Las lecturas de PSRAM midieron 40-60 MB/s en el ESP32-S3 (tiny_llm); la SRAM interna va al ritmo del procesador |
+| La comparación queda igual | TensorFlow Lite Micro y ESP-DL también corren desde la SRAM interna en nuestras medidas |
+| Así se despliegan los modelos pequeños | Un modelo que cabe dentro del chip no paga la PSRAM, y su placa no la necesita |
+
+Por eso "no cabe" en una tabla de resultados quiere decir "no cabe en la SRAM interna". Un modelo puede correr igual
+con sus búferes en PSRAM; sería más lento (una estimación: no se midió con ninguna red aquí) y queda como trabajo
+futuro. Los modelos grandes que no caben dentro (el modelo de lenguaje de 15.7 M en `benchmarks/experiments/tiny_llm`)
+usan PSRAM y lo dicen.
 
 ## Primero predecir, después medir
 

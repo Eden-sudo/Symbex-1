@@ -1,0 +1,42 @@
+{
+ "board": "pico2_riscv",
+ "hal": "generic: NATIVE popcount, 32-bit words, rp2350 first layer: 8 bit planes + counts",
+ "popcount": "lut16",
+ "weights": "flash",
+ "first_layer": "mask",
+ "n": 1000,
+ "equal_simulation": 100.0,
+ "accuracy": 67.7,
+ "median_ms": 0.954,
+ "min_ms": 0.937,
+ "layers": [
+  {
+   "step": "conv 3->4 k7 L151 (uint8 input, int8 weights) -> 2 acts",
+   "median_ms": 0.441
+  },
+  {
+   "step": "conv 4->4 k7 L145 -> 2 acts + max pool 4",
+   "median_ms": 0.396
+  },
+  {
+   "step": "conv 4->4 k7 L34 -> 2 acts + max pool 4",
+   "median_ms": 0.098
+  },
+  {
+   "step": "classifier",
+   "median_ms": 0.017
+  }
+ ],
+ "ram": {
+  "buffers": 620,
+  "input_bytes": 453,
+  "popcount_table": 0,
+  "stack_used": 1028,
+  "weights_in_ram": 0,
+  "code_in_ram": 0,
+  "total": 2101
+ },
+ "model_flash": 780,
+ "code": "flash",
+ "flash_config": "default"
+}

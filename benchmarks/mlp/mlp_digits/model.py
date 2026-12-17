@@ -12,7 +12,8 @@ other 1149. The FP32 model is trained on the training images only.
 
     prepare_data()      ../../data/digits/x.npy (1797, 1, 8, 8) uint8, y.npy, val.npy (True = validation image),
                         test.npy (True = test image)
-    get_fp32()          models/digits_mlp.pth, trained here (and saved in models/) if it does not exist
+    get_fp32(hidden)    models/digits_mlp.pth (hidden 128, the original) or models/digits_mlp_<hidden>.pth (256: the
+                        ladder's FP32 model, DigitsMLP256), trained here (and saved in models/) if it does not exist
     validation_u8()     the 360 test images as raw uint8 (360 x 64) + labels: the images the CDT exports and the
                         board runs (the CDT validates on val.npy and reports test.npy once)
     calibration_u8(n)   n training images (fixed seed) as raw uint8, for an INT8 calibration
@@ -35,16 +36,25 @@ VAL_FRACTION = 0.2                                   # of the images left after 
 
 
 class DigitsMLP(nn.Module):
-    def __init__(self):
+    """64 -> hidden -> 10; the default (128) is the original model"""
+    def __init__(self, hidden=128):
         super().__init__()
         self.net = nn.Sequential(
             nn.Flatten(),
-            nn.Linear(64, 128, bias=False), nn.BatchNorm1d(128), nn.ReLU(),
-            nn.Linear(128, 10),
+            nn.Linear(64, hidden, bias=False), nn.BatchNorm1d(hidden), nn.ReLU(),
+            nn.Linear(hidden, 10),
         )
 
     def forward(self, x):
         return self.net(x)
+
+
+class DigitsMLP256(DigitsMLP):
+    """64 -> 256 -> 10: the shape of the SYMBEX benchmark network (x2), as an FP32 model, so every precision of the
+    ladder (FP32, INT8, INT4, INT2, binary) starts from the same file (symbex_h256.toml: the CDT builds classes with
+    no arguments)"""
+    def __init__(self):
+        super().__init__(256)
 
 
 def prepare_threshold_data(threshold):
@@ -97,8 +107,8 @@ def _tensors():
     return x, y, val, test
 
 
-def train_fp32(path, epochs=EPOCHS):
-    """Trains DigitsMLP in FP32 on the training images only and saves its state_dict to `path`. Returns the
+def train_fp32(path, epochs=EPOCHS, hidden=128):
+    """Trains DigitsMLP(hidden) in FP32 on the training images only and saves its state_dict to `path`. Returns the
     (validation, test) accuracy (%) of the last epoch, the model it saves (the test set is evaluated once, at the end)."""
     from torch.utils.data import DataLoader, TensorDataset
     torch.manual_seed(SEED)
@@ -108,7 +118,7 @@ def train_fp32(path, epochs=EPOCHS):
     keep = torch.from_numpy(~val & ~test)
     val, test = torch.from_numpy(val), torch.from_numpy(test)
     trl = DataLoader(TensorDataset(xt[keep], yt[keep]), batch_size=64, shuffle=True)
-    model = DigitsMLP()
+    model = DigitsMLP(hidden)
     opt = torch.optim.Adam(model.parameters(), lr=1e-3)
     acc = 0.0
     for ep in range(epochs):
@@ -129,15 +139,22 @@ def train_fp32(path, epochs=EPOCHS):
     return acc, acc_test
 
 
-def get_fp32():
-    """Path of the original FP32 model; trains it (seconds) and saves it in models/ if missing."""
+def fp32_path(hidden=128):
+    """models/digits_mlp.pth for the original (128 hidden neurons), models/digits_mlp_<hidden>.pth otherwise"""
+    return FP32_PATH if hidden == 128 else os.path.join(MODELS_DIR, f"digits_mlp_{hidden}.pth")
+
+
+def get_fp32(hidden=128):
+    """Path of the FP32 model 64-hidden-10 (no argument: the original); trains it (seconds) and saves it in models/ if
+    missing."""
     prepare_data()
     os.makedirs(MODELS_DIR, exist_ok=True)
-    if not os.path.exists(FP32_PATH):
-        print(f"[*] {FP32_PATH} not found: training the original FP32 model ({EPOCHS} epochs, seed {SEED})")
-        acc_val, acc_test = train_fp32(FP32_PATH)
-        print(f"[*] saved {FP32_PATH} (FP32 validation {acc_val:.2f}%, test {acc_test:.2f}%)")
-    return FP32_PATH
+    path = fp32_path(hidden)
+    if not os.path.exists(path):
+        print(f"[*] {path} not found: training the FP32 model 64-{hidden}-10 ({EPOCHS} epochs, seed {SEED})")
+        acc_val, acc_test = train_fp32(path, hidden=hidden)
+        print(f"[*] saved {path} (FP32 validation {acc_val:.2f}%, test {acc_test:.2f}%)")
+    return path
 
 
 def validation_u8(n=None):

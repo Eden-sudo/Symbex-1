@@ -1,0 +1,17 @@
+{
+ "accuracy": 99.16666666666667,
+ "acuerdo_fp32": 100.0,
+ "tflite_bytes": 28144,
+ "input_scale": 0.003921568859368563,
+ "input_zero_point": -128,
+ "n": 360,
+ "shape": "64-256-10",
+ "precision": "int8",
+ "provenance": {
+  "date": "2026-12-12",
+  "commit": "2241b214cc1b",
+  "lib_commit": "ce41f1873871",
+  "lib_dirty": false,
+  "fp32_sha256": "7bf057f3f14309f8d90dec15f1ab73f2aca871ae93bb300f392c679b335e816a"
+ }
+}

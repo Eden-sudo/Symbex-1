@@ -1,0 +1,58 @@
+{
+ "board": "esp32",
+ "hal": "generic: SWAR fallback in software",
+ "popcount": "swar",
+ "weights": "flash",
+ "first_layer": "mask",
+ "engine": "standard",
+ "n": 1000,
+ "equal_simulation": 100.0,
+ "accuracy": 68.5,
+ "median_ms": 0.556,
+ "min_ms": 0.548,
+ "layers": [
+  {
+   "step": "conv 3->4 k7 L151 (uint8 input)",
+   "median_ms": 0.25
+  },
+  {
+   "step": "conv 4->4 k7 L145 + OR pool 4",
+   "median_ms": 0.218
+  },
+  {
+   "step": "conv 4->4 k7 L34 + OR pool 4",
+   "median_ms": 0.046
+  },
+  {
+   "step": "classifier",
+   "median_ms": 0.046
+  }
+ ],
+ "ram": {
+  "buffers": 2356,
+  "input_bytes": 453,
+  "popcount_table": 0,
+  "stack_used": 544,
+  "weights_in_ram": 0,
+  "code_in_ram": 0,
+  "total": 3353
+ },
+ "model_flash": 748,
+ "code": "flash",
+ "flash_config": "default",
+ "provenance": {
+  "date": "2026-12-13",
+  "commit": "c64f4303a108",
+  "lib_commit": "c64f4303a108",
+  "lib_dirty": false,
+  "cpu_mhz": 240,
+  "platform": [
+   "espressif32 @ 7.1.3",
+   "framework-arduinoespressif32 @ 4.20017.260907+sha.dcc1105b",
+   "framework-espidf @ 4.60100.0",
+   "toolchain-esp32ulp @ 1.23800.240113",
+   "toolchain-riscv32-esp @ 15.2.0+20251204",
+   "toolchain-xtensa-esp-elf @ 15.2.0+20251204"
+  ]
+ }
+}

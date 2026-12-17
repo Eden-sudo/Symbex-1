@@ -1,0 +1,137 @@
+{
+ "board": "s3",
+ "library": "work tree",
+ "code": "flash",
+ "weights": "flash",
+ "reps": "best of 7",
+ "rows": [
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits1",
+   "cycles": 46803,
+   "us": 195.012,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows1",
+   "cycles": 39737,
+   "us": 165.571,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits2",
+   "cycles": 57875,
+   "us": 241.146,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows2",
+   "cycles": 50233,
+   "us": 209.304,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits4",
+   "cycles": 78369,
+   "us": 326.538,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows4",
+   "cycles": 69689,
+   "us": 290.371,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "pbits8",
+   "cycles": 119357,
+   "us": 497.321,
+   "equal_reference": true
+  },
+  {
+   "n_in": 64,
+   "n_out": 256,
+   "method": "rows8",
+   "cycles": 108601,
+   "us": 452.504,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits1",
+   "cycles": 173445,
+   "us": 722.688,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows1",
+   "cycles": 143545,
+   "us": 598.104,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits2",
+   "cycles": 235844,
+   "us": 982.683,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows2",
+   "cycles": 198841,
+   "us": 828.504,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits4",
+   "cycles": 352408,
+   "us": 1468.367,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows4",
+   "cycles": 302777,
+   "us": 1261.571,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "pbits8",
+   "cycles": 585573,
+   "us": 2439.887,
+   "equal_reference": true
+  },
+  {
+   "n_in": 784,
+   "n_out": 128,
+   "method": "rows8",
+   "cycles": 510649,
+   "us": 2127.704,
+   "equal_reference": true
+  }
+ ]
+}

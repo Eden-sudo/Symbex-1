@@ -1,0 +1,516 @@
+{
+ "what": "Vertical engine RAM fix 2 (xq by groups of tiles), library perf/vertical-xq (uncommitted at measurement time, on top of 086aa3a). 1,000 images per run, median ms. Rule in LOGBOOK_first_layer.md (Dec 15).",
+ "date": "2026-12-15",
+ "seeds": [
+  42,
+  43,
+  44
+ ],
+ "not_fit": {
+  "fomo_esp32_flash_lowram_T4": "DRAM overflowed by 520 bytes, 3 seeds (build failed)"
+ },
+ "cases": {
+  "resnet8_s3_flash_T0": {
+   "board": "s3",
+   "median_ms": [
+    9.9455,
+    9.9155,
+    9.916
+   ],
+   "mean_ms": 9.926,
+   "sd_ms": 0.017,
+   "equal_simulation": [
+    100.0,
+    100.0,
+    100.0
+   ],
+   "ram": {
+    "buffers": 47376,
+    "input_bytes": 3072,
+    "popcount_table": 0,
+    "stack_used": 3492,
+    "weights_in_ram": 0,
+    "code_in_ram": 0,
+    "total": 53940
+   },
+   "layers_s42": [
+    [
+     "int8 stem 3->16 32x32",
+     0.815
+    ],
+    [
+     "block 0: conv 16->16 32x32 | OR",
+     1.329
+    ],
+    [
+     "block 1: conv 16->16 32x32 | OR",
+     1.123
+    ],
+    [
+     "block 2: conv 16->32 32x32 s2 + OR pool + 1x1 | OR",
+     1.179
+    ],
+    [
+     "block 3: conv 32->32 16x16 | OR",
+     1.185
+    ],
+    [
+     "block 4: conv 32->64 16x16 s2 + OR pool + 1x1 | OR",
+     1.773
+    ],
+    [
+     "block 5: conv 64->64 8x8 | OR",
+     2.1605
+    ],
+    [
+     "pooled int8 classifier 2x2",
+     0.385
+    ]
+   ]
+  },
+  "resnet8_s3_flash_lowram_T4": {
+   "board": "s3",
+   "median_ms": [
+    10.472,
+    10.443,
+    10.462
+   ],
+   "mean_ms": 10.459,
+   "sd_ms": 0.015,
+   "equal_simulation": [
+    100.0,
+    100.0,
+    100.0
+   ],
+   "ram": {
+    "buffers": 40336,
+    "input_bytes": 3072,
+    "popcount_table": 0,
+    "stack_used": 3492,
+    "weights_in_ram": 0,
+    "code_in_ram": 0,
+    "total": 46900
+   },
+   "layers_s42": [
+    [
+     "int8 stem 3->16 32x32",
+     0.815
+    ],
+    [
+     "block 0: conv 16->16 32x32 | OR",
+     1.591
+    ],
+    [
+     "block 1: conv 16->16 32x32 | OR",
+     1.385
+    ],
+    [
+     "block 2: conv 16->32 32x32 s2 + OR pool + 1x1 | OR",
+     1.179
+    ],
+    [
+     "block 3: conv 32->32 16x16 | OR",
+     1.185
+    ],
+    [
+     "block 4: conv 32->64 16x16 s2 + OR pool + 1x1 | OR",
+     1.773
+    ],
+    [
+     "block 5: conv 64->64 8x8 | OR",
+     2.16
+    ],
+    [
+     "pooled int8 classifier 2x2",
+     0.385
+    ]
+   ]
+  },
+  "resnet8_s3_flash_coderam_fix1_library": {
+   "board": "s3",
+   "median_ms": [
+    9.534,
+    9.504,
+    9.505
+   ],
+   "mean_ms": 9.514,
+   "sd_ms": 0.017,
+   "equal_simulation": [
+    100.0,
+    100.0,
+    100.0
+   ],
+   "ram": {
+    "buffers": 47376,
+    "input_bytes": 3072,
+    "popcount_table": 0,
+    "stack_used": 3492,
+    "weights_in_ram": 0,
+    "code_in_ram": 17287,
+    "total": 71227
+   },
+   "layers_s42": [
+    [
+     "int8 stem 3->16 32x32",
+     0.723
+    ],
+    [
+     "block 0: conv 16->16 32x32 | OR",
+     1.097
+    ],
+    [
+     "block 1: conv 16->16 32x32 | OR",
+     1.113
+    ],
+    [
+     "block 2: conv 16->32 32x32 s2 + OR pool + 1x1 | OR",
+     1.151
+    ],
+    [
+     "block 3: conv 32->32 16x16 | OR",
+     1.176
+    ],
+    [
+     "block 4: conv 32->64 16x16 s2 + OR pool + 1x1 | OR",
+     1.778
+    ],
+    [
+     "block 5: conv 64->64 8x8 | OR",
+     2.164
+    ],
+    [
+     "pooled int8 classifier 2x2",
+     0.327
+    ]
+   ]
+  },
+  "resnet8_s3_flash_coderam_fix2_library": {
+   "board": "s3",
+   "median_ms": [
+    9.56,
+    9.531,
+    9.531
+   ],
+   "mean_ms": 9.541,
+   "sd_ms": 0.017,
+   "equal_simulation": [
+    100.0,
+    100.0,
+    100.0
+   ],
+   "ram": {
+    "buffers": 47376,
+    "input_bytes": 3072,
+    "popcount_table": 0,
+    "stack_used": 3492,
+    "weights_in_ram": 0,
+    "code_in_ram": 17387,
+    "total": 71327
+   },
+   "layers_s42": [
+    [
+     "int8 stem 3->16 32x32",
+     0.723
+    ],
+    [
+     "block 0: conv 16->16 32x32 | OR",
+     1.105
+    ],
+    [
+     "block 1: conv 16->16 32x32 | OR",
+     1.123
+    ],
+    [
+     "block 2: conv 16->32 32x32 s2 + OR pool + 1x1 | OR",
+     1.154
+    ],
+    [
+     "block 3: conv 32->32 16x16 | OR",
+     1.185
+    ],
+    [
+     "block 4: conv 32->64 16x16 s2 + OR pool + 1x1 | OR",
+     1.776
+    ],
+    [
+     "block 5: conv 64->64 8x8 | OR",
+     2.162
+    ],
+    [
+     "pooled int8 classifier 2x2",
+     0.327
+    ]
+   ]
+  },
+  "fomo_s3_flash_T0": {
+   "board": "s3",
+   "median_ms": [
+    49.339,
+    49.45,
+    49.272
+   ],
+   "mean_ms": 49.354,
+   "sd_ms": 0.09,
+   "equal_simulation": [
+    100.0,
+    100.0,
+    100.0
+   ],
+   "ram": {
+    "buffers": 181936,
+    "input_bytes": 27648,
+    "popcount_table": 0,
+    "stack_used": 1428,
+    "weights_in_ram": 0,
+    "code_in_ram": 0,
+    "total": 211012
+   },
+   "layers_s42": [
+    [
+     "thermometer (8 levels) + stem 24->32 96x96",
+     14.911
+    ],
+    [
+     "block 0: conv 32->32 48x48 | OR",
+     8.107
+    ],
+    [
+     "block 1: conv 32->32 48x48 s2 + OR pool + 1x1 | OR",
+     6.418
+    ],
+    [
+     "block 2: conv 32->32 24x24 | OR",
+     2.803
+    ],
+    [
+     "block 3: conv 32->128 24x24 s2 + OR pool + 1x1 | OR",
+     5.783
+    ],
+    [
+     "block 4: conv 128->128 12x12 | OR",
+     10.933
+    ],
+    [
+     "per-cell head",
+     0.39
+    ]
+   ]
+  },
+  "fomo_s3_flash_lowram_T4_runs_as_T7": {
+   "board": "s3",
+   "median_ms": [
+    51.985,
+    51.978,
+    51.759
+   ],
+   "mean_ms": 51.907,
+   "sd_ms": 0.129,
+   "equal_simulation": [
+    100.0,
+    100.0,
+    100.0
+   ],
+   "ram": {
+    "buffers": 139856,
+    "input_bytes": 27648,
+    "popcount_table": 0,
+    "stack_used": 1428,
+    "weights_in_ram": 0,
+    "code_in_ram": 0,
+    "total": 168932
+   },
+   "layers_s42": [
+    [
+     "thermometer (8 levels) + stem 24->32 96x96",
+     15.806
+    ],
+    [
+     "block 0: conv 32->32 48x48 | OR",
+     9.854
+    ],
+    [
+     "block 1: conv 32->32 48x48 s2 + OR pool + 1x1 | OR",
+     6.418
+    ],
+    [
+     "block 2: conv 32->32 24x24 | OR",
+     2.803
+    ],
+    [
+     "block 3: conv 32->128 24x24 s2 + OR pool + 1x1 | OR",
+     5.783
+    ],
+    [
+     "block 4: conv 128->128 12x12 | OR",
+     10.933
+    ],
+    [
+     "per-cell head",
+     0.39
+    ]
+   ]
+  },
+  "fomo_s3_weights_ram_lowram_T4_runs_as_T7": {
+   "board": "s3",
+   "median_ms": [
+    50.938,
+    50.9275,
+    50.707
+   ],
+   "mean_ms": 50.858,
+   "sd_ms": 0.13,
+   "equal_simulation": [
+    100.0,
+    100.0,
+    100.0
+   ],
+   "ram": {
+    "buffers": 139856,
+    "input_bytes": 27648,
+    "popcount_table": 0,
+    "stack_used": 1428,
+    "weights_in_ram": 42232,
+    "code_in_ram": 0,
+    "total": 211164
+   },
+   "layers_s42": [
+    [
+     "thermometer (8 levels) + stem 24->32 96x96",
+     15.756
+    ],
+    [
+     "block 0: conv 32->32 48x48 | OR",
+     9.794
+    ],
+    [
+     "block 1: conv 32->32 48x48 s2 + OR pool + 1x1 | OR",
+     6.336
+    ],
+    [
+     "block 2: conv 32->32 24x24 | OR",
+     2.743
+    ],
+    [
+     "block 3: conv 32->128 24x24 s2 + OR pool + 1x1 | OR",
+     5.474
+    ],
+    [
+     "block 4: conv 128->128 12x12 | OR",
+     10.458
+    ],
+    [
+     "per-cell head",
+     0.375
+    ]
+   ]
+  },
+  "fomo_s3_flash_T1_hand_sized_header": {
+   "board": "s3",
+   "median_ms": [
+    83.259,
+    82.349,
+    81.75
+   ],
+   "mean_ms": 82.453,
+   "sd_ms": 0.76,
+   "equal_simulation": [
+    100.0,
+    100.0,
+    100.0
+   ],
+   "ram": {
+    "buffers": 121296,
+    "input_bytes": 27648,
+    "popcount_table": 0,
+    "stack_used": 1428,
+    "weights_in_ram": 0,
+    "code_in_ram": 0,
+    "total": 150372
+   },
+   "layers_s42": [
+    [
+     "thermometer (8 levels) + stem 24->32 96x96",
+     22.524
+    ],
+    [
+     "block 0: conv 32->32 48x48 | OR",
+     22.962
+    ],
+    [
+     "block 1: conv 32->32 48x48 s2 + OR pool + 1x1 | OR",
+     8.966
+    ],
+    [
+     "block 2: conv 32->32 24x24 | OR",
+     5.872
+    ],
+    [
+     "block 3: conv 32->128 24x24 s2 + OR pool + 1x1 | OR",
+     7.6
+    ],
+    [
+     "block 4: conv 128->128 12x12 | OR",
+     14.948
+    ],
+    [
+     "per-cell head",
+     0.39
+    ]
+   ]
+  },
+  "fomo_esp32_flash_T1_hand_sized_header": {
+   "board": "esp32",
+   "median_ms": [
+    262.3035,
+    262.5415,
+    260.726
+   ],
+   "mean_ms": 261.857,
+   "sd_ms": 0.987,
+   "equal_simulation": [
+    100.0,
+    100.0,
+    100.0
+   ],
+   "ram": {
+    "buffers": 121296,
+    "input_bytes": 27648,
+    "popcount_table": 65540,
+    "stack_used": 1216,
+    "weights_in_ram": 0,
+    "code_in_ram": 0,
+    "total": 215700
+   },
+   "layers_s42": [
+    [
+     "thermometer (8 levels) + stem 24->32 96x96",
+     55.351
+    ],
+    [
+     "block 0: conv 32->32 48x48 | OR",
+     61.0795
+    ],
+    [
+     "block 1: conv 32->32 48x48 s2 + OR pool + 1x1 | OR",
+     23.58
+    ],
+    [
+     "block 2: conv 32->32 24x24 | OR",
+     16.943
+    ],
+    [
+     "block 3: conv 32->128 24x24 s2 + OR pool + 1x1 | OR",
+     29.2655
+    ],
+    [
+     "block 4: conv 128->128 12x12 | OR",
+     75.471
+    ],
+    [
+     "per-cell head",
+     0.625
+    ]
+   ]
+  }
+ }
+}

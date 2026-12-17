@@ -32,8 +32,51 @@
   #define U8_PLANES 1
 #endif
 
-void symbex_u8_prepare(const uint8_t* x, int n_inputs, uint8_t* workspace, int n_words) {
 #if defined(U8_PLANES)
+/* 8 inputs -> their 8 bit planes (byte q of the result = bit q of the 8 inputs, input j at bit j): the 8 x 8 bit
+   transpose of Hacker's Delight (sec. 7-3) on two 32-bit words. lo = inputs 0-3, hi = inputs 4-7 as little-endian
+   words; out[q] = plane q. About 30 operations per 8 inputs; the multiply loop below cost ~61 cycles per input on
+   Hazard3 (321 us of the 2250 of Fashion's 784 -> 128 layer, Dec 10, 2026). */
+static inline void transpose8(uint32_t lo, uint32_t hi, uint8_t out[8]) {
+    uint32_t x = hi, y = lo, t;
+    t = (x ^ (x >> 7)) & 0x00AA00AAu;  x = x ^ t ^ (t << 7);
+    t = (y ^ (y >> 7)) & 0x00AA00AAu;  y = y ^ t ^ (t << 7);
+    t = (x ^ (x >> 14)) & 0x0000CCCCu; x = x ^ t ^ (t << 14);
+    t = (y ^ (y >> 14)) & 0x0000CCCCu; y = y ^ t ^ (t << 14);
+    t = (x & 0xF0F0F0F0u) | ((y >> 4) & 0x0F0F0F0Fu);
+    y = ((x << 4) & 0xF0F0F0F0u) | (y & 0x0F0F0F0Fu);
+    x = t;
+    out[0] = (uint8_t)y; out[1] = (uint8_t)(y >> 8); out[2] = (uint8_t)(y >> 16); out[3] = (uint8_t)(y >> 24);
+    out[4] = (uint8_t)x; out[5] = (uint8_t)(x >> 8); out[6] = (uint8_t)(x >> 16); out[7] = (uint8_t)(x >> 24);
+}
+
+static inline uint32_t le32(const uint8_t* p) {                 /* any alignment */
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+#endif
+
+void symbex_u8_prepare(const uint8_t* x, int n_inputs, uint8_t* workspace, int n_words) {
+#if defined(U8_PLANES) && !defined(SYMBEX_RP2350_U8_PLANES_SLOW)
+    /* the same planes as the loop below (word 8p + q = plane q of inputs 32p..32p+31), 8 inputs at a time */
+    uint32_t* planes = (uint32_t*)workspace;
+    for (int p = 0; p < n_words; p++) {
+        uint32_t pl[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+        for (int k = 0; k < 4; k++) {                    /* byte k of every plane word = inputs 32p + 8k .. + 7 */
+            const int i = p * 32 + k * 8;
+            if (i >= n_inputs) break;
+            uint8_t b[8];
+            if (i + 8 <= n_inputs) {
+                transpose8(le32(x + i), le32(x + i + 4), b);
+            } else {                                     /* the last partial group: zero padded */
+                uint8_t tail[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+                for (int j = 0; j < n_inputs - i; j++) tail[j] = x[i + j];
+                transpose8(le32(tail), le32(tail + 4), b);
+            }
+            for (int q = 0; q < 8; q++) pl[q] |= (uint32_t)b[q] << (8 * k);
+        }
+        for (int q = 0; q < 8; q++) planes[p * 8 + q] = pl[q];
+    }
+#elif defined(U8_PLANES)
     /* 8 planes of n_words words = n_words * 32 bytes, the size every HAL's workspace has */
     uint32_t* planes = (uint32_t*)workspace;
     for (int p = 0; p < n_words; p++) {

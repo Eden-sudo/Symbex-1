@@ -1,0 +1,13 @@
+{
+ "arch": "s",
+ "seed": 44,
+ "board": "pico2_arm",
+ "weights": "flash",
+ "windows": 300,
+ "equal_to_pc": 100.0,
+ "median_ms": 70.3015,
+ "min_ms": 70.212,
+ "model_kb": 23.15625,
+ "arena_kb": 24.046875,
+ "precision": "fp32"
+}
