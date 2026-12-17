@@ -279,7 +279,7 @@ max, ECG s / m / l) and both first layers (1-bit or int8).
 |---|---|---|---|---|
 | ResNet-8 (2D) | **5.36×** (prepared) | **1.29×** (compact) | **1.15×** (prepared) | 0.92× (prepared) |
 | MLP (dense) | **1.77×** | **1.23×** | **1.34×** | **1.28×** |
-| HAR (1D) | **1.16-2.16×** | 0.92-1.19× | 0.92-1.11× | 0.61-0.85× |
+| HAR (1D) | **1.16-2.13×** | 0.92-1.19× | 0.92-1.11× | 0.61-0.85× |
 | ECG (1D) | **1.92-2.55×** | 0.92-1.06× | 0.84-0.94× | 0.46-0.75× |
 
 - **The ESP32-S3** (128-bit PIE registers, no popcount): the vertical engine wins on every network.
@@ -291,7 +291,8 @@ max, ECG s / m / l) and both first layers (1-bit or int8).
   standard on 1D nets. In RAM the dense gain off the S3 is only 3-6 %.
 - Data: ResNet-8 above and in [Results](results.md); MLP
   `benchmarks/experiments/chip_kernels/results/dense_vertical_whole_fashion/`; HAR / ECG off the S3
-  `benchmarks/experiments/chip_kernels/results/vertical1d_off_s3/` (252 runs, `summary.txt`).
+  `benchmarks/experiments/chip_kernels/results/vertical1d_off_s3/` (252 runs, `summary.txt`); HAR / ECG on the S3
+  `benchmarks/conv1d/*/results/s3/` (`chip_s3_swar_flash_mask_v1d.json` vs `..._vertical_v1d.json`).
 
 ## Cost
 

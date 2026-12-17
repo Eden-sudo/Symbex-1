@@ -271,7 +271,7 @@ max, ECG s / m / l) y las dos primeras capas (1 bit o int8).
 |---|---|---|---|---|
 | ResNet-8 (2D) | **5.36×** (prepared) | **1.29×** (compact) | **1.15×** (prepared) | 0.92× (prepared) |
 | MLP (densa) | **1.77×** | **1.23×** | **1.34×** | **1.28×** |
-| HAR (1D) | **1.16-2.16×** | 0.92-1.19× | 0.92-1.11× | 0.61-0.85× |
+| HAR (1D) | **1.16-2.13×** | 0.92-1.19× | 0.92-1.11× | 0.61-0.85× |
 | ECG (1D) | **1.92-2.55×** | 0.92-1.06× | 0.84-0.94× | 0.46-0.75× |
 
 - **El ESP32-S3** (registros PIE de 128 bits, sin popcount): el motor vertical gana en todas las redes.
@@ -283,7 +283,8 @@ max, ECG s / m / l) y las dos primeras capas (1 bit o int8).
   Hazard3, estándar en redes 1D. En RAM la mejora densa fuera del S3 es solo del 3-6 %.
 - Datos: ResNet-8 arriba y en [Resultados](results.md); MLP
   `benchmarks/experiments/chip_kernels/results/dense_vertical_whole_fashion/`; HAR / ECG fuera del S3
-  `benchmarks/experiments/chip_kernels/results/vertical1d_off_s3/` (252 ejecuciones, `summary.txt`).
+  `benchmarks/experiments/chip_kernels/results/vertical1d_off_s3/` (252 ejecuciones, `summary.txt`); HAR / ECG en el S3
+  `benchmarks/conv1d/*/results/s3/` (`chip_s3_swar_flash_mask_v1d.json` frente a `..._vertical_v1d.json`).
 
 ## Coste
 
