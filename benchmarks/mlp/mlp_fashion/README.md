@@ -4,7 +4,7 @@
 faster than the official INT8 model of the same network (TensorFlow Lite Micro, 11.45 ms), with 24 KB of flash
 instead of 187 KB.** That is the vertical engine, built for the S3; the standard engine runs it in 0.28 ms (41x) with
 4.7 KB of RAM. With the weights in RAM SYMBEX is also the fastest on the S3: 0.15 ms, 2.5x faster than TFLite (0.375
-ms) and 1.6x faster than Espressif's own kernels, ESP-DL (0.251 ms) and ESP-NN called directly (0.255 ms), which
+ms) and 1.6-1.7x faster than Espressif's own kernels, ESP-DL (0.251 ms) and ESP-NN called directly (0.255 ms), which
 need about 5x more RAM. It classifies Fashion-MNIST at 87.5 %; INT8 QAT of the same network, at 90.0 %. Every result
 on the chip is identical, image by image, to the integer simulation of its method. Section 0 has every precision, FP32
 to binary, on four chips (December 9, 2026; SYMBEX measured again on December 11-12 with the faster uint8 first layer
@@ -37,10 +37,10 @@ and the model itself in the RAM column).
 | Precision | Tool | Validation | Test |
 |---|---|---|---|
 | FP32 | PyTorch (one model: the starting point) | 88.75 | 88.92 |
-| INT8 QAT | Brevitas (`tools/lowbit`) | 90.17 +- 0.20 | 89.97 +- 0.04 |
-| INT4 QAT | Brevitas | 90.18 +- 0.27 | 89.84 +- 0.08 |
-| INT2 QAT | Brevitas | 89.31 +- 0.24 | 88.77 +- 0.23 |
-| Binary, SYMBEX | the CDT | 87.91 +- 0.38 | 87.51 +- 0.18 |
+| INT8 QAT | Brevitas (`tools/lowbit`) | 90.17 ± 0.20 | 89.97 ± 0.04 |
+| INT4 QAT | Brevitas | 90.18 ± 0.27 | 89.84 ± 0.08 |
+| INT2 QAT | Brevitas | 89.31 ± 0.24 | 88.77 ± 0.23 |
+| Binary, SYMBEX | the CDT | 87.91 ± 0.38 | 87.51 ± 0.18 |
 
 INT8 TFLite (the official converter, post-training, no seeds): 88.60 % on the 1,000 validation images the chips run
 (FP32 TFLite: 88.50 % on the same images). Post-training quantization without retraining (test): INT8 88.83, INT4
@@ -94,6 +94,23 @@ in loose until December 9, 2026; it is now pinned (1.6.0) and every ESP result r
 TFLite's RAM is its arena (+ the model copy in the RAM column). The ESP-NN rows are seed 42 (latency depends on the
 shape, not on the weights). On the classic ESP32 neither INT8 model fits in RAM (TFLite: no 191 KB block for the
 copy; ESP-NN: DRAM overflowed by 14 KB).
+
+**The QAT model on TFLite Micro** (December 16, 2026). The INT8 accuracy above comes from the quantization-aware
+trained model (QAT, Brevitas, `tools/lowbit`), the TFLite latency from the converter's post-training model (PTQ) of
+the same shape. To take both from one model, `tools/lowbit/export_tflite.py` writes the QAT model as a `.tflite` with
+its own integers (weights, biases, zero points, multipliers: all equal, checked), and `fashion_tflite.py --model ...
+--normalize 0.2860 0.3530 --sim <QAT .npy>` runs it. 3 seeds (42, 43, 44), 1,000 images, every run on the chip equal
+to the QAT integer simulation class by class (`results/*/tflite_*_int8_qat_h128_512_s*.json`); ms, mean ± sd:
+
+| Chip | QAT model, flash | QAT model, RAM | PTQ model, flash / RAM |
+|---|---|---|---|
+| ESP32-S3 | 11.432 ± 0.000 | 0.327 ± 0.000 | 11.453 / 0.375 (measured again Dec 16: same) |
+| ESP32 | 31.101 ± 0.000 | does not fit | 31.095 / does not fit |
+| Pico 2, Cortex-M33 | 31.357 ± 0.002 | 2.895 ± 0.001 | 31.347 / 2.897 |
+
+Same time everywhere except the S3 in RAM, where the QAT model is 13 % faster. Its input zero point is 0 instead of
+-128 (a likely cause, not measured). On the PC the interpreter's x86 kernels round a few near-ties differently
+(99.3-99.65 % equal int8 outputs, 100 % equal classes on 2,000 images); the chips do not.
 
 **ESP-DL, Espressif's own framework** (`fashion_espdl.py`, December 10, 2026). The same FP32 model, quantized after
 training by esp-ppq 1.3.16 (Espressif's quantizer, default setting, nothing tuned, calibrated on 1,000 training
@@ -154,10 +171,10 @@ on the M33, the native instruction on Hazard3. Every run 100 % equal to the simu
 
 | Chip | Flash | RAM | Model | RAM (flash / RAM) | Dec 9 (flash / RAM) |
 |---|---|---|---|---|---|
-| ESP32-S3 | **0.279 +- 0.001** | **0.273 +- 0.000** | 27.3 KB | 4.7 / 32.0 KB | 0.418 / 0.411 (1.50x faster now) |
-| ESP32 | 3.413 +- 0.000 | 2.110 +- 0.001 | 27.3 KB | 4.4 / 31.7 KB | 3.404 / 2.107 (same) |
-| Pico 2, Cortex-M33 | 4.562 +- 0.001 | 1.521 +- 0.001 | 27.3 KB | 68.7 / 96.0 KB | 4.560 / 1.527 (same) |
-| Pico 2, Hazard3 | **4.318 +- 0.002** | **1.315 +- 0.000** | 27.3 KB | 4.8 / 32.1 KB | 4.410 / 1.400 (1.02x / 1.06x) |
+| ESP32-S3 | **0.279 ± 0.001** | **0.273 ± 0.000** | 27.3 KB | 4.7 / 32.0 KB | 0.418 / 0.411 (1.50x faster now) |
+| ESP32 | 3.413 ± 0.000 | 2.110 ± 0.001 | 27.3 KB | 4.4 / 31.7 KB | 3.404 / 2.107 (same) |
+| Pico 2, Cortex-M33 | 4.562 ± 0.001 | 1.521 ± 0.001 | 27.3 KB | 68.7 / 96.0 KB | 4.560 / 1.527 (same) |
+| Pico 2, Hazard3 | **4.318 ± 0.002** | **1.315 ± 0.000** | 27.3 KB | 4.8 / 32.1 KB | 4.410 / 1.400 (1.02x / 1.06x) |
 
 Files: `results/sizing/final_2026-12-12/` (the Dec 9 files stay in `results/sizing/`).
 
@@ -214,7 +231,7 @@ Every run equal to its PC reference 100 %. µs per image, mean.
 | Layer | TFLite INT8, RAM | TFLite INT8, flash | SYMBEX standard | SYMBEX vertical | SYMBEX vertical + `pipe2` first layer |
 |---|---|---|---|---|---|
 | 784 -> 128 (uint8 input) | **118.8** | 6614 | 268.9 | 269.0 | 126.0 |
-| 128 -> 512 (binary input) | 233.5 | 4471 | 130.7 | **13.6** | **13.6** |
+| 128 -> 512 (binary input) | 233.5 | 4471 | 130.6 | **13.6** | **13.6** |
 | 512 -> 10 | 10.6 | 350 | 10.3 | 10.3 | 10.2 |
 | Whole network | 375 ¹ | 11 453 | 409.6 | 292.7 | **149.7** |
 
@@ -250,7 +267,7 @@ runs as INT8, and ESP-DL is measured in RAM only on the S3.)
   ESP-DL, Espressif's own framework: 74x on the S3, 11x on the ESP32.
 - **Weights in RAM: SYMBEX is the fastest on every chip.** Against TFLite INT8: S3 2.5x, M33 2.1x, Hazard3 8.4x; on
   the classic ESP32 it is the fastest that fits (4.2x faster than INT2; INT8 does not fit, INT4 in RAM not run, it
-  would run as INT8). On the S3 it is also 1.6x faster than ESP-DL and ESP-NN called directly (0.153 vs 0.251 /
+  would run as INT8). On the S3 it is also 1.6-1.7x faster than ESP-DL and ESP-NN called directly (0.153 vs 0.251 /
   0.255 ms), with about 5x less RAM (about 35 KB vs 173 / 178 KB). Until the faster uint8 first layer (December 11),
   those two were 1.17x faster than SYMBEX here (0.251 vs 0.293 ms).
 - **Accuracy is the cost:** binary is 2.5 points below INT8 QAT on test (87.51 vs 89.97 %), 1.3 below INT2.
@@ -265,7 +282,7 @@ method. Every choice is made on validation; the 10,000 test images are measured 
 
 **FP32 model** (`model.py`): 784 -> 256 -> 128 -> 10, hidden layers Linear -> BatchNorm1d -> ReLU, 30 epochs of Adam
 (lr 1e-3, seed 42), trained on the 54,000 training images only. Validation 89.00 %, **test 88.51 %**. Every method
-starts from this same file (`models/fashion_mlp.pth`, sha256 `d74f32d30cbf661e...`, see *How to reproduce*).
+starts from this same file (`models/fashion_mlp.pth`, sha256 `d74f32d30cbf661e...`, see *Reproduce*).
 
 **Methods** (all 15 epochs, seeds 42, 43 and 44, each with two recipes: distillation from the FP32 model, and labels
 only):
@@ -293,14 +310,14 @@ export of each model.
 
 | Model | Weights KB | Test, distillation | Test, labels only | int 2000 (labels only) |
 |---|---|---|---|---|
-| SYMBEX 1 bit x1 (784-256-128-10) | 28.7 | 85.69 +- 0.38 | 87.64 +- 0.36 | 88.00 |
-| SYMBEX 1 bit x1.5 (784-384-192-10) | 46.0 | 86.77 +- 0.45 | 88.26 +- 0.13 | 88.88 |
-| SYMBEX 1 bit x2 (784-512-256-10) | 65.3 | 87.02 +- 0.28 | 88.31 +- 0.20 | 89.10 |
-| ternary x1 | 57.3 | 86.13 +- 1.46 | 87.93 +- 0.27 | 88.72 |
-| ternary x1.5 | 92.0 | 86.80 +- 0.28 | 88.37 +- 0.12 | 88.93 |
-| INT2 QAT x1 | 57.3 | 88.59 +- 0.04 | 89.26 +- 0.10 | 90.25 |
-| INT4 QAT x1 | 114.6 | 88.70 +- 0.11 | 89.95 +- 0.08 | 91.07 |
-| INT8 QAT x1 | 229.2 | 88.58 +- 0.02 | 90.04 +- 0.02 | 91.18 |
+| SYMBEX 1 bit x1 (784-256-128-10) | 28.7 | 85.69 ± 0.38 | 87.64 ± 0.36 | 88.00 |
+| SYMBEX 1 bit x1.5 (784-384-192-10) | 46.0 | 86.77 ± 0.45 | 88.26 ± 0.13 | 88.88 |
+| SYMBEX 1 bit x2 (784-512-256-10) | 65.3 | 87.02 ± 0.28 | 88.31 ± 0.20 | 89.10 |
+| ternary x1 | 57.3 | 86.13 ± 1.46 | 87.93 ± 0.27 | 88.72 |
+| ternary x1.5 | 92.0 | 86.80 ± 0.28 | 88.37 ± 0.12 | 88.93 |
+| INT2 QAT x1 | 57.3 | 88.59 ± 0.04 | 89.26 ± 0.10 | 90.25 |
+| INT4 QAT x1 | 114.6 | 88.70 ± 0.11 | 89.95 ± 0.08 | 91.07 |
+| INT8 QAT x1 | 229.2 | 88.58 ± 0.02 | 90.04 ± 0.02 | 91.18 |
 | INT8 TFLite x1 | 229.2 | -- | -- | 89.70 |
 
 - **Per byte, the low-bit integers are more accurate.** INT2 QAT (57.3 KB) is 1 point above SYMBEX x2 (65.3 KB) with
@@ -319,10 +336,10 @@ sd over 3 seeds:
 
 | Weights | Labels only, int8 act. | Labels only, binary act. | Distillation, int8 act. | Distillation, binary act. |
 |---|---|---|---|---|
-| 8 bits | 89.86 +- 0.04 | 88.35 +- 0.15 | 88.61 +- 0.06 | 87.78 +- 0.25 |
-| 4 bits | 89.81 +- 0.12 | 88.48 +- 0.15 | 88.64 +- 0.19 | 87.79 +- 0.16 |
-| 2 bits | 89.22 +- 0.13 | 87.20 +- 0.25 | 88.19 +- 0.29 | 86.72 +- 0.09 |
-| 1 bit | 89.30 +- 0.12 | **87.77 +- 0.41** (SYMBEX) | 88.45 +- 0.10 | 86.93 +- 0.39 |
+| 8 bits | 89.86 ± 0.04 | 88.35 ± 0.15 | 88.61 ± 0.06 | 87.78 ± 0.25 |
+| 4 bits | 89.81 ± 0.12 | 88.48 ± 0.15 | 88.64 ± 0.19 | 87.79 ± 0.16 |
+| 2 bits | 89.22 ± 0.13 | 87.20 ± 0.25 | 88.19 ± 0.29 | 86.72 ± 0.09 |
+| 1 bit | 89.30 ± 0.12 | **87.77 ± 0.41** (SYMBEX) | 88.45 ± 0.10 | 86.93 ± 0.39 |
 
 - **The binary activations cost the accuracy, not the binary weights:** with int8 activations, 1-bit weights lose
   0.56 points against 8-bit weights (labels only); with 8-bit weights, binary activations lose 1.51.
@@ -333,6 +350,10 @@ sd over 3 seeds:
 
 ## 2. Speed on the ESP32-S3
 
+**Measured in October 2026 with esp-nn 1.4.1** (TFLite INT8 and the ESP-NN rows): with esp-nn 1.6.0 (pinned since
+December 9) TFLite is much faster (784-128-512 in RAM 0.888 -> 0.375 ms), so the TFLite ratios below and the claim that
+SYMBEX x1 is the fastest in RAM are out of date; the current comparison is section 0.
+
 `earlier/lowbit_chip.py`. Accuracy: the distillation recipe of the table above (the network and its speed are the same with
 either recipe). RAM: model buffers, input, stack (and the weights, when they are in RAM), measured on the chip.
 SYMBEX runs in the counting mode `swar` (`--popcount swar`): the AND layers count with PIE and need no lookup table;
@@ -342,10 +363,10 @@ the 64 KB table of the default `lut16` mode gives the same speed here (measured,
 
 | Model | Test acc | Latency | vs. INT8 TFLite | Flash | RAM |
 |---|---|---|---|---|---|
-| **SYMBEX 1 bit x1** | 85.69 | **1.237 ms** | **12.8x** | **34.3 KB** | **3.7 KB** |
-| SYMBEX 1 bit x1.5 | 86.77 | 3.854 ms | 4.12x | 54.5 KB | 4.2 KB |
+| **SYMBEX 1 bit x1** | 85.69 | **1.253 ms** | **12.7x** | **34.3 KB** | **3.7 KB** |
+| SYMBEX 1 bit x1.5 | 86.77 | 3.852 ms | 4.12x | 54.5 KB | 4.2 KB |
 | SYMBEX 1 bit x2 | 87.02 | 5.389 ms | 2.95x | 76.5 KB | 4.7 KB |
-| ternary x1 | 86.13 | 14.589 ms | 1.09x | 59.9 KB | 66.5 KB (with a 64 KB count table) |
+| ternary x1 | 86.13 | 14.589 ms | 1.09x | 59.9 KB | 66.6 KB (with a 64 KB count table) |
 | ternary x1.5 | 86.80 | 22.400 ms | 0.71x | 95.8 KB | 67.1 KB (with a 64 KB count table) |
 | INT8 QAT x1, ESP-NN | 88.61 | 15.601 ms | 1.02x | 233.9 KB | 3.1 KB |
 | INT4 QAT x1, ESP-NN | 88.65 | 10.306 ms | 1.54x | 119.2 KB | 11.1 KB |
@@ -358,10 +379,10 @@ the 64 KB table of the default `lut16` mode gives the same speed here (measured,
 
 | Model | Latency | vs. INT8 TFLite | RAM |
 |---|---|---|---|
-| **SYMBEX 1 bit x1** | **0.525 ms** | **1.67x** | **38.0 KB** |
-| SYMBEX 1 bit x1.5 | 0.773 ms | 1.13x | 58.6 KB |
-| SYMBEX 1 bit x2 | 1.034 ms | 0.85x | 81.1 KB |
-| ternary x1 | 11.936 ms | 0.07x | 126.4 KB (with a 64 KB count table) |
+| **SYMBEX 1 bit x1** | **0.526 ms** | **1.67x** | **38.0 KB** |
+| SYMBEX 1 bit x1.5 | 0.775 ms | 1.13x | 58.6 KB |
+| SYMBEX 1 bit x2 | 1.037 ms | 0.84x | 81.1 KB |
+| ternary x1 | 11.936 ms | 0.07x | 126.6 KB (with a 64 KB count table) |
 | ternary x1.5 | 18.172 ms | 0.05x | 163.0 KB (with a 64 KB count table) |
 | INT8 QAT x1, ESP-NN | 0.556 ms | 1.58x | 242.6 KB |
 | INT4 QAT x1, ESP-NN (unpacked to int8 at the first call) | 0.556 ms | 1.58x | 240.3 KB |
@@ -400,7 +421,7 @@ RAM (same as before).
 | INT4 QAT x1, ESP-NN | 119.2 KB | 34.610 ms | 11.1 KB | does not start (same) |
 | INT8 QAT x1, ESP-NN | 233.9 KB | 41.377 ms | 3.1 KB | does not fit (DRAM overflowed by 74 KB) |
 | INT8 TFLite x1 | 242.2 KB | 41.966 ms | 4.8 KB (arena) | does not fit |
-| **SYMBEX 784-128-512** (sized for binary) | 27.3 KB | **3.404 ms** | 4.4 KB | **2.105 ms** (31.6 KB) |
+| **SYMBEX 784-128-512** (sized for binary) | 27.3 KB | **3.404 ms** | 4.4 KB | **2.107 ms** (31.6 KB) |
 | INT8 TFLite 784-128-512 (same shape) | 187 KB | 31.108 ms | 6.7 KB (arena) | not measured |
 
 - In flash, SYMBEX x1 is 4.6x faster than the fastest integer model (INT2) and 6.4x faster than TFLite INT8; the
@@ -431,8 +452,12 @@ run. The Hazard3 RISC-V cores count bits with their native instruction; the Cort
   Hazard3 (TFLite Micro has no optimized kernels for it). 1000 validation images, the chip's class equals the PC
   interpreter's on 100 %. SYMBEX is 6.9x faster with the weights in flash and 1.9x in RAM on the M33, where CMSIS-NN
   helps most (2.89 ms against 9.61 ms with the reference kernels). INT8 is more accurate on the same 1000 images: 88.6 % against
-  87.2 +- 0.5 % (SYMBEX seeds 42, 43, 44: 87.5, 87.4, 86.6 %).
+  87.2 ± 0.5 % (SYMBEX seeds 42, 43, 44: 87.5, 87.4, 86.6 %).
 - The three SYMBEX seeds give the same latency to 0.003 ms.
+- **Dates:** these Pico 2 SYMBEX rows were measured in November with the models before the threshold fix (section 3b);
+  their files carry no date. The December 9 reproduction gives 4.410 / 4.560 / 1.400 / 1.527 ms
+  (`sizing/reproduce_2026-12-09/`), and the current models score 88.47 ± 0.46 % on the same 1000 images (88.1, 88.3,
+  89.0; `sizing/final_2026-12-12/`), a tie with INT8's 88.6 %.
 
 ### How the ESP32-S3 computes a binary layer
 
@@ -459,10 +484,10 @@ S3 (seed-42 export, 1,000 test images, 100 % equal to the simulation).
 
 | Shape | Weights KB | Val, labels only | Test, labels only | Test, distillation | ms flash | ms RAM |
 |---|---|---|---|---|---|---|
-| **784-128-512-10** | **20.9** | 87.88 +- 0.31 | **87.47 +- 0.09** | 86.99 +- 0.09 | **0.420** | **0.414** |
-| 784-256-512-10 | 41.1 | 88.60 +- 0.33 | 88.20 +- 0.29 | 88.15 +- 0.23 | 3.529 | 0.673 |
-| 784-384-512-10 | 61.4 | 88.69 +- 0.44 | 88.72 +- 0.09 | 88.20 +- 0.14 | 5.104 | 0.933 |
-| 784-512-256-10 (the x2 model) | 65.3 | 88.71 +- 0.17 | 88.67 +- 0.13 | 87.16 +- 0.70 | 5.373 | 1.037 |
+| **784-128-512-10** | **20.9** | 87.88 ± 0.31 | **87.47 ± 0.09** | 86.99 ± 0.09 | **0.420** | **0.414** |
+| 784-256-512-10 | 41.1 | 88.60 ± 0.33 | 88.20 ± 0.29 | 88.15 ± 0.23 | 3.529 | 0.673 |
+| 784-384-512-10 | 61.4 | 88.69 ± 0.44 | 88.72 ± 0.09 | 88.20 ± 0.14 | 5.104 | 0.933 |
+| 784-512-256-10 (the x2 model) | 65.3 | 88.71 ± 0.17 | 88.67 ± 0.13 | 87.16 ± 0.70 | 5.373 | 1.037 |
 
 - **784-128-512-10 is 13x faster than the x2 model with the weights in flash, for 1.2 points.** It needs 27.3 KB of
   flash and 4.6 KB of RAM (counting mode `swar`, no lookup table).
@@ -472,9 +497,9 @@ seeds 42-44; on the chip, the official TFLite Micro model, 100 % equal to the PC
 
 | 784-128-512-10 | Test, labels only | Test, distillation | Flash | ms flash | ms RAM | RAM |
 |---|---|---|---|---|---|---|
-| INT8 QAT | 89.81 +- 0.11 | 89.06 +- 0.02 | -- | -- | -- | -- |
-| INT8 TFLite Micro | -- (89.60 on the first 2,000) | -- | 187.0 KB | 11.671 | 0.887 | 6.7 KB (arena) |
-| **SYMBEX 1 bit** | 87.47 +- 0.09 | 86.99 +- 0.09 | **27.3 KB** | **0.420 (27.8x)** | **0.413 (2.15x)** | **4.6 KB** |
+| INT8 QAT | 89.81 ± 0.11 | 89.06 ± 0.02 | -- | -- | -- | -- |
+| INT8 TFLite Micro | -- (89.60 on the first 2,000) | -- | 187.0 KB | 11.672 | 0.888 | 6.7 KB (arena) |
+| **SYMBEX 1 bit** | 87.47 ± 0.09 | 86.99 ± 0.09 | **27.3 KB** | **0.420 (27.8x)** | **0.414 (2.15x)** | **4.6 KB** |
 
 The binary network costs 2.3 points against INT8 of the same shape, and is 28x faster with the weights in flash,
 2.1x in RAM, with 6.8x less flash. **Measured again on December 9, 2026 (section 0):** TFLite INT8 now runs in 11.453 ms
@@ -499,7 +524,7 @@ section 7: they can be removed with the logits 100 % equal). The fix calibrates 
 
 **Rule (written before training).** Same shape, same FP32 model (sha256 86a2c405...), same recipe (15 epochs, seeds
 42-44, both labels only and distillation); only the threshold start changes. Metric: validation accuracy of the last
-epoch (the "Val" column above: labels only 87.88 +- 0.31, distillation 87.28 +- 0.21). The fix **gains** if its mean
+epoch (the "Val" column above: labels only 87.88 ± 0.31, distillation 87.28 ± 0.21). The fix **gains** if its mean
 beats the old one by more than the larger sd; otherwise it is a correct fix with no accuracy gain. The test set is not
 scored again here. Also counted: the share of constant (dead) units after training.
 
@@ -508,8 +533,8 @@ results/sizing/init_thresholds.json; every export exact 100 %, C vs integer simu
 
 | 784-128-512-10 | Val, labels only | Val, distillation | Constant units, 2nd layer |
 |---|---|---|---|
-| Thresholds in one pass (before) | 87.88 +- 0.31 | 87.28 +- 0.22 | 60-63 % |
-| **One layer at a time** | 87.91 +- 0.38 | **87.77 +- 0.25** | **7.7-9.2 %** |
+| Thresholds in one pass (before) | 87.88 ± 0.31 | 87.28 ± 0.22 | 60-63 % |
+| **One layer at a time** | 87.91 ± 0.38 | **87.77 ± 0.25** | **7.7-9.2 %** |
 
 - **The fix works:** dead units fall from ~61 % to ~8 %.
 - **Labels only: no gain** (+0.03, within the spread). The live ~200 units were already enough for this task.
@@ -517,7 +542,7 @@ results/sizing/init_thresholds.json; every export exact 100 %, C vs integer simu
   losing 0.6 points to it.
 - The first layer keeps its 4-8 % constant units: it reads pixels, so the bug never touched it.
 - Test scored again on December 9, 2026, as a reproduction check on master `4953550` (same recipe, 3 seeds):
-  labels only 87.51 +- 0.18 (before 87.47 +- 0.09: the same), distillation 86.99 +- 0.09 (before 86.83 +- 0.14, with
+  labels only 87.51 ± 0.18 (before 87.47 ± 0.09: the same), distillation 86.99 ± 0.09 (before 86.83 ± 0.14, with
   the old start). The distillation test in the tables above is the new one. Files: `results/sizing/reproduce_2026-12-09/`.
 
 
@@ -528,8 +553,8 @@ left their second layer partly dead too (the CDT runs `init_thresholds` for both
 
 **Rule (written before training).** Same FP32 model (sha256 d74f32d3...), same recipe as section 1 (15 epochs, seeds
 42-44, both distillation and labels only), only the threshold start changes. Metric: validation accuracy of the last
-epoch (old runs, distillation / labels only: x1 86.36 +- 0.11 / 87.88 +- 0.38, x1.5 87.23 +- 0.18 / 88.17 +- 0.24, x2
-87.78 +- 0.30 / 88.61 +- 0.30, ternary x1 86.86 +- 1.41 / 88.55 +- 0.19, ternary x1.5 87.20 +- 0.09 / 88.81 +- 0.15).
+epoch (old runs, distillation / labels only: x1 86.36 ± 0.11 / 87.88 ± 0.38, x1.5 87.23 ± 0.18 / 88.17 ± 0.24, x2
+87.78 ± 0.30 / 88.61 ± 0.30, ternary x1 86.86 ± 1.41 / 88.55 ± 0.19, ternary x1.5 87.20 ± 0.09 / 88.81 ± 0.15).
 A row **gains** if its new mean beats the old one by more than the larger sd. The test set is not scored again (the
 CDT's test numbers of the new runs are not read); section 1's table keeps the old test numbers.
 
@@ -537,11 +562,11 @@ CDT's test numbers of the new runs are not read); section 1's table keeps the ol
 
 | Model | Val, distillation: before -> fixed | Val, labels only: before -> fixed |
 |---|---|---|
-| SYMBEX 1 bit x1 | 86.36 +- 0.11 -> **87.46 +- 0.34** (+1.11) | 87.88 +- 0.38 -> 88.08 +- 0.23 (+0.20) |
-| SYMBEX 1 bit x1.5 | 87.23 +- 0.18 -> **87.84 +- 0.21** (+0.61) | 88.17 +- 0.24 -> **88.79 +- 0.24** (+0.63) |
-| SYMBEX 1 bit x2 | 87.78 +- 0.30 -> **88.17 +- 0.23** (+0.39) | 88.61 +- 0.30 -> **89.00 +- 0.19** (+0.39) |
-| ternary x1 | 86.86 +- 1.41 -> 88.13 +- 0.32 (+1.28) | 88.55 +- 0.19 -> 88.58 +- 0.40 (+0.03) |
-| ternary x1.5 | 87.20 +- 0.09 -> **88.44 +- 0.23** (+1.24) | 88.81 +- 0.15 -> 88.88 +- 0.04 (+0.07) |
+| SYMBEX 1 bit x1 | 86.36 ± 0.11 -> **87.46 ± 0.34** (+1.11) | 87.88 ± 0.38 -> 88.08 ± 0.23 (+0.20) |
+| SYMBEX 1 bit x1.5 | 87.23 ± 0.18 -> **87.84 ± 0.21** (+0.61) | 88.17 ± 0.24 -> **88.79 ± 0.24** (+0.63) |
+| SYMBEX 1 bit x2 | 87.78 ± 0.30 -> **88.17 ± 0.23** (+0.39) | 88.61 ± 0.30 -> **89.00 ± 0.19** (+0.39) |
+| ternary x1 | 86.86 ± 1.41 -> 88.13 ± 0.32 (+1.28) | 88.55 ± 0.19 -> 88.58 ± 0.40 (+0.03) |
+| ternary x1.5 | 87.20 ± 0.09 -> **88.44 ± 0.23** (+1.24) | 88.81 ± 0.15 -> 88.88 ± 0.04 (+0.07) |
 
 - **Distillation gains 0.4-1.3 points on every row** (4 / 5 pass the rule; ternary x1 gains +1.28 but its old sd is
   1.41). The old start hurt distillation most, as in section 3b.
@@ -553,11 +578,11 @@ CDT's test numbers of the new runs are not read); section 1's table keeps the ol
 
 | Model | Weights KB | Val, distillation | Val, labels only |
 |---|---|---|---|
-| SYMBEX 1 bit x2, fixed start | 65.3 | 88.17 +- 0.23 | 89.00 +- 0.19 |
-| ternary x1, fixed start | 57.3 | 88.13 +- 0.32 | 88.58 +- 0.40 |
-| INT2 QAT x1 | 57.3 | 89.17 +- 0.04 | 89.66 +- 0.20 |
-| INT4 QAT x1 | 114.6 | 89.22 +- 0.18 | 90.19 +- 0.18 |
-| INT8 QAT x1 | 229.2 | 89.13 +- 0.06 | 90.28 +- 0.08 |
+| SYMBEX 1 bit x2, fixed start | 65.3 | 88.17 ± 0.23 | 89.00 ± 0.19 |
+| ternary x1, fixed start | 57.3 | 88.13 ± 0.32 | 88.58 ± 0.40 |
+| INT2 QAT x1 | 57.3 | 89.17 ± 0.04 | 89.66 ± 0.20 |
+| INT4 QAT x1 | 114.6 | 89.22 ± 0.18 | 90.19 ± 0.18 |
+| INT8 QAT x1 | 229.2 | 89.13 ± 0.06 | 90.28 ± 0.08 |
 
   INT2 (57.3 KB) stays above SYMBEX x2 (65.3 KB): labels only by 0.66 (was 1.05 with the old start), distillation by
   1.00 (was 1.39). Section 1's conclusion holds; the fix narrows the gap by ~0.4 points. Section 1's table keeps the
@@ -571,12 +596,12 @@ trained on all 60,000 training images) and an earlier version of the library. Th
 the sections above do not (a 1-bit input, the classic ESP32); to be measured again (*Future work*).
 
 **Fully binary, 1-bit input.** Every pixel becomes one bit (its most significant bit); labels only, 3 seeds.
-x1.5 (784-384-192-10): **83.28 +- 0.26 %**, 49.1 KB of flash; x4 (784-1024-512-10): 84.12 +- 0.15 %, 185 KB. Fed the
+x1.5 (784-384-192-10): **83.28 ± 0.26 %**, 49.1 KB of flash; x4 (784-1024-512-10): 84.12 ± 0.15 %, 185 KB. Fed the
 same 1-bit pixels, the FP32 original reaches 77.88 %. The cut is one fixed threshold (128) per pixel; in the
 `experiments` folder a fully binary network with learned input thresholds reaches 86.3 % on this task.
 
-**8-bit pixels in the first layer, x1.5, 3 seeds:** labels only **88.50 +- 0.09 %** (above that FP32 model, 88.17 %);
-distilled from the FP32 model 86.94 +- 0.13 % (87.03 +- 0.32 % on the 1,000 images sent to the chip). INT8 TFLite on
+**8-bit pixels in the first layer, x1.5, 3 seeds:** labels only **88.50 ± 0.09 %** (above that FP32 model, 88.17 %);
+distilled from the FP32 model 86.94 ± 0.13 % (87.03 ± 0.32 % on the 1,000 images sent to the chip). INT8 TFLite on
 the same 1,000 images: 87.20 %.
 
 On the chip (x1.5, 1,000 images, 100 % equal to the simulation; counting mode `swar`):
@@ -632,7 +657,7 @@ the chip; the C lookup kernel does not exist yet.
 python ../../experiments/other_probes/poplut_probe.py --modelo runs/symbex_local_s42/model_binarized.pth
 ```
 
-## How to reproduce
+## Reproduce
 
 **Without training:** [`reference/`](reference/README.md) holds seed 42 of the MLP sized for binary (784-128-512-10), ready to compile or
 measure, next to its INT8 model.

@@ -2,47 +2,66 @@
 
 *[Leer en español](../es/vertical.md)*
 
-The vertical engine is a second way to run SYMBEX-1's fully binary convolutional networks (`layers/conv/symbex_bool`).
+The vertical engine is a second way to run SYMBEX-1's binary convolutional networks (`layers/conv/symbex_bool`).
 It runs **the same exported network, with the same data in flash and the same output bits**, but turns the loops
 around: instead of counting the bits of one window at a time, it counts **128 windows at once**, one bit of each in a
-128-bit register. On the ESP32-S3 this uses the PIE SIMD unit for what it does best (128-bit logic), and the
-fully binary ResNet-8 runs **3.8× faster than the standard engine and 1.43× faster than Espressif's ESP-DL INT8**
-with the weights in flash. Two optional modes build the engine's plane lists and thresholds once into RAM at start:
-**prepared** (6.44 ms, 1.52× faster than ESP-DL with its weights in RAM, 238 KB of RAM) and **compact** (7.70 ms,
-1.27× faster than ESP-DL in RAM with about the same RAM: 151 KB against 147 KB). Whoever deploys the network chooses.
+128-bit register. On the ESP32-S3 this uses the PIE SIMD unit for what it does best (128-bit logic). With the current
+ResNet-8 recipe (an int8 stem and a pooled int8 classifier, every other layer binary; 76.68 ± 0.34 % on the test set)
+it runs in **9.69 ms with the weights in flash: 3.3× faster than the standard engine, 3.2× faster than TensorFlow Lite
+Micro INT8 and 1.54× faster than Espressif's ESP-DL INT8**. Two optional modes build the engine's plane lists and
+thresholds once into RAM at start: **compact** (7.10 ms, 137.9 KB of RAM) and **prepared** (**6.01 ms**, 216.9 KB:
+5.2× faster than TFLite Micro, 2.49× faster than ESP-DL). Whoever deploys the network chooses.
 
-Since November 5 it also runs the most accurate ResNet-8 recipe (an int8 stem and a pooled int8 classifier, every
-other layer binary; 76.7 ± 0.3 % on the test set), and that is its fastest case: 9.70 ms by default, 7.07 ms compact
-(138 KB of RAM, less than ESP-DL's 147 KB) and **6.02 ms** prepared, all with the weights in flash
-([below](#the-int8-stem-and-the-pooled-int8-classifier-nov-5)).
+> [!NOTE]
+> This page uses the *mixed* network (int8 first layer and classifier). The other pages show the **fully binary**
+> ResNet-8 (thermometer input, every layer binary, 71.28 ± 0.81 %) as the baseline. On the S3, with the weights in
+> flash (3 seeds): vertical 10.36 ms (62.6 KB of RAM, 3.0× TFLite Micro, 1.44× ESP-DL), compact 7.70 ms (150.8 KB),
+> prepared 6.44 ms (238.0 KB, 4.9× / 2.32×); standard engine 39.19 ms (0.80×, TFLite faster). On the classic ESP32:
+> vertical 50.47 ms, compact 44.94 ms (2.67×). See [Results](results.md).
+
+On the S3 the vertical engine is what makes SYMBEX faster than INT8: since ESP-NN 1.6.0, TFLite Micro runs ResNet-8 in
+31.28 ms and SYMBEX's standard engine (32.33 ms) only ties it.
 
 ## Results
 
-ResNet-8 on CIFAR-10, the MLPerf Tiny shape (16-32-64 channels), on the ESP32-S3 at 240 MHz, median of 1000
-validation images, every image **100 % equal to the integer simulation**. SYMBEX: mean ± standard deviation over the
-3 seeds (42, 43, 44), counting mode `swar` (the vertical engine does not use the 64 KB table):
+ResNet-8 on CIFAR-10, the MLPerf Tiny shape (16-32-64 channels), current recipe, on the ESP32-S3 at 240 MHz, weights in
+flash, December 2026 (TFLite Micro with ESP-NN 1.6.0, ESP-DL 3.3), median of 1000 images, every image **100 % equal to
+the integer simulation**. SYMBEX: mean ± standard deviation over the 3 seeds (42, 43, 44)
+([the benchmark](../../benchmarks/conv2d/cnn_cifar_resnet8/README.md)):
+
+| Engine / library | Weights in flash | RAM | Flash of the model |
+|---|---|---|---|
+| **SYMBEX vertical engine, prepared (optional)** | **6.01 ± 0.01 ms** | 216.9 KB | 29.0 KB |
+| **SYMBEX vertical engine, compact (optional)** | **7.10 ± 0.02 ms** | 137.9 KB | 29.0 KB |
+| **SYMBEX vertical engine** | **9.69 ± 0.02 ms** | 54.2 KB | 29.0 KB |
+| SYMBEX vertical engine, low RAM (`-DSYMBEX_BOOL_VERTICAL_LOW_RAM`) | 10.46 ± 0.01 ms | 45.8 KB | 29.0 KB |
+| SYMBEX standard engine | 32.33 ± 0.00 ms | 15.2 KB | 29.0 KB |
+| ESP-DL INT8 | 14.94 ms | 70.6 KB | 92.0 KB |
+| TFLite Micro INT8 (ESP-NN 1.6.0) | 31.28 ms (26.53 ms with the weights in RAM) | 102.2 KB | 96.2 KB |
+
+- With the weights in flash, the deployment everyone uses, the default vertical engine is **1.54× faster than ESP-DL**
+  with less RAM (54.2 against 70.6 KB), and 3.2× faster than TFLite Micro. The low-RAM build (the shifted planes built
+  a few tiles at a time) keeps 1.43× over ESP-DL with 45.8 KB.
+- Accuracy does not change with the engine (same bits): 76.68 ± 0.34 % against 86.97 % for MLPerf's INT8 model and
+  86.52 % for ESP-DL's.
+- FOMO person detection (map widths 96 → 48 → 24 → 12) runs on it too: 49.45 ms, 2.56× faster than TFLite Micro and
+  1.22× faster than ESP-DL ([How to use it](#how-to-use-it)).
+
+**November 2026, the fully binary recipe** (thermometer input, every layer binary, 71.3 % on the test set; TFLite
+Micro with the ESP-NN of that month, ESP-DL from a quick check of 100 test inputs). Kept as the record of how the engine
+was built; the comparisons above replace it:
 
 | Engine / library | Weights in flash | Weights in RAM | RAM (weights in flash) | Flash of the model |
 |---|---|---|---|---|
-| **SYMBEX vertical engine, prepared (optional)** | **6.44 ± 0.02 ms** | **6.44 ± 0.02 ms** | 238.0 KB | 24.3 KB |
-| **SYMBEX vertical engine, compact (optional)** | **7.70 ± 0.05 ms** | **7.70 ± 0.05 ms** | 150.8 KB | 24.3 KB |
-| **SYMBEX vertical engine** | **10.36 ± 0.05 ms** | **10.36 ± 0.05 ms** | 62.6 KB | 24.3 KB |
+| SYMBEX vertical engine, prepared (optional) | 6.44 ± 0.02 ms | 6.44 ± 0.02 ms | 238.0 KB | 24.3 KB |
+| SYMBEX vertical engine, compact (optional) | 7.70 ± 0.05 ms | 7.70 ± 0.05 ms | 150.8 KB | 24.3 KB |
+| SYMBEX vertical engine | 10.36 ± 0.05 ms | 10.36 ± 0.05 ms | 62.6 KB | 24.3 KB |
 | SYMBEX standard engine | 39.19 ms | — | 14.8 KB | 24.3 KB |
 | ESP-DL INT8 (quick check, Nov 2) | 14.8 ms | 9.8 ms (147 KB of RAM) | not recorded | — |
-| TFLite Micro INT8 (ESP-NN) | 52.0 ms | — | 80.5 KB | 96.2 KB |
+| TFLite Micro INT8 (ESP-NN before 1.6.0) | 52.0 ms | — | 80.5 KB | 96.2 KB |
 
-- With the weights in flash, the deployment everyone uses, the vertical engine is **1.43× faster than ESP-DL** and
-  5.0× faster than TFLite Micro, with less RAM than TFLite Micro.
-- With the weights in RAM, ESP-DL is slightly ahead of the default vertical engine (9.8 ms vs 10.4 ms, 1.06×), using
-  147 KB of RAM. The **compact** mode is **1.27× faster than ESP-DL in RAM** (7.70 ms vs 9.8 ms) with about the same
-  RAM (151 KB with SYMBEX's weights still in flash), and 1.92× faster than ESP-DL in flash. The **prepared** mode is
-  **1.52× faster than ESP-DL in RAM** (6.44 ms) and 2.3× faster than ESP-DL in flash, with more RAM: 238 KB.
 - SYMBEX does not get faster with its weights in RAM: its 24 KB of weights already stay in the data cache. The RAM
   column is with the weights in flash; with them in RAM add 24 KB (87.0, 175.1 and 262.4 KB).
-- Accuracy does not change with the engine (same bits). The binary ResNet-8 stays less accurate than INT8
-  (71.3 ± 0.8 % vs 87.0 %, see [Results](results.md)).
-- The ESP-DL numbers come from one quick check (scripts outside the repository, post-training quantization,
-  100 test inputs), not from a full benchmark.
 
 Time per step on the chip (seed 42, weights in flash, `swar`, 1000 images; measured before the tuning below, which took
 the totals from 11.09 to 10.36 ms and from 7.36 to 6.44 ms; the tuning table measures 300 images, so its "before" reads
@@ -244,14 +263,15 @@ seed 42, 1000 images, every one 100 % equal to the simulation (one seed: a ranki
   Hazard3: standard **57.93**, vertical 71.92, compact 64.11, prepared 62.66 ms.
 - **The classic ESP32** (no 128-bit registers; the most accurate recipe, lut16, weights in flash, 3 seeds, exact):
   standard 62.52 ms (79 KB of RAM), vertical 54.68 ± 0.09 ms (1.14×, 116 KB), compact **48.57 ± 0.10 ms** (1.29×,
-  200 KB): 14.8× faster than TFLite Micro and 14.7× faster than ESP-DL there. The prepared mode does not fit its data
+  200 KB). December 2026 (3 seeds): compact 48.61 ± 0.10 ms, 2.47× faster than TFLite Micro with ESP-NN 1.6.0
+  (120.14 ms) and 14.3× faster than ESP-DL (692.71 ms). The prepared mode does not fit its data
   RAM.
 
 ## Cost
 
-- **RAM:** the work block of ResNet-8 is 58 KB (shifted planes, maps as planes, counters), against 14.8 KB for the
-  standard engine. Total RAM measured on the chip: 62.6 KB (TFLite Micro: 80.5 KB; ESP-DL with the weights in RAM:
-  147 KB).
+- **RAM** (fully binary ResNet-8, November): the work block is 58 KB (shifted planes, maps as planes, counters), against 14.8 KB for the
+  standard engine. Total RAM measured on the chip: 62.6 KB. The current recipe needs 54.2 KB (TFLite Micro's arena:
+  102.2 KB; ESP-DL: 70.6 KB).
 - **RAM of the prepared mode:** a 179 KB block for ResNet-8 (the thresholds of every output and tile type, and the
   plane lists), 238 KB in total. **Compact mode:** a 90 KB block, 151 KB in total. Both fit the ESP32-S3's internal
   RAM; boards with less RAM keep the default mode.
@@ -266,7 +286,9 @@ seed 42, 1000 images, every one 100 % equal to the simulation (one seed: a ranki
 | ESP32 | vertical, compact | 22.2 mJ | 296 mJ | 13.3× |
 
 The prepared mode uses 1.51× less energy per image than the default one for 1.6× the speed: reading its precomputed
-tables costs far less than the work they save. ESP-DL's energy was not measured.
+tables costs far less than the work they save. ESP-DL's energy was not measured. These runs are from November 14-15,
+2026, against TFLite Micro with the ESP-NN of that month; TFLite Micro is faster now (31.28 ms on the S3, 120.14 ms on
+the ESP32), so the "less energy" ratios against it would be smaller today.
 
 ## The int8 stem and the pooled int8 classifier (Nov 5)
 
@@ -305,10 +327,9 @@ comparisons keep ESP-IDF's default.
 
 ## Future work
 
-- **Weights in RAM with less RAM than ESP-DL, for the fully binary recipe:** the most accurate recipe already does it
-  (compact 7.07 ms with 138 KB against ESP-DL's 9.8 ms with 147 KB). The fully binary one still does not: its default
-  engine is 1.06× slower than ESP-DL there (10.4 ms vs 9.8 ms, 63 KB vs 147 KB of RAM) and its compact mode wins with
-  about the same RAM (151 KB). A block only for the small maps would sit between the two.
+- **ESP-DL with its weights in RAM** was measured only in the November quick check (9.8 ms, 147 KB); the December
+  comparison keeps both sides in flash (the measurement rule). The current recipe's compact mode (7.10 ms, 137.9 KB)
+  was faster than that number with less RAM.
 - **The thermometer stem** (about 2 ms): the thermometer and the transpose into planes (the int8 stem is done, above).
 - **The classifier** (0.110 ms after change C1, against 0.06 ms in the standard engine): reading the final planes
   directly instead of converting them back.

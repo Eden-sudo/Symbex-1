@@ -137,18 +137,11 @@ lo que falta medir.
 
 ### El MLP: un bit contra INT8, INT4 e INT2
 
-La misma receta para todos los métodos (split de validación, 3 semillas), Fashion-MNIST en el ESP32-S3:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pareto_mlp_dark.svg">
-  <img alt="MLP en Fashion-MNIST, precisión contra latencia en el ESP32-S3: SYMBEX contra INT8 / INT4 / INT2" src="docs/assets/pareto_mlp.svg">
-</picture>
-
-Los enteros de pocos bits son 1-2 puntos más precisos; un bit se queda con la esquina más rápida. La gráfica mezcla
-formas: los puntos INT8, INT4 e INT2 son la red oficial 784-256-128-10, los de SYMBEX son redes dimensionadas para
-binario. Con la misma forma (784-128-512-10, ESP32-S3), lo binario es 28× más rápido que INT8 con los pesos en flash
-(0.42 contra 11.7 ms) y 2.1× con los pesos en RAM (0.41 contra 0.89 ms). Con la forma oficial, contra nuestros propios
-kernels de pocos bits: 8-11× en flash (1.24 contra 10.3-13.4 ms), casi igual en RAM (0.525 contra 0.556 ms).
+Una sola red para todos los métodos (784-128-512-10, la misma receta, split de validación, 3 semillas),
+Fashion-MNIST en el ESP32-S3, librerías de diciembre de 2026: los enteros de pocos bits son 1.4-2.3 puntos más precisos
+(INT8 QAT 90.17 %, binaria 87.91 %); con los pesos en flash lo binario es 40× más rápido que INT8 (0.279 contra
+11.29-11.45 ms), con los pesos en RAM ESP-NN llamado directamente es 1.07× más rápido que el motor estándar de SYMBEX
+(0.255 contra 0.273 ms; TFLite Micro 0.375 ms). Detalles: [mlp_fashion](benchmarks/mlp/mlp_fashion/README.md), sección 0.
 
 ### Todos los benchmarks, lado a lado
 

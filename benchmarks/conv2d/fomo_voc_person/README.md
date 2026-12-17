@@ -65,7 +65,8 @@ What this shows:
   exact on 1,000 images for every seed. It needs 206 KB of RAM (the standard engine 79 KB, 126.35 ms: a tie with
   TFLite); with the weights in RAM too, 48.40 ms in 247 KB. A low-RAM option (`-DSYMBEX_BOOL_VERTICAL_LOW_RAM`,
   `chip_test.py --low-ram`: the shifted planes built a few tiles at a time) needs 165 KB at 51.91 ± 0.13 ms, or 206 KB
-  at 50.86 ± 0.13 ms with the weights in RAM (exact, 3 seeds). On the classic ESP32 the vertical engine fits only with
+  at 50.86 ± 0.13 ms with the weights in RAM (exact, 3 seeds;
+  `../../experiments/chip_kernels/results/vertical_ram_fix2_xq_groups.json`). On the classic ESP32 the vertical engine fits only with
   one tile at a time, and is then slower than the standard engine (261.86 vs 226.32 ms). Its compact and prepared modes (410 / 642 KB) do not fit the S3's internal RAM (every method here keeps
   its buffers in internal SRAM, not in the board's 8 MB PSRAM: [why](../../../docs/en/methodology.md#internal-sram-first)). Half of its time is the
   thermometer stem at 96 × 96 (15 ms) and the last 128-channel block (11 ms). In November TFLite took 256.9 ms with
@@ -216,6 +217,18 @@ Inside the library (`tools/dev/fine_profile.py`): counting bits is ~73 % of the 
 **Without training:** [`reference/`](reference/README.md) holds seed 42 of the resized detector (32-32-128), ready to compile or
 measure, next to its INT8 model.
 
+**Download the trained models:** the 3 seeds of the binary detector (32-32-128 / 1-2-2, current split) are on
+Hugging Face, [symbex-lab/conv2d-fomo](https://huggingface.co/symbex-lab/conv2d-fomo): per seed the model (`.pth`),
+the C header (standard engine by default; the vertical engine and its low-RAM option with a compile flag), the
+training / export summaries and the measurement on the ESP32-S3 and the classic ESP32 (weights in flash and in RAM;
+equal to the simulation 100 %), each with its date and SYMBEX-1 commit. `SHA256SUMS` checks the files.
+
+```
+pip install -U huggingface_hub
+hf download symbex-lab/conv2d-fomo --local-dir conv2d-fomo
+cd conv2d-fomo && sha256sum -c SHA256SUMS
+```
+
 From this folder (environment `env_bench`, with PyTorch on CUDA and TensorFlow):
 
 ```
@@ -260,9 +273,6 @@ python fomo_sizing.py --phase depth ; python fomo_sizing.py --phase width
 - **Boxes, the binary way:** box sides as thermometer outputs (yes/no questions decoded by counting bits) instead of numbers.
 - **The CDT:** detection as a CDT task (today the training runs in `fomo_train.py`, the export and the chip go through the
   CDT exporter and tools).
-- **Same training budget:** the INT8 reference follows the floating-point recipe (person weight 20, 60 epochs, where it had
-  already plateaued); the binary detector used weight 40 and 100 epochs. Training INT8 with the binary recipe too
-  closes this difference.
 
 ## References
 

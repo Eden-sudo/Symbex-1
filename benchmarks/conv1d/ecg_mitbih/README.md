@@ -10,7 +10,7 @@ ESP32-S3 and both cores of the Raspberry Pi Pico 2.
 ## Results in short
 
 - **Accuracy: binary and INT8 are tied.** Balanced accuracy on the test patients (DS2, 3 seeds): small network
-  67.0 ± 4.6 % (binary) vs 70.9 ± 6.1 % (INT8), medium 71.2 ± 3.3 vs 71.9 ± 4.6, large **75.0 ± 5.5 vs 72.4 ± 8.8**.
+  67.0 ± 5.7 % (binary) vs 70.9 ± 7.5 % (INT8), medium 71.2 ± 4.0 vs 71.9 ± 5.6, large **75.0 ± 6.7 vs 72.4 ± 10.7**.
   Every gap is inside one standard deviation. The binary networks find more **S** beats (74-85 % vs 53-63 %), the INT8
   ones more N and V beats.
 - **The limit is the data, not the network.** The rare classes rest on very few patients: 75 % of the test S beats
@@ -20,7 +20,7 @@ ESP32-S3 and both cores of the Raspberry Pi Pico 2.
 - **Faster on every board** (weights in flash, 3 seeds): **3.6-5.3×** on the ESP32-S3 (vertical engine; it also beats
   ESP-DL), **1.5-2.2×** on the ESP32 against ESP-NN 1.6.0, **2.0-3.0×** on the Pico 2's Cortex-M33 against CMSIS-NN
   (3.0× for the large network with both models in RAM). On the Pico 2's Hazard3 core, where TFLite Micro only has its reference kernels, 39-153×.
-- **Much smaller:** 1.3-10.1 KB of weights and thresholds (TFLite model 11.4-68.6 KB), 3.4-5.7 KB of RAM in total
+- **Much smaller:** 1.3-10.1 KB of weights and thresholds (TFLite model 11.4-68.6 KB), 3.3-5.6 KB of RAM in total
   (TFLite arena alone 7.3-45.9 KB; on the M33 SYMBEX adds its 64 KB bit-count table).
 - **Exact:** on every board, every seed and every network, 1,000 beats per run, the chip gives 100 % the classes of
   the integer simulation.
@@ -93,15 +93,15 @@ Balanced accuracy on DS2, RR recipe, 3 seeds (mean ± standard deviation); accur
 
 | Network | Method | **Test balanced %** | Accuracy % | N | S | V | F |
 |---|---|---|---|---|---|---|---|
-| s | SYMBEX binary | 67.0 ± 4.6 | 71.1 | 70.7 | 74.2 | 78.4 | 44.6 |
-| s | TFLite INT8 | 70.9 ± 6.1 | 82.2 | 82.7 | 60.2 | 91.5 | 49.2 |
-| m | SYMBEX binary | 71.2 ± 3.3 | 76.3 | 75.8 | 84.8 | 81.8 | 42.4 |
-| m | TFLite INT8 | 71.9 ± 4.6 | 84.0 | 85.0 | 53.2 | 90.7 | 58.9 |
-| l | SYMBEX binary | **75.0 ± 5.5** | 81.0 | 80.9 | 83.9 | 84.1 | 51.0 |
-| l | TFLite INT8 | 72.4 ± 8.8 | 80.8 | 81.2 | 63.3 | 88.8 | 56.4 |
+| s | SYMBEX binary | 67.0 ± 5.7 | 71.1 | 70.7 | 74.2 | 78.4 | 44.6 |
+| s | TFLite INT8 | 70.9 ± 7.5 | 82.2 | 82.7 | 60.2 | 91.5 | 49.2 |
+| m | SYMBEX binary | 71.2 ± 4.0 | 76.3 | 75.8 | 84.8 | 81.8 | 42.4 |
+| m | TFLite INT8 | 71.9 ± 5.6 | 84.0 | 85.0 | 53.2 | 90.7 | 58.9 |
+| l | SYMBEX binary | **75.0 ± 6.7** | 81.0 | 80.9 | 83.9 | 84.1 | 51.0 |
+| l | TFLite INT8 | 72.4 ± 10.7 | 80.8 | 81.2 | 63.3 | 88.8 | 56.4 |
 
-SYMBEX with an int8 first layer (`--first int8`, the option `symbex_bool1d` offers): 67.9 ± 7.2 / 65.4 ± 3.4 /
-68.8 ± 3.9 %. Here it does not pay.
+SYMBEX with an int8 first layer (`--first int8`, the option `symbex_bool1d` offers): 67.9 ± 8.9 / 65.4 ± 4.2 /
+68.8 ± 4.8 %. Here it does not pay.
 
 - **Tied within the spread.** No gap is larger than one standard deviation. The large binary network has the best
   mean.
@@ -109,9 +109,9 @@ SYMBEX with an int8 first layer (`--first int8`, the option `symbex_bool1d` offe
   INT8 keeps more normal beats right (higher plain accuracy) and more V beats.
 - **Validation does not predict the test.** Validation balanced accuracy (binary / INT8): s 61.4 / 51.4, m 58.2 /
   51.6, l 53.9 / 50.2; on the test the order is different. Inter-patient ECG varies a lot from patient to patient, F
-  has only 15 validation beats, and the standard deviations of 3-9 points say the same.
-- **The test set was scored three times**, once per recipe (the third in section 3b): first the base recipe (binary s / m / l 56.6 ± 4.0, 59.8 ±
-  5.7, 60.9 ± 2.1 %; INT8 61.7 ± 12.5, 58.5 ± 6.2, 59.8 ± 7.7 %), then, after the cross-validation chose RR, this
+  has only 15 validation beats, and the standard deviations of 4-11 points say the same.
+- **The test set was scored three times**, once per recipe (the third in section 3b): first the base recipe (binary s / m / l 56.6 ± 4.9, 59.8 ±
+  7.0, 60.9 ± 2.6 %; INT8 61.7 ± 15.3, 58.5 ± 7.5, 59.8 ± 9.4 %), then, after the cross-validation chose RR, this
   final one. The choice of RR was made only on the folds inside DS1; the base numbers are kept for the record.
 
 ## 3b. A second operating point: fewer false alarms
@@ -132,12 +132,12 @@ macro F1 of the default recipe (section 3). Sensitivity / PPV of S are means:
 
 | Network | Method | **Macro F1 %** | (default recipe) | Balanced % | Accuracy % | S sens. | S PPV |
 |---|---|---|---|---|---|---|---|
-| s | SYMBEX binary | 52.2 ± 2.8 | 47.5 ± 2.2 | 64.3 ± 5.1 | 84.8 | 60.6 | 30.4 |
-| s | TFLite INT8 | 55.8 ± 5.5 | 58.1 ± 5.0 | 60.3 ± 8.6 | 92.3 | 23.5 | 50.1 |
-| m | SYMBEX binary | 57.4 ± 3.1 | 51.1 ± 0.6 | 62.5 ± 3.9 | 90.5 | 49.1 | 35.2 |
-| m | TFLite INT8 | 59.5 ± 3.2 | 57.2 ± 3.8 | 65.8 ± 7.0 | 89.6 | 54.1 | 52.4 |
-| l | SYMBEX binary | 56.3 ± 7.2 | 54.7 ± 1.3 | 60.1 ± 8.0 | 90.7 | 43.2 | 39.9 |
-| l | TFLite INT8 | 50.8 ± 4.2 | 53.7 ± 8.7 | 51.2 ± 1.9 | 91.5 | 18.6 | 40.2 |
+| s | SYMBEX binary | 52.2 ± 3.5 | 47.5 ± 2.7 | 64.3 ± 6.3 | 84.8 | 60.6 | 30.4 |
+| s | TFLite INT8 | 55.8 ± 6.8 | 58.1 ± 6.2 | 60.3 ± 10.5 | 92.3 | 23.5 | 50.1 |
+| m | SYMBEX binary | 57.4 ± 3.9 | 51.1 ± 0.7 | 62.5 ± 4.8 | 90.5 | 49.1 | 35.2 |
+| m | TFLite INT8 | 59.5 ± 3.9 | 57.2 ± 4.7 | 65.8 ± 8.5 | 89.6 | 54.1 | 52.4 |
+| l | SYMBEX binary | 56.3 ± 8.8 | 54.7 ± 1.6 | 60.1 ± 9.8 | 90.7 | 43.2 | 39.9 |
+| l | TFLite INT8 | 50.8 ± 5.1 | 53.7 ± 10.7 | 51.2 ± 2.4 | 91.5 | 18.6 | 40.2 |
 
 Exact as before: the 9 binary networks give 100 % in C on the PC (HAL row functions and `-mpopcnt`); the integer
 simulation equals PyTorch on 99.99-100 % of the test beats.
@@ -148,7 +148,7 @@ from record 232; F is learned almost only from record 208 (372 of 399 training b
 the network anything new: they choose a point on the same trade-off between beats found and false alarms.
 
 **Answer.** Yes for the binary networks: +1.6 to +6.3 points of macro F1, accuracy up to 85-91 %, half the false
-S alarms (from the mean sensitivity and PPV: 4,234 -> 1,660 on m), but fewer S beats found (43-61 % instead of 74-85 %). INT8 gains on m and loses on s and l. The two
+S alarms (mean over the 3 seeds, from the confusion matrices: 4,243 -> 1,562 on m), but fewer S beats found (43-61 % instead of 74-85 %). INT8 gains on m and loses on s and l. The two
 methods stay tied within the spread. Which point is right depends on the use (screening wants sensitivity, a
 wearable alarm wants few false alarms), so both are kept.
 
@@ -248,7 +248,7 @@ to 11.69 on the ESP32, 9.88 to 11.74 on the M33, 7.72 to 10.55 on Hazard3.
 
 **Answer.** Yes, on every board, and exact. With ESP-NN 1.6.0 the largest gain is on the ESP32-S3, where the vertical
 engine counts many output positions per PIE register (3.6-5.3×); on the classic ESP32 it is 1.5-2.2× and grows with
-the network. SYMBEX also takes much less memory (6.4-8.4× less flash, 2.4-8.5× less RAM).
+the network. SYMBEX also takes much less memory (6.6-8.6× less flash, 2.4-8.5× less RAM).
 
 ## 5. Experiment: one detector per class
 
@@ -265,11 +265,11 @@ tuned. Cross-validation inside DS1 only, 3 seeds; the test set was not used.
 
 | Model | Macro F1 % | S sens. | F sens. |
 |---|---|---|---|
-| one m network | 52.8 ± 0.9 | 29.6 | 5.9 |
-| **4 detectors s** (≈ m) | 53.2 ± 2.0 | 29.0 | 23.0 |
-| one l network | 52.2 ± 1.2 | 33.1 | 3.6 |
-| 4 detectors m (≈ l) | 51.4 ± 0.8 | 30.7 | 14.3 |
-| one s network | 52.4 ± 1.0 | 31.1 | 10.7 |
+| one m network | 52.8 ± 1.0 | 29.6 | 5.9 |
+| **4 detectors s** (≈ m) | 53.2 ± 2.4 | 29.0 | 23.0 |
+| one l network | 52.2 ± 1.5 | 33.1 | 3.6 |
+| 4 detectors m (≈ l) | 51.4 ± 0.9 | 30.7 | 14.3 |
+| one s network | 52.4 ± 1.3 | 31.1 | 10.7 |
 
 **Answer.** No. Four detectors s tie with one m network (+0.4, inside the spread) and four detectors m lose to one l
 (-0.9). S does not move: the limit is the patients, not the way the task is split. Only F improves, and F rests on
@@ -284,9 +284,9 @@ one training patient. The single network stays.
 - N / S / V without F, which is one training patient against one test patient.
 - The INT8 side with augmentation (its best recipe on s and l in the cross-validation), shown next to this one.
 - The vertical engine (`symbex_bool_vertical`) for 1D, and a PIE first-layer kernel for 4-channel inputs on the S3.
-- Energy per beat on the other boards (classic ESP32 done: [ENERGY.md](ENERGY.md), 5.0 vs 40.1 mJ, 8.0×).
+- Energy per beat on the other boards (classic ESP32 done: [ENERGY.md](ENERGY.md), 5.0 vs 40.1 mJ, 8.0×, measured in November against TFLite with the older esp-nn: 94 ms per beat then, 12.2 ms now, so the ratio is out of date).
 
-## How to reproduce
+## Reproduce
 
 From `benchmarks/conv1d/ecg_mitbih/`, with `benchmarks/env_bench` (the 48 records `.hea / .dat / .atr` in
 `benchmarks/data/mitbih/`; TensorFlow needs the `nvidia/cusolver/lib` folder of env_bench in `LD_LIBRARY_PATH`):

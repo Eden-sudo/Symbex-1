@@ -1,0 +1,45 @@
+{
+ "what": "fully binary ResNet-8 (width x1, thermometer input, every layer 1 bit), seed 42: the November 2026 chip results measured again on Dec 15, 2026 with the current lib_symbex (branch perf/vertical-xq), weights in flash, 1000 validation images; the check decides whether the November 3-seed numbers still stand",
+ "date": "2026-12-15",
+ "rows": [
+  {
+   "board": "s3",
+   "popcount": "swar",
+   "weights": "flash",
+   "engine": "standard",
+   "november_ms": 39.187,
+   "december_ms": 39.201,
+   "change_pct": 0.04,
+   "n": 1000,
+   "equal_simulation": 100.0,
+   "chip_accuracy": 71.5,
+   "november_file": "results/s3/symbex_seeds_s3_swar_w1.json"
+  },
+  {
+   "board": "s3",
+   "popcount": "swar",
+   "weights": "flash",
+   "engine": "vertical",
+   "november_ms": 10.37,
+   "december_ms": 10.659,
+   "change_pct": 2.79,
+   "n": 1000,
+   "equal_simulation": 100.0,
+   "chip_accuracy": 71.5,
+   "november_file": "results/s3/symbex_seeds_s3_swar_w1_vertical.json"
+  },
+  {
+   "board": "esp32",
+   "popcount": "lut16",
+   "weights": "flash",
+   "engine": "standard",
+   "november_ms": 63.248,
+   "december_ms": 63.292,
+   "change_pct": 0.07,
+   "n": 1000,
+   "equal_simulation": 100.0,
+   "chip_accuracy": 71.5,
+   "november_file": "results/esp32/symbex_seeds_esp32_lut16_w1.json"
+  }
+ ]
+}

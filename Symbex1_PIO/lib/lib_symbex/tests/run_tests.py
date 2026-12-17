@@ -2006,6 +2006,100 @@ int main(void) { int n_in, n_out; static uint32_t inp[72], s[72 * 48], m[72 * 48
     return total, len(bad), (f"value {bad[0]}: got {got[bad[0]]}, expected {flat[bad[0]]}" if len(bad) else "")
 
 
+
+def dense_vertical_planes(wbits, thr, n_in):
+    """the planes of symbex_dense_vertical (as the exporter writes them): per group of 128 output neurons, n_in + 1
+    weight planes (plane i = input i's weight in every lane, the last one zero) and 12 planes of 2048 - E,
+    E = ceil((thr - n_in + 2 count(w)) / 2) clipped to [-n_in, n_in + 1] (padding lanes n_in + 1: output 0)"""
+    n_out = wbits.shape[0]
+    groups = -(-n_out // 128)
+
+    def planes(rows):                                    # (128, n) lane bits -> (n, 4) words
+        b = rows.astype(np.uint64).reshape(4, 32, -1)
+        return (b << np.arange(32, dtype=np.uint64)[None, :, None]).sum(1).T
+
+    lanes = np.zeros((groups * 128, n_in + 1), np.int64)
+    lanes[:n_out, :n_in] = wbits
+    e = np.full(groups * 128, n_in + 1, np.int64)
+    e[:n_out] = -((-(thr.astype(np.int64) - n_in + 2 * wbits.sum(1))) // 2)
+    v = 2048 - np.clip(e, -n_in, n_in + 1)
+    ep = np.stack([(v >> i) & 1 for i in range(12)])
+    wt = np.concatenate([planes(lanes[g * 128:(g + 1) * 128]) for g in range(groups)]).astype(np.uint32)
+    ev = np.concatenate([planes(ep[:, g * 128:(g + 1) * 128].T) for g in range(groups)]).astype(np.uint32)
+    return wt, ev
+
+
+def test_dense_vertical(hal, n):
+    """symbex_dense_vertical (lanes = output neurons) against symbex_and_raw + symbex_dense_threshold: any n_in
+    multiple of 8 up to 2040, 1..300 outputs, thresholds around the scores (ties, extremes), inputs with few / no ones,
+    garbage above n_in; one work block shared by every case and each layer run twice; refusals write nothing"""
+    exe = build("densev", """
+#include "layers/dense/symbex_dense_vertical.h"
+int main(void) { int n_in, n_out; static uint32_t x[80] __attribute__((aligned(16)));
+  static uint32_t w[300 * 64], planes[3 * 2049 * 4] __attribute__((aligned(16))), ep[3 * 12 * 4] __attribute__((aligned(16)));
+  static int32_t cw[300], th[300], raw[300]; static uint32_t ref[16], out[16] __attribute__((aligned(16)));
+  static uint32_t work[SYMBEX_DENSE_VERTICAL_WORDS(SYMBEX_DENSE_VERTICAL_MAX_IN)] __attribute__((aligned(16)));
+  while (fread(&n_in, 4, 1, stdin) == 1 && fread(&n_out, 4, 1, stdin) == 1) {
+    const int pal = (n_in + 31) / 32, groups = SYMBEX_DENSE_V_GROUPS(n_out);
+    if (fread(x, 4, pal, stdin) != (size_t)pal || fread(w, 4, n_out * pal, stdin) != (size_t)(n_out * pal)
+        || fread(cw, 4, n_out, stdin) != (size_t)n_out || fread(th, 4, n_out, stdin) != (size_t)n_out
+        || fread(planes, 16, groups * (n_in + 1), stdin) != (size_t)(groups * (n_in + 1))
+        || fread(ep, 16, groups * 12, stdin) != (size_t)(groups * 12)) return 1;
+    symbex_and_raw(x, n_in, w, pal, n_out, cw, raw);
+    memset(ref, 0, sizeof ref);
+    symbex_dense_threshold(raw, th, ref, (uint16_t)n_out);
+    struct SymbexDenseVertical L = {(uint16_t)n_in, (uint16_t)n_out, planes, ep};
+    for (int i = 0; i < 16; i++) out[i] = 0xDEADBEEFu;
+    int r = symbex_dense_vertical(&L, x, out, work);
+    if (r == 0) r = symbex_dense_vertical(&L, x, out, work);
+    if (r != 0) { int untouched = r == -1 && symbex_dense_vertical_runs(&L) == 0;
+      for (int i = 0; i < 16; i++) untouched &= out[i] == 0xDEADBEEFu;
+      printf("%d\\n", untouched ? -1 : -2); continue; }
+    int same = 1;
+    for (int k = 0; k < (n_out + 31) / 32; k++) same &= out[k] == ref[k];
+    for (int k = (n_out + 31) / 32; k < 4 * groups; k++) same &= out[k] == 0u;     /* padding lanes are 0 */
+    if (n_out & 31) same &= (out[n_out / 32] >> (n_out & 31)) == 0u;
+    for (int k = 4 * groups; k < 16; k++) same &= out[k] == 0xDEADBEEFu;        /* nothing past the groups */
+    printf("%d\\n", same); }
+  return 0; }""", hal)
+    data, exp = Chunks(), []
+    for c in range(n):
+        refuse = c % 10 == 9
+        n_in = 8 * pick(1, 255, c) if not refuse else int(RNG.choice([4, 12, 2048]))
+        if not refuse and c % 7 == 3:
+            n_in = 2040
+        if not refuse:
+            n_in = min(n_in, 2040)
+        n_out = min(pick(1, 300, c), 300)
+        pal = (n_in + 31) // 32
+        a = bits_data(n_in, c)
+        if c % 5 == 1:
+            a = (RNG.random(n_in) < 0.02).astype(np.int64)    # few ones (fewer than 8 in short layers)
+        if c % 11 == 4:
+            a = np.zeros(n_in, np.int64)
+        wbits = bits_data((n_out, n_in), c + 3)
+        xin = words(np.concatenate([a, np.zeros(pal * 32 - n_in, dtype=np.int64)])[:pal * 32], pal)
+        if n_in % 32:                                         # garbage above n_in in the last word
+            xin[n_in // 32] |= np.uint32((int(RNG.integers(0, 2 ** 32)) >> (n_in % 32)) << (n_in % 32))
+        w = words(np.concatenate([wbits, np.zeros((n_out, pal * 32 - n_in), dtype=np.int64)], axis=1)[:, :pal * 32], pal)
+        raw = (2 * a - 1) @ (2 * wbits - 1).T
+        th = (RNG.integers(-3, 4, n_out) + raw).astype(np.int64)
+        th[0] = -2 ** 31
+        if n_out > 1:
+            th[1] = 2 ** 31 - 1
+        if n_out > 2:
+            th[2] = raw[2]
+        wt, ev = dense_vertical_planes(wbits, th, n_in) if not refuse else (
+            np.zeros(((n_out + 127) // 128 * (n_in + 1), 4), np.uint32), np.zeros(((n_out + 127) // 128 * 12, 4), np.uint32))
+        data += i32(n_in, n_out) + xin.tobytes() + w.tobytes() + wbits.sum(1).astype(np.int32).tobytes() \
+            + th.astype(np.int32).tobytes() + wt.tobytes() + ev.tobytes()
+        exp.append(-1 if refuse else 1)
+    got = run(exe, data)
+    flat = np.array(exp)
+    bad = np.nonzero(got != flat)[0] if len(got) == len(flat) else [0]
+    return len(exp), len(bad), (f"case {bad[0]}: got {got[bad[0]] if len(got) > bad[0] else None}, "
+                                f"expected {flat[bad[0]]}" if len(bad) else "")
+
 TESTS = [("hal: popcount32", test_hal_popcount32), ("hal: name", test_hal_name),
          ("hal: xnor_popcount (real bits only)", test_hal_xnor_popcount),
          ("hal: and_popcount", test_hal_and_popcount), ("hal: u8_prepare + u8_sum_bits + u8_total", test_hal_u8_sum_bits),
@@ -2016,6 +2110,7 @@ TESTS = [("hal: popcount32", test_hal_popcount32), ("hal: name", test_hal_name),
          ("dense (k=1): forward, argmax, input_u8 x3, threshold, *_bits", test_dense_k1),
          ("dense: input_u8_planes_bits (k = 1..8 input bits)", test_dense_planes_k),
          ("dense: binary_classifier_argmax (int64 logits, ties)", test_binary_classifier),
+         ("dense: vertical engine (lanes = 128 output neurons) = and_raw + threshold", test_dense_vertical),
          ("network_dense: chains of dense layers", test_network_dense),
          ("conv: bpr rgb_to_24bits", test_bpr), ("conv: binarize_image (float CHW -> HWC bits)", test_binarize_image),
          ("conv: binary_pool_2x2 (majority of 4, HWC)", test_binary_pool),

@@ -302,12 +302,63 @@ def write_header(layers, path, name="symbex_mlp", arithmetic="and", input_bits=8
         f.write("\n".join(lines))
 
 
-def _write_header_and(layers, path, name):
+# the dense vertical engine (symbex_dense_vertical: lanes = 128 output neurons, docs/en/vertical.md): a binary hidden
+# layer of at least VERTICAL_MIN_OUT neurons runs on it when the header is built with -DSYMBEX_BOOL_VERTICAL. Measured
+# on the S3 (benchmarks/experiments/chip_kernels/dense_vertical_bench.py, Nov 2026): 128 -> 512 faster than the
+# standard engine; narrower layers leave most lanes empty.
+VERTICAL_MIN_OUT = 128
+VERTICAL_MAX_IN = 2040                              # SYMBEX_DENSE_VERTICAL_MAX_IN
+VERTICAL_EP = 12                                    # planes of the threshold (counts < 4096)
+
+
+def vertical_layer(d, min_out=VERTICAL_MIN_OUT):
+    """True when this AND layer runs on the dense vertical engine (binary input, hidden, n_in a multiple of 8)"""
+    out, n_in = d["signs"].shape
+    return (not d["u8_input"] and not d["last"] and out >= min_out and n_in % 8 == 0 and 8 <= n_in <= VERTICAL_MAX_IN)
+
+
+def _lane_planes(bits_rows):
+    """(128, n) lane bits -> (n, 4) words: bit l % 32 of word l / 32 = lane l"""
+    b = bits_rows.astype(np.uint64).reshape(4, 32, -1)
+    return (b << np.arange(32, dtype=np.uint64)[None, :, None]).sum(1).T
+
+
+def vertical_planes(signs, threshold):
+    """the planes of symbex_dense_vertical: per group of 128 neurons, n_in + 1 weight planes (plane i = input i's
+    weight bit in every lane, the last plane zero: the padding of the input lists points to it) and VERTICAL_EP planes
+    of 2048 - E, E = ceil((thr - n_in + 2 count(w)) / 2) clipped to [-n_in, n_in + 1]: raw >= thr <=> 2 count(x AND w)
+    - count(x) >= E. Padding lanes get E = n_in + 1 (output 0). Returns (weight planes, threshold planes) as words."""
+    out, n_in = signs.shape
+    groups = -(-out // 128)
+    b = (signs > 0).astype(np.int64)
+    lanes = np.zeros((groups * 128, n_in + 1), np.int64)
+    lanes[:out, :n_in] = b
+    e = np.full(groups * 128, n_in + 1, np.int64)
+    e[:out] = -((-(np.asarray(threshold, np.int64) - n_in + 2 * b.sum(1))) // 2)
+    v = 2048 - np.clip(e, -n_in, n_in + 1)
+    ep = np.stack([(v >> i) & 1 for i in range(VERTICAL_EP)])
+    wt = np.concatenate([_lane_planes(lanes[g * 128:(g + 1) * 128]) for g in range(groups)])
+    ev = np.concatenate([_lane_planes(ep[:, g * 128:(g + 1) * 128].T) for g in range(groups)])
+    return wt.reshape(-1).astype(np.uint64), ev.reshape(-1).astype(np.uint64)
+
+
+def _hex_lines(name, words, per_line=8):
+    lines = [f"static SYMBEX_ROM uint32_t {name}[{len(words)}] __attribute__((aligned(16))) = {{"]
+    for k in range(0, len(words), per_line):
+        lines.append("    " + ", ".join(f"0x{int(v):08X}u" for v in words[k:k + per_line]) + ",")
+    return lines + ["};"]
+
+
+def _write_header_and(layers, path, name, vertical_min_out=VERTICAL_MIN_OUT):
     N = name.upper()
     strides = [-(-((d["signs"].shape[1] + 31) // 32) // 4) * 4 for d in layers]     # words per row, multiple of 4
     max_n = max(d["signs"].shape[0] for d in layers)
     max_z = max(strides + [-(-((max_n + 31) // 32) // 4) * 4])
     n0 = layers[0]["signs"].shape[1]
+    vert = [i for i, d in enumerate(layers) if vertical_layer(d, vertical_min_out)]
+    v_max_in = max([layers[i]["signs"].shape[1] for i in vert] + [8])
+    v_words = (1280 + 4 + (v_max_in // 8 + 16) * 4 + (v_max_in // 64 + 16) * 4 + (16 + 12) * 4
+               + (v_max_in + 16 + 1) // 2 + 4)                 # SYMBEX_DENSE_VERTICAL_WORDS(v_max_in)
     steps = []
     for i, d in enumerate(layers):
         out, n_in = d["signs"].shape
@@ -327,7 +378,16 @@ def _write_header_and(layers, path, name):
          " * (k = 0 before the first layer, k = i + 1 after layer i). Empty by default: no cost. */",
          "#ifndef SYMBEX_MARK", "#define SYMBEX_MARK(k)", "#endif",
          f"#define {N}_N_STEPS {len(layers)}",
-         f"#define {N}_BYTES_BUFFERS {4 * max_n + 2 * 4 * max_z + 32 * strides[0]}   /* static RAM of {name}_infer */",
+         *([f"#define {N}_BYTES_BUFFERS {4 * max_n + 2 * 4 * max_z + 32 * strides[0]}   /* static RAM of {name}_infer */"]
+           if not vert else
+           [f"/* layers {', '.join(map(str, vert))} on the dense vertical engine (symbex_dense_vertical) when built with "
+            "-DSYMBEX_BOOL_VERTICAL */",
+            '#if defined(SYMBEX_BOOL_VERTICAL)', '#include "layers/dense/symbex_dense_vertical.h"',
+            f"typedef char {name}_v_work_check[{v_words} >= SYMBEX_DENSE_VERTICAL_WORDS({v_max_in}) ? 1 : -1];",
+            f"#define {N}_BYTES_BUFFERS {4 * max_n + 2 * 4 * max_z + 32 * strides[0] + 4 * v_words}   /* static RAM of "
+            f"{name}_infer */", "#else",
+            f"#define {N}_BYTES_BUFFERS {4 * max_n + 2 * 4 * max_z + 32 * strides[0]}   /* static RAM of {name}_infer */",
+            "#endif"]),
          "#ifdef SYMBEX_PROFILE",
          f"static const char* const {name}_steps[{len(layers)}] = {{" + ", ".join(f'"{p}"' for p in steps) + "};",
          "#endif", ""]
@@ -338,6 +398,15 @@ def _write_header_and(layers, path, name):
         rows = np.zeros((out, z), dtype=np.uint64)
         rows[:, :pal] = np.asarray(packed, dtype=np.uint64)
         L.append(f"/* layer {i}: {n_in} -> {out}{' (uint8 input)' if d['u8_input'] else ''}, {z} words per row */")
+        if i in vert:
+            wt, ev = vertical_planes(d["signs"], d["threshold"])
+            L.append(f"#if defined(SYMBEX_BOOL_VERTICAL)   /* {-(-out // 128)} groups of 128 neurons: {n_in} + 1 weight "
+                     f"planes and {VERTICAL_EP} threshold planes each */")
+            L += _hex_lines(f"{name}_vw{i}", wt) + _hex_lines(f"{name}_ve{i}", ev)
+            L.append(f"static const struct SymbexDenseVertical {name}_v{i} = "
+                     + c_header.struct(in_features=n_in, out_features=out, planes=f"{name}_vw{i}",
+                                       e_planes=f"{name}_ve{i}") + ";")
+            L.append("#else")
         L.append(f"static SYMBEX_ROM uint32_t {name}_w{i}[{out * z}] __attribute__((aligned(16))) = {{")
         for row in rows:
             L.append("    " + ", ".join(f"0x{int(v):08X}u" for v in row) + ",")
@@ -351,6 +420,8 @@ def _write_header_and(layers, path, name):
         else:
             L.append(f"static SYMBEX_ROM int64_t {name}_scale[{out}] = {{" + ", ".join(f"{int(v)}LL" for v in d["scale"]) + "};")
             L.append(f"static SYMBEX_ROM int32_t {name}_shift[{out}] = {{" + ", ".join(str(int(v)) for v in d["shift"]) + "};")
+        if i in vert:
+            L.append("#endif")
         L.append("")
     L += [f"/* Full inference: x = {n0} uint8 inputs (same order as the training tensor, flattened).",
           " * Returns the predicted class. Not reentrant (static buffers). */",
@@ -358,9 +429,18 @@ def _write_header_and(layers, path, name):
           f"    static int32_t raw[{max_n}];",
           f"    static uint32_t bits_a[{max_z}] __attribute__((aligned(16))), bits_b[{max_z}] __attribute__((aligned(16)));",
           f"    static uint8_t work[{32 * strides[0]}] __attribute__((aligned(16)));   /* prepared input of layer 0 */",
+          *(["#if defined(SYMBEX_BOOL_VERTICAL)   /* one block for every vertical layer (zero at start: static) */",
+              f"    static uint32_t v_work[{v_words}] __attribute__((aligned(16)));",
+              "#endif"] if vert else []),
           "    uint32_t* in_bits = bits_a;", "    uint32_t* out_bits = bits_b;", "    SYMBEX_MARK(0);"]
     for i, d in enumerate(layers):
         out, n_in = d["signs"].shape
+        if i in vert:
+            L += ["#if defined(SYMBEX_BOOL_VERTICAL)", f"    (void)symbex_dense_vertical(&{name}_v{i}, in_bits, out_bits, v_work);",
+                  "#else", f"    symbex_and_raw(in_bits, {n_in}, {name}_w{i}, {strides[i]}, {out}, {name}_cw{i}, raw);",
+                  f"    symbex_dense_threshold(raw, {name}_t{i}, out_bits, {out});", "#endif",
+                  "    { uint32_t* t = in_bits; in_bits = out_bits; out_bits = t; }", f"    SYMBEX_MARK({i + 1});"]
+            continue
         if d["u8_input"]:
             L.append(f"    symbex_and_input_u8(x, {n_in}, {name}_w{i}, {strides[i]}, {out}, work, raw);")
         else:
@@ -385,10 +465,14 @@ def _write_header_and(layers, path, name):
 _TEST_MAIN = c_build.TEST_MAIN        # the name other scripts import
 
 
-def validate_c(header_path, lib_path, x_u8, expected):
-    """Compiles the header + lib_symbex with gcc and runs it on x_u8. Returns (equal, total, message)."""
+def validate_c(header_path, lib_path, x_u8, expected, vertical=False):
+    """Compiles the header + lib_symbex with gcc and runs it on x_u8. vertical: built with -DSYMBEX_BOOL_VERTICAL
+    (its large binary layers on the dense vertical engine). Returns (equal, total, message)."""
     return c_build.check(header_path, lib_path, x_u8, expected, std="c99",
-                         sources=["layers/dense/symbex_dense.c", "ops/symbex_and.c", "hal/generic/symbex_hal_impl.c"])
+                         sources=["layers/dense/symbex_dense.c", "ops/symbex_and.c", "hal/generic/symbex_hal_impl.c"]
+                         + (["layers/conv/symbex_bool_vertical.c", "layers/conv/symbex_bool.c",
+                             "layers/conv/symbex_bool1d.c"] if vertical else []),
+                         flags=["-DSYMBEX_BOOL_VERTICAL"] if vertical else [])
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -483,12 +567,16 @@ def export_and_validate(model, val_dataset, out_dir, lib_path, mean=(), std=(), 
     pred_sim, bits_sim = simulate(layers, x_u8, return_bits=True)
     bit_agreement = [100 * float((captured[i].numpy() == bits_sim[i]).mean()) for i in range(len(bits_sim))]
     equal_c, total_c, msg = validate_c(header_path, lib_path, x_u8, pred_sim)
+    has_vertical = arithmetic == "and" and any(vertical_layer(d) for d in layers)
+    equal_v, total_v, msg_v = (validate_c(header_path, lib_path, x_u8, pred_sim, vertical=True) if has_vertical
+                               else (None, 0, "no layer on the dense vertical engine"))
     save_validation(out_dir, x_u8, ys, pred_sim)
     flash = flash_bytes(layers, arithmetic)
     res = dict(n=n, arithmetic=arithmetic, acc_pytorch=100 * float((pred_pt == ys).mean()), acc_integer=100 * float((pred_sim == ys).mean()),
                fidelity=100 * float((pred_pt == pred_sim).mean()), bit_agreement=bit_agreement,
                flash_bytes=flash, header=header_path,
                c_exactness=None if equal_c is None else 100 * equal_c / total_c, c_note=msg,
+               c_exactness_vertical=None if equal_v is None else 100 * equal_v / total_v, c_note_vertical=msg_v,
                _x_u8=x_u8, _y=ys, _pred_sim=pred_sim, _xs=xs, _layers=layers)   # "_" keys: not saved to JSON
     if verbose:
         print(f"    layers      : " + " -> ".join(str(d["signs"].shape[1]) for d in layers)
@@ -506,4 +594,10 @@ def export_and_validate(model, val_dataset, out_dir, lib_path, mean=(), std=(), 
         else:
             status = "OK" if res["c_exactness"] == 100 else "[X] MISMATCH: bug in the export or the C engine"
             print(f"    EXACTNESS   : {res['c_exactness']:.2f}%  (compiled C vs. integer simulation, must be 100%) {status}")
+        if has_vertical:
+            if res["c_exactness_vertical"] is None:
+                print(f"    EXACTNESS (dense vertical engine, -DSYMBEX_BOOL_VERTICAL): not checked -- {msg_v}")
+            else:
+                status = "OK" if res["c_exactness_vertical"] == 100 else "[X] MISMATCH: bug in the export or the C engine"
+                print(f"    EXACTNESS (dense vertical engine, -DSYMBEX_BOOL_VERTICAL): {res['c_exactness_vertical']:.2f}% {status}")
     return res

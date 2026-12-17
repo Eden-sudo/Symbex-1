@@ -207,6 +207,30 @@ def test_bool1d_vertical_header_builds_and_equals_the_simulation(tmp_path):
             assert np.array_equal(got, np.asarray(expected, dtype=np.int64)), f"{lang} {defines}"
 
 
+
+@needs_compilers
+def test_dense_vertical_header_builds_and_equals_the_simulation(tmp_path):
+    """an AND MLP whose middle layer (40 -> 136: two groups of 128 lanes, the second mostly padding) runs on the dense
+    vertical engine (export/dense.py VERTICAL_MIN_OUT) and whose next layer (136 -> 24) stays standard: the header in C
+    and C++ with -Werror, without and with -DSYMBEX_BOOL_VERTICAL, equal to the simulation"""
+    rng = np.random.default_rng(5)
+    gen = torch.Generator().manual_seed(5)
+    model = _build_mlp(relu=True, bias=True, gen=gen, calib_u8=rng.integers(0, 256, (64, C * H * W), dtype=np.uint8),
+                       hidden=(40, 136, 24))
+    layers = dense.fold(dense.analyze(model, torch.zeros(2, C, H, W)), mean=MEAN, std=STD)
+    assert [dense.vertical_layer(d) for d in layers] == [False, True, False, False]
+    header = str(tmp_path / "model_symbex.h")
+    dense.write_header(layers, header, arithmetic="and")
+    assert "symbex_dense_vertical" in open(header).read()
+    x = rng.integers(0, 256, (N, C * H * W), dtype=np.uint8)
+    expected = np.asarray(dense.simulate(layers, x), dtype=np.int64)
+    for lang in ("c", "cpp"):
+        for defines in ((), ("SYMBEX_BOOL_VERTICAL",)):
+            d = tmp_path / f"{lang}{len(defines)}"
+            d.mkdir()
+            got = _run(header, x, str(d), lang, defines)
+            assert np.array_equal(got, expected), f"{lang} {defines}"
+
 def test_the_format_numbers_agree():
     text = open(os.path.join(LIB, "include", "core", "symbex_format.h")).read()
     fmt = int(re.search(r"#define SYMBEX_FORMAT (\d+)", text).group(1))

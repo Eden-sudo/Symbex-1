@@ -294,8 +294,9 @@ def main():
         for a in ARCHS:
             r = [x for x in rows if x["arch"] == a]
             vb, tb = [x["validation"]["balanced"] for x in r], [x["test"]["balanced"] for x in r]
-            print(f"    {a:<4} validation balanced {np.mean(vb):5.1f} +- {np.std(vb):.1f} %   "
-                  f"test balanced {np.mean(tb):5.1f} +- {np.std(tb):.1f} %")
+            sd = lambda v: np.std(v, ddof=1) if len(v) > 1 else 0.0   # sample sd (n - 1), as every README
+            print(f"    {a:<4} validation balanced {np.mean(vb):5.1f} +- {sd(vb):.1f} %   "
+                  f"test balanced {np.mean(tb):5.1f} +- {sd(tb):.1f} %")
 
 
 if __name__ == "__main__":

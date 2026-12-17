@@ -6,7 +6,7 @@ network reaches on the same 1-bit input (94.4%). Every result on the chip is ide
 simulation on the PC.
 
 The task: scikit-learn Digits (1,797 images of 8x8 pixels, 17 grey levels, 10 classes). The original model is an FP32
-MLP 64 -> 128 -> 10 (98.33% on test, 38.9 KB of weights: it does not even fit the Uno's 32 KB of flash). SYMBEX turns
+MLP 64 -> 128 -> 10 (98.33% on test, 38.0 KB of weights: it does not even fit the Uno's 32 KB of flash). SYMBEX turns
 it into a binary network with the CDT (`tools/cdt.py`), trained on the same data, and runs it with `lib_symbex`.
 
 **Data split** (fixed for every seed and every method, `model.py`): test = 20% stratified (360 images), used once, at
@@ -16,8 +16,8 @@ the other 1,149 images. The FP32 original is trained on the training images only
 ## Main result: fully binary, labels only
 
 Every pixel becomes one bit (its most significant bit), every weight is one bit, every activation is one bit.
-Network 64 -> 256 -> 10 (x2), trained on the labels only, 3 seeds. Test accuracy 94.54 +- 1.31% (validation
-92.25 +- 0.20%), the same on every chip.
+Network 64 -> 256 -> 10 (x2), trained on the labels only, 3 seeds. Test accuracy 94.54 ± 1.31% (validation
+92.25 ± 0.20%), the same on every chip.
 
 | Board | Arithmetic | Latency (weights in flash) | Latency (weights in RAM) | RAM | Flash | Equal to the simulation |
 |---|---|---|---|---|---|---|
@@ -38,7 +38,7 @@ simulation (`results/<chip>/*_dec13.json`). The December library added a loop fo
 1.4-1.9x faster than in November: ESP32 0.232 -> 0.129 ms) and a faster input total on the S3 (AND 0.109 -> 0.068 ms).
 
 How close is that to the limit? With the input reduced to one bit per pixel, an FP32 MLP (scikit-learn, 256 hidden
-neurons, same split, 3 seeds) reaches 94.35 +- 0.16% on test. **The binary network matches it**: binarizing the network
+neurons, same split, 3 seeds) reaches 94.35 ± 0.16% on test. **The binary network matches it**: binarizing the network
 costs nothing here; what costs is binarizing the input (FP32 on grey levels: 98.33%).
 
 ## The precision ladder: FP32, INT8, INT4, INT2, binary (December 12, 2026)
@@ -60,11 +60,11 @@ would take the INT8 time.
 |---|---|---|---|
 | FP32 | 98.61% | 99.17% | 76.6 KB (.tflite) |
 | INT8, TFLite Micro (PTQ) | -- | 99.17% | 27.5 KB (.tflite) |
-| INT8, ESP-DL (PTQ) | 98.61% | 99.17% | 21.5 KB (.espdl) |
-| INT8 QAT | 98.84 +- 0.20% | 98.33 +- 0.00% | 18.5 KB |
-| INT4 QAT | 98.84 +- 0.20% | 98.33 +- 0.00% | 9.3 KB |
-| INT2 QAT | 98.50 +- 0.20% | 97.87 +- 0.32% | 4.6 KB |
-| **SYMBEX (binary hidden + output)** | 98.03 +- 0.20% | **98.43 +- 0.32%** | **5.5 KB** of flash (3.4 KB with XNOR, ESP32) |
+| INT8, ESP-DL (PTQ) | 98.61% | 99.17% | 21.4 KB (.espdl) |
+| INT8 QAT | 98.84 ± 0.20% | 98.33 ± 0.00% | 18.5 KB |
+| INT4 QAT | 98.84 ± 0.20% | 98.33 ± 0.00% | 9.3 KB |
+| INT2 QAT | 98.50 ± 0.20% | 97.87 ± 0.32% | 4.6 KB |
+| **SYMBEX (binary hidden + output)** | 98.03 ± 0.20% | **98.43 ± 0.32%** | **5.5 KB** of flash (3.4 KB with XNOR, ESP32) |
 
 **Latency** (ms per image, 360 test images; every chip result equal to its PC simulation or interpreter 100 %):
 
@@ -80,7 +80,7 @@ SYMBEX: 3 seeds, sd <= 0.004 ms. ESP-NN INT8 / INT4 / INT2: seed 42 (integer acc
 ESP-DL and ESP-NN run on the ESP chips only; ESP-DL in RAM on the S3 only (the main comparison is TFLite).
 SYMBEX RAM use: S3 2.1 / 7.5 KB (flash / RAM weights), ESP32 0.7 / 4.1, Hazard3 2.2 / 7.7, M33 66.1 / 71.5 KB (its
 `lut16` count table), Uno 0.20 KB. On the Uno only SYMBEX runs: TFLite Micro, ESP-NN and ESP-DL do not support AVR
-(the same 64-256-10 network, 3.4 KB of flash with XNOR, 25.70 +- 0.05 ms, 2 KB of RAM is enough).
+(the same 64-256-10 network, 3.4 KB of flash with XNOR, 25.70 ± 0.05 ms, 2 KB of RAM is enough).
 
 What it says:
 
@@ -117,9 +117,9 @@ the comparison at the input everyone else uses.
 
 | Hidden neurons | Validation | Test | Uno latency | ESP32 latency | Flash (XNOR) |
 |---|---|---|---|---|---|
-| **256 (x2)** | **92.25 +- 0.20%** | **94.54 +- 1.31%** | **5.34 ms** | **0.129 ms** | **3.4 KB** |
-| 512 (x4) | 92.13 +- 0.53% | 94.44 +- 0.73% | 9.93 ms | 0.444 ms | 6.7 KB |
-| 1024 (x8) | 92.13 +- 0.40% | 94.54 +- 0.16% | 19.16 ms | -- | 13.4 KB |
+| **256 (x2)** | **92.25 ± 0.20%** | **94.54 ± 1.31%** | **5.34 ms** | **0.129 ms** | **3.4 KB** |
+| 512 (x4) | 92.13 ± 0.53% | 94.44 ± 0.73% | 9.93 ms | 0.444 ms | 6.7 KB |
+| 1024 (x8) | 92.13 ± 0.40% | 94.54 ± 0.16% | 19.16 ms | -- | 13.4 KB |
 
 The Uno runs the three widths with the current weights, 100% equal to the simulation. ESP32: x2 measured December 13
 (XNOR, flash); x4 is the October model of that shape, measured before the December library (to be measured again).
@@ -131,14 +131,14 @@ The first layer can take each pixel with k bits instead of 1 (k bit planes, stil
 
 | Bits per pixel | Validation | Test | Uno latency | Flash |
 |---|---|---|---|---|
-| 1 | 85.76 +- 1.39% | 88.52 +- 0.16% | 5.34 ms | 3.4 KB |
-| 2 | 96.41 +- 0.40% | 96.57 +- 0.32% | 11.20 ms | 3.4 KB |
-| **4** | **98.15 +- 0.53%** | **97.41 +- 0.42%** | **21.92 ms** | 3.4 KB |
-| 8 | 98.03 +- 0.20% | 97.87 +- 0.42% | 25.63 ms | 3.4 KB |
+| 1 | 85.76 ± 1.39% | 88.52 ± 0.16% | 5.34 ms | 3.4 KB |
+| 2 | 96.41 ± 0.40% | 96.57 ± 0.32% | 11.20 ms | 3.4 KB |
+| **4** | **98.15 ± 0.53%** | **97.41 ± 0.42%** | **21.92 ms** | 3.4 KB |
+| 8 | 98.03 ± 0.20% | 97.87 ± 0.42% | 25.63 ms | 3.4 KB |
 
 4 bits reach the accuracy of 8 bits on validation: Digits has only 17 grey levels. With 1 bit, distillation hurts
-(88.5% here vs 94.5% with the labels only, see below). With 4 bits both recipes tie (labels only: 98.26 +- 0.69%
-validation, 97.87 +- 0.58% test).
+(88.5% here vs 94.5% with the labels only, see below). With 4 bits both recipes tie (labels only: 98.26 ± 0.69%
+validation, 97.87 ± 0.58% test).
 
 Every Uno latency here is measured with the current weights, 3 seeds, 100% equal to the simulation.
 
@@ -148,15 +148,15 @@ Superseded by the precision ladder above (8-bit input, labels only, every method
 measured in October / December 9, 2026. Same 360 test images, weights in flash, 3 seeds for SYMBEX (x2, 4-bit input, distillation); TFLite Micro is the
 official INT8 conversion of the FP32 original (98.33%), 100% equal to the PC interpreter on both boards.
 
-| Board | INT8, TFLite Micro | SYMBEX | Speed | Flash: INT8 / SYMBEX |
+| Board | INT8, TFLite Micro (October build, esp-nn before 1.6.0) | SYMBEX | Speed | Flash: INT8 / SYMBEX |
 |---|---|---|---|---|
 | Arduino Uno | not supported (AVR); the FP32 model does not fit | **21.92 ms**, 97.41% | only SYMBEX runs | -- / 3.4 KB |
 | ESP32 | 0.763 ms, 98.33% | **0.382 ms**, 97.41% | **2.0x faster** | 14.7 / 5.5 KB |
 | ESP32-S3 | 0.110 ms, 98.33% | **0.109 ms**, 97.41% | a tie (1.01x) | 14.7 / 5.5 KB |
 
 SYMBEX runs AND on both ESP32 chips for this model (and on both cores of the Pico 2: 0.396 ms on the M33, 0.473 ms on
-the Hazard3; TFLite Micro on the Pico 2 is future work). The fully binary network of the main result is faster still:
-0.129 ms on the ESP32 (5.9x faster than INT8; December 13 library) at 94.5%. On the S3, where ESP-NN runs INT8 on the PIE SIMD unit,
+the Hazard3; TFLite Micro on the Pico 2 is in the ladder table above, for the 256-hidden network). The fully binary network of the main result is faster still:
+0.129 ms on the ESP32 (5.9x faster than that October INT8 build of the 128-hidden network; December 13 library) at 94.5%. On the S3, where ESP-NN runs INT8 on the PIE SIMD unit,
 this small network leaves SYMBEX no room: both take about 0.11 ms, and INT8 is 0.9 points more accurate.
 
 ### Where to cut the pixel (binary input)
@@ -166,9 +166,9 @@ The 1-bit input keeps a pixel when it is at least a threshold (on the original 0
 
 | Threshold | Validation | Test |
 |---|---|---|
-| any ink (> 0) | 91.32 +- 0.69% | 90.74 +- 0.58% |
-| >= 6 | **93.98 +- 0.40%** | 94.63 +- 0.85% |
-| >= 8 (the most significant bit) | 92.13 +- 0.53% | 94.44 +- 0.73% |
+| any ink (> 0) | 91.32 ± 0.69% | 90.74 ± 0.58% |
+| >= 6 | **93.98 ± 0.40%** | 94.63 ± 0.85% |
+| >= 8 (the most significant bit) | 92.13 ± 0.53% | 94.44 ± 0.73% |
 
 On validation >= 6 is better (+1.9 points); on test both tie. The main result keeps the most significant bit because
 it needs no step on the chip (a threshold of 6 costs one comparison per pixel before the network).
@@ -181,11 +181,11 @@ original was trained on grey levels, and on binary input it drops to 71-91%. Tes
 
 | Configuration | Distillation | Labels only | The original on that input |
 |---|---|---|---|
-| 1-bit input (> 0), x4 | 74.44 +- 1.55% | **90.74 +- 0.58%** | 70.83% |
-| 1-bit input (>= 6), x4 | 90.74 +- 1.05% | **94.63 +- 0.85%** | 91.39% |
-| 1-bit input (>= 8), x4 | 88.52 +- 0.42% | **94.44 +- 0.73%** | 88.33% |
-| 1-bit input (>= 8), x2 | 88.52 +- 0.16% | **94.54 +- 1.31%** | 88.33% |
-| 4-bit input, x2 | 97.41 +- 0.42% | 97.87 +- 0.58% | 98.33% |
+| 1-bit input (> 0), x4 | 74.44 ± 1.55% | **90.74 ± 0.58%** | 70.83% |
+| 1-bit input (>= 6), x4 | 90.74 ± 1.05% | **94.63 ± 0.85%** | 91.39% |
+| 1-bit input (>= 8), x4 | 88.52 ± 0.42% | **94.44 ± 0.73%** | 88.33% |
+| 1-bit input (>= 8), x2 | 88.52 ± 0.16% | **94.54 ± 1.31%** | 88.33% |
+| 4-bit input, x2 | 97.41 ± 0.42% | 97.87 ± 0.58% | 98.33% |
 
 With a strong teacher the picture flips: see `cnn_cifar_resnet20`, where distillation from a published ResNet-20 adds
 4.8 points. The same rule explains both.
@@ -249,6 +249,14 @@ of October 28 were made with `tools/chip_test.py` on the exported folders (both 
 the ESP32-S3 through its native USB port with `--usb`). Re-measured on December 9, 2026 on master (`4953550`), 3 seeds, 5 boards:
 every result reproduces (latency within 0.002 ms, RAM within 0.02 KB, equal to the simulation 100 %); the new
 measurements are in `results/<chip>/` and on Hugging Face.
+
+## Future work
+
+1. **Energy per inference** on the boards, measured like the other benchmarks (`ENERGY.md` in each of their folders).
+2. **The vertical first layer for the 1-bit input on the ESP32-S3:** alone, its kernel is 5-10× faster
+   (`benchmarks/experiments/chip_kernels/LOGBOOK_first_layer.md`); the whole network with it is not measured yet.
+3. **The pixel threshold chosen on validation:** `>= 6` is 1.9 points better there than the most significant bit used
+   by the main result, for one comparison per pixel on the chip.
 
 ## Files
 

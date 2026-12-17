@@ -10,10 +10,12 @@ nothing is typed in by hand. When a benchmark is re-measured, run this again and
 Charts:
   speedup.svg   how many times faster the fully binary network runs than the official INT8 one (TensorFlow Lite
                 Micro), same network, same chip, weights in flash for both (plus the MLP with weights in RAM); on the
-                ESP32-S3 the conv networks that have it use the vertical engine (the S3's own: its 128-bit logic), the
-                standard engine as an extra row; ResNet-8 is the README's (int8 stem + pooled int8 classifier), on the
-                classic ESP32 with the vertical engine's compact mode; the
-                ECG row is its large 1D network (the benchmark's other two are in its README)
+                ESP32-S3 the conv networks use the vertical engine (the S3's own: its 128-bit logic), the standard
+                engine as an extra row for ResNet-8; ResNet-8 is the fully binary network (thermometer input, every
+                layer binary: the baseline of the docs), on the classic ESP32 with the vertical engine's compact mode;
+                the ECG row is its large 1D network (the benchmark's other two are in its README). December 2026
+                files (TFLite Micro with ESP-NN 1.6.0), except the fully binary ResNet-8 on the S3 (November 2026,
+                seed 42 checked again on December 15 within 3 %, results/studies/w1_dec15_check.json)
   flash.svg     flash used by each model, SYMBEX vs. INT8 (the whole model: weights, thresholds, scales)
   pareto_mlp.svg  accuracy against latency, MLP on Fashion-MNIST, ESP32-S3, weights in flash and in RAM: INT8 /
                 INT4 / INT2 (tools/lowbit, QAT) and SYMBEX networks sized for binary, the same recipe (validation,
@@ -39,39 +41,44 @@ FOMO = "conv2d/fomo_voc_person/results"
 FASHION = "mlp/mlp_fashion/results"
 SOURCES = {
     "resnet_s3": f"{RESNET}/s3/symbex_seeds_s3_swar_w1.json",
-    "resnet_s3_int8": f"{RESNET}/s3/tflite_s3.json",
+    "resnet_s3_int8": f"{RESNET}/s3/tflite_s3_espnn160.json",
     "resnet_esp32": f"{RESNET}/esp32/symbex_seeds_esp32_lut16_w1.json",
-    "resnet_esp32_int8": f"{RESNET}/esp32/tflite_esp32.json",
-    "fomo_s3": f"{FOMO}/s3/symbex_seeds_s3_swar_c32-32-128_b1-2-2_w40_e100.json",
-    "fomo_s3_int8": f"{FOMO}/s3/tflite_s3_c32-32-128_b1-2-2_w20_e60.json",
-    "fomo_esp32": f"{FOMO}/esp32/symbex_seeds_esp32_lut16_c32-32-128_b1-2-2_w40_e100.json",
+    "resnet_esp32_int8": f"{RESNET}/esp32/tflite_esp32_espnn160.json",
+    "fomo_s3": f"{FOMO}/s3/symbex_seeds_s3_swar_vertical_c32-32-128_b1-2-2_w40_e100_dec14.json",
+    "fomo_s3_int8": [f"{FOMO}/s3/tflite_s3_c32-32-128_b1-2-2_w40_e100_s{s}_pt.json" for s in (42, 43, 44)],
+    "fomo_esp32": f"{FOMO}/esp32/symbex_seeds_esp32_lut16_c32-32-128_b1-2-2_w40_e100_dec14.json",
     "mlp_sizing": f"{FASHION}/sizing/fashion_sizing.json",
-    "mlp_s3_int8": f"{FASHION}/s3/tflite_s3_h128_512.json",
-    "mlp_s3_int8_ram": f"{FASHION}/s3/tflite_s3_h128_512_ram.json",
-    "mlp_esp32": f"{FASHION}/esp32/symbex_h128_512_s42_chip_esp32_swar_flash.json",
-    "mlp_esp32_int8": f"{FASHION}/esp32/tflite_esp32_h128_512.json",
+    "mlp_s3_int8": f"{FASHION}/tflite/reproduce_2026-12-09/tflite_s3_h128_512.json",
+    "mlp_s3_int8_ram": f"{FASHION}/tflite/reproduce_2026-12-09/tflite_s3_h128_512_ram.json",
+    "mlp_esp32_int8": f"{FASHION}/tflite/reproduce_2026-12-09/tflite_esp32_h128_512.json",
+    # the December 2026 chip runs of the sized MLP (labels only), one file per seed
+    "mlp_s3": [f"{FASHION}/sizing/final_2026-12-12/h128_512_s{s}_nodistill_s3_swar_flash_mask.json" for s in (42, 43, 44)],
+    "mlp_s3_ram": [f"{FASHION}/sizing/final_2026-12-12/h128_512_s{s}_nodistill_s3_swar_ram_mask.json" for s in (42, 43, 44)],
+    "mlp_esp32": [f"{FASHION}/sizing/final_2026-12-12/h128_512_s{s}_nodistill_esp32_swar_flash_mask.json" for s in (42, 43, 44)],
     "mlp_lowbit": f"{FASHION}/studies/lowbit.json",
     "mlp_lowbit_s3_flash": f"{FASHION}/s3/lowbit_esp_nn_s3_flash.json",
     "mlp_lowbit_s3_ram": f"{FASHION}/s3/lowbit_esp_nn_s3_ram.json",
     "resnet_pc_int8": f"{RESNET}/pc/tflite_pc.json",
     "resnet_s3_vertical": f"{RESNET}/s3/symbex_seeds_s3_swar_w1_vertical.json",
-    # the README's ResNet-8 (int8 stem + Bop + pooled int8 classifier): the S3 on its vertical engine, the classic
-    # ESP32 on the vertical engine's compact mode, the S3's standard engine as an extra row
-    "resnet_s3_best": f"{RESNET}/s3/symbex_seeds_s3_swar_w1_int8stem_pool2_vertical.json",
-    "resnet_s3_best_standard": f"{RESNET}/s3/symbex_seeds_s3_swar_w1_int8stem_pool2.json",
-    "resnet_esp32_best": f"{RESNET}/esp32/symbex_seeds_esp32_lut16_w1_int8stem_pool2_vertical_compact.json",
-    "mlp_sizing_labels": f"{FASHION}/sizing/fashion_sizing_nodistill.json",
-    "mlp_int8_qat_labels": f"{FASHION}/pc/int8_e15_h128_512_nodistill_pc.json",
+    # the fully binary ResNet-8 (the docs' baseline): the S3 on its vertical engine, the classic ESP32 on the
+    # vertical engine's compact mode, the S3's standard engine as an extra row
+    "resnet_s3_best": f"{RESNET}/s3/symbex_seeds_s3_swar_w1_vertical.json",
+    "resnet_s3_best_standard": f"{RESNET}/s3/symbex_seeds_s3_swar_w1.json",
+    "resnet_esp32_best": f"{RESNET}/esp32/symbex_seeds_esp32_lut16_w1_vertical_compact_dec15.json",
+    "mlp_sizing_labels": f"{FASHION}/sizing/reproduce_2026-12-09/sizing_128_512_nodistill.json",
+    "mlp_int8_qat_labels": f"{FASHION}/studies/lowbit_h128_512_nodistill.json",
 }
 # the ResNet-8s of the Pareto chart: (label, file name part); the boards' files are symbex_seeds_<board>_<name>.json
 RESNET_PARETO = {
     "s3": [("binary", "swar_w1"), ("binary, vertical", "swar_w1_vertical"),
-           ("16-32-128", "swar_c16-32-128_b1-1-2"), ("int8 stem", "swar_w1_int8stem_pool2"),
-           ("int8 stem, vertical", "swar_w1_int8stem_pool2_vertical"),
-           ("int8 stem, prepared", "swar_w1_int8stem_pool2_vertical_prepared")],
-    "esp32": [("binary", "lut16_w1"), ("16-32-128", "lut16_c16-32-128_b1-1-2"),
-              ("int8 stem", "lut16_w1_int8stem_pool2"),
-              ("int8 stem, vertical compact", "lut16_w1_int8stem_pool2_vertical_compact")],
+           ("binary, prepared", "swar_w1_vertical_prepared"),
+           ("16-32-128", "swar_c16-32-128_b1-1-2"), ("mixed", "swar_w1_int8stem_pool2_dec14"),
+           ("mixed, vertical", "swar_w1_int8stem_pool2_vertical_dec14"),
+           ("mixed, prepared", "swar_w1_int8stem_pool2_vertical_prepared_dec14")],
+    "esp32": [("binary", "lut16_w1"), ("binary, vertical compact", "lut16_w1_vertical_compact_dec15"),
+              ("16-32-128", "lut16_c16-32-128_b1-1-2"),
+              ("mixed", "lut16_w1_int8stem_pool2_dec14"),
+              ("mixed, vertical compact", "lut16_w1_int8stem_pool2_vertical_compact_dec14")],
 }
 for _board, _rows in RESNET_PARETO.items():
     for _label, _name in _rows:
@@ -81,13 +88,13 @@ MLP_SHAPE = "784-128-512-10"
 ECG = "conv1d/ecg_mitbih/results"
 ECG_SEEDS = (42, 43, 44)
 SOURCES.update({
-    "ecg_s3": [f"{ECG}/s3/l_binary_e100_s{s}_rr/chip_s3_swar_flash_mask.json" for s in ECG_SEEDS],
-    "ecg_s3_int8": [f"{ECG}/s3/tflite_s3_l_s{s}_rr.json" for s in ECG_SEEDS],
-    "ecg_esp32": [f"{ECG}/esp32/l_binary_e100_s{s}_rr/chip_esp32_swar_flash_mask.json" for s in ECG_SEEDS],
-    "ecg_esp32_int8": [f"{ECG}/esp32/tflite_esp32_l_s{s}_rr.json" for s in ECG_SEEDS],
+    "ecg_s3": [f"{ECG}/s3/l_binary_e100_s{s}_rr/chip_s3_swar_flash_mask_vertical_v1d.json" for s in ECG_SEEDS],
+    "ecg_s3_int8": [f"{ECG}/s3/tflite_s3_l_s{s}_rr_espnn160.json" for s in ECG_SEEDS],
+    "ecg_esp32": [f"{ECG}/esp32/l_binary_e100_s{s}_rr/chip_esp32_swar_flash_mask_mac16.json" for s in ECG_SEEDS],
+    "ecg_esp32_int8": [f"{ECG}/esp32/tflite_esp32_l_s{s}_rr_espnn160.json" for s in ECG_SEEDS],
     "ecg_train": [f"{ECG}/pc/l_binary_e100_s{s}_rr/train.json" for s in ECG_SEEDS],
     "ecg_pc_int8": [f"{ECG}/pc/tflite_pc_l_s{s}_rr.json" for s in ECG_SEEDS],
-    "fomo_pc_int8": [f"{FOMO}/pc/tflite_pc_c32-32-128_b1-2-2_w20_e60{x}.json" for x in ("", "_s43", "_s44")],
+    "fomo_pc_int8": [f"{FOMO}/pc/tflite_pc_c32-32-128_b1-2-2_w40_e100_s{s}_pt.json" for s in (42, 43, 44)],
 })
 
 # Colors: the first four slots of a color-blind-checked categorical palette, stepped for each theme (SYMBEX, INT8,
@@ -140,13 +147,12 @@ def mlp_row():
 
 def speedup_rows():
     """(label, SYMBEX ms, INT8 ms or None when INT8 does not fit, source keys)."""
-    mlp = mlp_row()
     return [
-        ("MLP · ESP32-S3", mlp["ms_measured"]["s3 flash"], load("mlp_s3_int8")["median_ms"],
-         ["mlp_sizing", "mlp_s3_int8"]),
-        ("MLP · ESP32-S3, weights in RAM", mlp["ms_measured"]["s3 ram"], load("mlp_s3_int8_ram")["median_ms"],
-         ["mlp_sizing", "mlp_s3_int8_ram"]),
-        ("MLP · ESP32", load("mlp_esp32")["median_ms"], load("mlp_esp32_int8")["median_ms"],
+        ("MLP · ESP32-S3", files_mean("mlp_s3", "median_ms"), load("mlp_s3_int8")["median_ms"],
+         ["mlp_s3", "mlp_s3_int8"]),
+        ("MLP · ESP32-S3, weights in RAM", files_mean("mlp_s3_ram", "median_ms"), load("mlp_s3_int8_ram")["median_ms"],
+         ["mlp_s3_ram", "mlp_s3_int8_ram"]),
+        ("MLP · ESP32", files_mean("mlp_esp32", "median_ms"), load("mlp_esp32_int8")["median_ms"],
          ["mlp_esp32", "mlp_esp32_int8"]),
         # the S3's own engine (vertical) is its row; the standard engine stays as the second one
         ("ResNet-8 · ESP32-S3", seeds_mean(load("resnet_s3_best"), "latency_ms"),
@@ -155,7 +161,7 @@ def speedup_rows():
          load("resnet_s3_int8")["latency_ms"], ["resnet_s3_best_standard", "resnet_s3_int8"]),
         ("ResNet-8 · ESP32", seeds_mean(load("resnet_esp32_best"), "latency_ms"),
          load("resnet_esp32_int8")["latency_ms"], ["resnet_esp32_best", "resnet_esp32_int8"]),
-        ("FOMO person · ESP32-S3", seeds_mean(load("fomo_s3"), "latency_ms"), load("fomo_s3_int8")["latency_ms"],
+        ("FOMO person · ESP32-S3", seeds_mean(load("fomo_s3"), "latency_ms"), files_mean("fomo_s3_int8", "latency_ms"),
          ["fomo_s3", "fomo_s3_int8"]),
         ("FOMO person · ESP32", seeds_mean(load("fomo_esp32"), "latency_ms"), None, ["fomo_esp32"]),
         ("ECG beats, large 1D net · ESP32-S3", files_mean("ecg_s3", "median_ms"), files_mean("ecg_s3_int8", "median_ms"),
@@ -171,7 +177,7 @@ def flash_rows():
         (f"MLP {MLP_SHAPE}", mlp_row()["flash_kb"], load("mlp_s3_int8")["flash_kb"], ["mlp_sizing", "mlp_s3_int8"]),
         ("ResNet-8 (CIFAR-10)", seeds_mean(load("resnet_s3_best"), "flash_kb"), load("resnet_s3_int8")["model_kb"],
          ["resnet_s3_best", "resnet_s3_int8"]),
-        ("FOMO person detection", seeds_mean(load("fomo_s3"), "flash_kb"), load("fomo_s3_int8")["model_kb"],
+        ("FOMO person detection", seeds_mean(load("fomo_s3"), "flash_kb"), files_mean("fomo_s3_int8", "model_kb"),
          ["fomo_s3", "fomo_s3_int8"]),
         ("ECG beats, large 1D network", files_mean("ecg_s3", "model_flash") / 1024, files_mean("ecg_s3_int8", "model_kb"),
          ["ecg_s3", "ecg_s3_int8"]),
@@ -187,7 +193,7 @@ def cost_rows(speed):
     mlp = next(r for r in load("mlp_sizing_labels")["rows"] if r["shape"] == MLP_SHAPE)
     fomo = load("fomo_s3")
     return [
-        ("MLP, Fashion-MNIST", "accuracy", load("mlp_int8_qat_labels")["metodos"]["qat"]["precision_10k"], mlp["test"],
+        ("MLP, Fashion-MNIST", "accuracy", load("mlp_int8_qat_labels")["bits"]["8"]["qat"]["test"]["mean"], mlp["test"],
          chips("MLP"), ["mlp_int8_qat_labels", "mlp_sizing_labels"]),
         ("ResNet-8, CIFAR-10", "accuracy", load("resnet_pc_int8")["int8_accuracy"],
          seeds_mean(load("resnet_s3_best"), "test_accuracy"), chips("ResNet-8"), ["resnet_pc_int8", "resnet_s3_best"]),
@@ -404,7 +410,7 @@ MLP_TITLE = ("Accuracy against latency: where one bit sits",
 RESNET_TITLE = ("ResNet-8 on CIFAR-10: speed bought with accuracy",
                 "Accuracy on the PC (10,000 test images; SYMBEX mean ± sd of 3 seeds), latency on the chip, weights in flash",
                 "INT8: official MLPerf Tiny model (TFLite Micro) · SYMBEX: the same network in 1 bit; 16-32-128 sized for "
-                "binary; int8 stem: 8-bit first layer + pooled int8 classifier",
+                "binary; mixed: int8 first layer + pooled int8 classifier",
                 "Accuracy against latency, ResNet-8 on the ESP32-S3 and the ESP32: SYMBEX vs. INT8")
 
 
