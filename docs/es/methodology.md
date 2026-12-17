@@ -65,6 +65,9 @@ Cada benchmark marca esta lista. Una casilla vacía se escribe en el README del 
 **Modelo**
 - [ ] La **arquitectura oficial** (MLPerf Tiny, Edge Impulse, la del artículo) y, si SYMBEX se redimensiona, **la
       misma forma redimensionada** para todos los métodos.
+- [ ] **Una arquitectura por benchmark** (regla del 9 de diciembre de 2026): cada escalón (FP32, INT8, INT4, INT2,
+      1 bit) es **la misma red** que la base (el modelo oficial u original, FP32 o INT8), de preferencia todos sacados
+      del mismo modelo FP32. Un benchmark cuyos escalones usan formas distintas lo dice hasta que se corrija.
 - [ ] Un modelo FP32 de partida por semilla, compartido por todos los métodos; se guarda su sha256.
 - [ ] La misma receta para todos los métodos: épocas, optimizador, semillas 42 / 43 / 44, división de datos. Cuando una
       receta favorece a un método (destilación frente a solo etiquetas), se muestran las dos.
@@ -77,7 +80,12 @@ Cada benchmark marca esta lista. Una casilla vacía se escribe en el README del 
       de los datos de entrenamiento (ECG: 4 particiones por paciente dentro de DS1), y el README lo dice.
 
 **Métodos**
-- [ ] FP32 (el techo), INT8 (TFLite Micro), INT4, INT2 (`tools/lowbit`), SYMBEX.
+- [ ] FP32 (el techo), INT8 (TFLite Micro), INT4, INT2 (`tools/lowbit`), SYMBEX, **todos medidos en el chip**, FP32
+      incluido (precisión en el PC; latencia, RAM y flash en cada placa).
+- [ ] **El framework optimizado del fabricante** para FP32 / INT8, para que la referencia sea la más fuerte disponible,
+      junto a la más usada: ESP-DL y TensorFlow Lite Micro con ESP-NN en el ESP32 / ESP32-S3; TensorFlow Lite Micro con
+      CMSIS-NN en el Cortex-M33 del Pico 2; los kernels de referencia de TensorFlow Lite Micro en el Hazard3 (sin
+      librería del fabricante). INT4 / INT2 corren en `tools/lowbit` (código nuestro: se dice siempre).
 - [ ] Los híbridos (una primera capa o un clasificador int8 dentro de una red binaria) se etiquetan como tales, con sus
       **bits promedio por peso** (bits de todos los pesos / número de pesos); "totalmente binario" es 1 bit en todo.
 
@@ -156,8 +164,17 @@ modelo en un proyecto o medirlo en una placa sin reentrenar.
 
 Cada JSON que se escribe en `results/` guarda la placa, dónde están los pesos, el modo de conteo, el motor, el número
 de imágenes, la precisión, la latencia (mediana y mínima), la flash, la RAM y si la placa es igual a la simulación.
-Falta agregar a todos los archivos, para que no se vuelvan a mezclar resultados de fechas distintas: el commit de la
-librería, las versiones del toolchain, el reloj y el sha256 del modelo FP32.
+**Regla (9 de diciembre de 2026):** cada archivo nuevo guarda además la fecha, el commit de SYMBEX-1, las versiones del
+toolchain y de las librerías, el reloj y el sha256 del modelo FP32, para que no se vuelvan a mezclar resultados de
+fechas distintas (un resultado viejo del ESP32, 3.546 ms, no se pudo explicar al medirlo otra vez en 3.404 ms porque
+no guardaba nada de esto).
+
+## Comprobación de reproducción
+
+Un resultado publicado se comprueba otra vez con el código actual, la misma receta y las mismas semillas. Si la
+diferencia de medias es mayor que la desviación estándar mayor, se busca la causa y se actualiza el README (con la
+fecha y el valor anterior). Las mediciones nuevas se guardan aparte (`results/.../reproduce_<fecha>/`), nunca encima de
+los archivos publicados.
 
 ## Límites
 

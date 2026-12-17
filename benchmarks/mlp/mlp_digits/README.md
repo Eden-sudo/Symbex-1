@@ -120,6 +120,18 @@ With a strong teacher the picture flips: see `cnn_cifar_resnet20`, where distill
 **Without training:** [`reference/`](reference/README.md) holds seed 42 of the main result (64-256-10, fully binary), ready to compile or
 measure, next to its INT8 model.
 
+**Download the trained models:** the 3 seeds of the main result are on Hugging Face,
+[symbex-lab/symbex-mlp-digits](https://huggingface.co/symbex-lab/symbex-mlp-digits): per seed the binarized model
+(`.pth`), the C headers for both arithmetics (AND, XNOR), the configuration, the training / export summaries and the
+measurement on every board (5 chips, both arithmetics, equal to the simulation 100 %), with its date (December 9,
+2026) and the SYMBEX-1 commit (`4953550`). `SHA256SUMS` checks the files.
+
+```
+pip install -U huggingface_hub
+hf download symbex-lab/symbex-mlp-digits --local-dir symbex-mlp-digits
+cd symbex-mlp-digits && sha256sum -c SHA256SUMS
+```
+
 From `benchmarks/mlp/mlp_digits/` (environment `env_bench`).
 
 **Option A -- the same FP32 model (recommended).** The FP32 original is published in `models/digits_mlp.pth`
@@ -146,7 +158,9 @@ python digits_tflite.py --board s3 --port /dev/ttyACM0 --usb
 
 The first run prepares the data (`../../data/digits/`) and, if missing, trains the FP32 original. Trained models stay in `runs/` (the chip stage re-exports in seconds, without retraining). The board measurements
 of October 28 were made with `tools/chip_test.py` on the exported folders (both arithmetics, `--popcount swar`;
-the ESP32-S3 through its native USB port with `--usb`).
+the ESP32-S3 through its native USB port with `--usb`). Re-measured on December 9, 2026 on master (`4953550`), 3 seeds, 5 boards:
+every result reproduces (latency within 0.002 ms, RAM within 0.02 KB, equal to the simulation 100 %); the new
+measurements are in `results/symbex/` and on Hugging Face.
 
 ## Files
 

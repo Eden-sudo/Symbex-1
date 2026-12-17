@@ -13,7 +13,7 @@
    "flash_kb": 3.4296875,
    "arithmetic": "xnor",
    "chip_accuracy": 95.55555555555556,
-   "latency_ms": 5.352,
+   "latency_ms": 5.35,
    "equal": 100.0,
    "ram_kb": 0.205078125,
    "other_latency_ms": null
@@ -26,7 +26,7 @@
    "flash_kb": 3.4296875,
    "arithmetic": "xnor",
    "chip_accuracy": 95.0,
-   "latency_ms": 5.326,
+   "latency_ms": 5.332,
    "equal": 100.0,
    "ram_kb": 0.205078125,
    "other_latency_ms": null
@@ -47,6 +47,6 @@
  ],
  "val_accuracy": "92.25 +- 0.20",
  "test_accuracy": "94.54 +- 1.31",
- "latency_ms": "5.34 +- 0.02",
+ "latency_ms": "5.34 +- 0.01",
  "chip_accuracy": "94.54 +- 1.31"
 }

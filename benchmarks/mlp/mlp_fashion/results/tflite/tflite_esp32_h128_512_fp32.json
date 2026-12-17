@@ -1,0 +1,30 @@
+{
+ "board": "esp32",
+ "model_ram": false,
+ "n": 1000,
+ "shape": "784-128-512-10",
+ "precision": "fp32",
+ "accuracy": 88.5,
+ "equal_pc": 100.0,
+ "median_ms": 90.23,
+ "min_ms": 90.223,
+ "arena_kb": 4.1953125,
+ "flash_kb": 672.4765625,
+ "provenance": {
+  "date": "2026-12-09",
+  "commit": "d8ba36035b94",
+  "lib_commit": "432d59fe7ca2",
+  "lib_dirty": false,
+  "fp32_sha256": "86a2c40513ed4f7f530b72aac9ac8dff12acc9ca9f7142615a26ba98e04ad41a",
+  "cpu_mhz": 240,
+  "platform": [
+   "espressif32 @ 7.1.3",
+   "framework-arduinoespressif32 @ 4.20017.260907+sha.dcc1105b",
+   "framework-espidf @ 4.60100.0",
+   "toolchain-esp32ulp @ 1.23800.240113",
+   "toolchain-riscv32-esp @ 15.2.0+20251204",
+   "toolchain-xtensa-esp-elf @ 15.2.0+20251204"
+  ],
+  "tflm": "esp-tflite-micro 1.4.1"
+ }
+}

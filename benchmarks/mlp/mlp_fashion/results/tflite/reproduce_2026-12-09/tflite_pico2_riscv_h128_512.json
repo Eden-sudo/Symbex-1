@@ -1,0 +1,27 @@
+{
+ "board": "pico2_riscv",
+ "model_ram": false,
+ "n": 1000,
+ "shape": "784-128-512-10",
+ "precision": "int8",
+ "accuracy": 88.6,
+ "equal_pc": 100.0,
+ "median_ms": 37.532,
+ "min_ms": 37.431,
+ "arena_kb": 6.68359375,
+ "flash_kb": 186.9765625,
+ "provenance": {
+  "date": "2026-12-09",
+  "commit": "d8ba36035b94",
+  "lib_commit": "432d59fe7ca2",
+  "lib_dirty": false,
+  "fp32_sha256": "86a2c40513ed4f7f530b72aac9ac8dff12acc9ca9f7142615a26ba98e04ad41a",
+  "cpu_mhz": 150,
+  "platform": [
+   "raspberrypi @ 1.20.0+sha.5d4561a",
+   "framework-arduinopico @ 1.60100.0+sha.fd65f6d4",
+   "toolchain-rp2040-earlephilhower @ 5.160100.260719"
+  ],
+  "tflm": "tflite-micro 85c6999a1f0032f64f3b0002431a357b451275c4"
+ }
+}

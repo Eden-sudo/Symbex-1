@@ -13,9 +13,9 @@
    "flash_kb": 3.4296875,
    "arithmetic": "xnor",
    "chip_accuracy": 95.55555555555556,
-   "latency_ms": 0.232,
+   "latency_ms": 0.234,
    "equal": 100.0,
-   "ram_kb": 0.6640625,
+   "ram_kb": 0.6796875,
    "other_latency_ms": 0.382
   },
   {
@@ -26,9 +26,9 @@
    "flash_kb": 3.4296875,
    "arithmetic": "xnor",
    "chip_accuracy": 95.0,
-   "latency_ms": 0.232,
+   "latency_ms": 0.2345,
    "equal": 100.0,
-   "ram_kb": 0.6640625,
+   "ram_kb": 0.6796875,
    "other_latency_ms": 0.382
   },
   {
@@ -39,14 +39,14 @@
    "flash_kb": 3.4296875,
    "arithmetic": "xnor",
    "chip_accuracy": 93.05555555555556,
-   "latency_ms": 0.2305,
+   "latency_ms": 0.2345,
    "equal": 100.0,
-   "ram_kb": 0.6640625,
+   "ram_kb": 0.6796875,
    "other_latency_ms": 0.382
   }
  ],
  "val_accuracy": "92.25 +- 0.20",
  "test_accuracy": "94.54 +- 1.31",
- "latency_ms": "0.232 +- 0.001",
+ "latency_ms": "0.23 +- 0.00",
  "chip_accuracy": "94.54 +- 1.31"
 }
