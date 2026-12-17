@@ -74,6 +74,7 @@ Newest at the bottom of each list.
 | 65 | §3.2 | engine choice shown only for the S3 (and ResNet-8 off it) | "Which engine on which chip": vertical / standard for ResNet-8, MLP, HAR, ECG on S3, ESP32, M33, Hazard3 (PR #232, 252 new 1D runs, exact) | this commit |
 | 66 | §3.2 table, vertical.md (EN / ES) | ResNet-8 S3 vertical vs standard 5.36× (November prepared 6.03 ms) | 5.38× (December prepared 6.01 ms, the §3.1 table) | this commit |
 | 67 | §2.1, §3.1, §3.2 | Figures 1-5 had captions but no mention in the text (the November text named Figures 2 and 4; the December rewrite dropped them) | one sentence per figure where it is discussed | this commit |
+| 68 | §3.1 Figure 3, §3.2 Figures 4-5, docs/assets | activity recognition left out of the charts ("its SYMBEX chip times are not yet in a results file") | drawn: largest network `max`, 3 seeds, S3 vertical 1.69 vs 7.02 ms (4.16×), ESP32 standard 8.45 vs 18.4 ms (2.17×), cost +9.11 points, flash 5.6 vs 42.5 KB (`tools/dev/docs_charts.py`) | this commit |
 
 ## Open
 

@@ -530,8 +530,8 @@ Figure 3 puts this cost next to the speed-up on each chip.
 *Figure 3. The accuracy cost of going binary (INT8 minus binary, test, fully binary networks) against the speed-up
 over TensorFlow Lite Micro on each chip, weights in flash: MLP +2.46 points (ESP32 9.1×, ESP32-S3 41×), ResNet-8
 +15.69 (2.7×, 3.0×), FOMO +0.05 F1 points (ESP32-S3 2.6×; INT8 does not fit the ESP32), ECG large network -2.56
-balanced-accuracy points (2.2×, 5.2×). Activity recognition is not drawn: its SYMBEX chip times are not yet in a results
-file the chart reads (its numbers are in the table above).*
+balanced-accuracy points (2.2×, 5.2×), activity recognition largest network (Daghero's max) +9.11 (2.2×, 4.2×). The 1D
+networks run on each chip's faster engine: vertical on the ESP32-S3, standard on the ESP32.*
 
 **Energy per inference: preliminary measurements.** Energy was measured, and the data are reported, but they are
 incomplete: the only meter at hand is a USB power meter between the PC and the board, read by eye in whole mAh, while
@@ -585,7 +585,8 @@ int8 before multiplying. Figure 4 shows the speed-up per benchmark.
 *Figure 4. Speed-up of SYMBEX over TensorFlow Lite Micro INT8 (its ms divided by ours), fully binary networks,
 weights in flash unless noted, means of 3 seeds. On the ESP32-S3 the convolutional networks run on the vertical
 engine; the ResNet-8 standard-engine bar (0.80×) shows what the S3's 8-bit SIMD does to INT8 without it. FOMO's INT8
-model does not fit the classic ESP32.*
+model does not fit the classic ESP32. The two 1D rows are each benchmark's largest network (the others are in their
+READMEs).*
 
 **Which engine on which chip.** The vertical engine was written for the S3's 128-bit registers; every network type was
 also measured with it on the other cores (weights in flash, 3 seeds, every run exact; speed-up = standard engine time
@@ -617,7 +618,7 @@ classic ESP32 and the binary one runs there. Figure 5 compares the flash of each
 ![Flash per model](../assets/flash.svg)
 
 *Figure 5. Flash taken by the model, SYMBEX fully binary against INT8 (TensorFlow Lite Micro), same network: ResNet-8
-24.3 against 96.2 KB (4.0×), FOMO 41.2 against 237.1 KB (5.7×), ECG large network 10.1 against 68.6 KB (6.8×).*
+24.3 against 96.2 KB (4.0×), FOMO 41.2 against 237.1 KB (5.7×), ECG large network 10.1 against 68.6 KB (6.8×), activity recognition largest network 5.6 against 42.5 KB (7.6×).*
 
 **Capacity, not training, sets the accuracy cost.** The training-gap study (`experiments/training_gap/`) trains three
 networks of one graph with one recipe: the binary ResNet-8 reaches 70.0 ± 1.1 % on validation and fits 72 % of its
