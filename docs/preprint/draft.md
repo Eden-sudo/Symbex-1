@@ -584,6 +584,26 @@ weights in flash unless noted, means of 3 seeds. On the ESP32-S3 the convolution
 engine; the ResNet-8 standard-engine bar (0.80×) shows what the S3's 8-bit SIMD does to INT8 without it. FOMO's INT8
 model does not fit the classic ESP32.*
 
+**Which engine on which chip.** The vertical engine was written for the S3's 128-bit registers; every network type was
+also measured with it on the other cores (weights in flash, 3 seeds, every run exact; speed-up = standard engine time
+/ vertical engine time, ranges over the networks and both first layers):
+
+| Network | ESP32-S3 | ESP32 | Pico 2 Cortex-M33 | Pico 2 Hazard3 |
+|---|---|---|---|---|
+| ResNet-8 (2D) | 5.36× (prepared) | 1.29× (compact) | 1.15× (prepared) | 0.92× (prepared) |
+| MLP (dense) | 1.77× | 1.23× | 1.34× | 1.28× |
+| HAR (1D) | 1.16-2.13× | 0.92-1.19× | 0.92-1.11× | 0.61-0.85× |
+| ECG (1D) | 1.92-2.55× | 0.92-1.06× | 0.84-0.94× | 0.46-0.75× |
+
+*Vertical against standard engine (`docs/en/vertical.md`, `experiments/chip_kernels/results/
+vertical1d_off_s3/`, 252 runs for the 1D networks off the S3). ResNet-8: the most accurate recipe, the fastest
+vertical mode that fits.*
+
+The S3 takes the vertical engine on every network. Hazard3, which counts the bits of a word in one instruction, keeps
+the standard engine on every convolution. The classic ESP32 and the M33 gain on ResNet-8 and the MLP but not on the
+small 1D networks (at most 1.19×). The dense form gains on every core because it reads fewer weight bytes from flash;
+with the weights in RAM its gain off the S3 is 3-6 %. The engine is therefore a per-chip choice, like the first layer.
+
 **Flash and RAM pay everywhere.** 3-10× less flash on every benchmark (the model itself), and less RAM with the
 standard engine: ResNet-8 14.8 KB against 102.2 KB on the S3, FOMO 79 against 229 KB, the 1D networks 2-11× less.
 The exceptions are the optional 64 KB bit-count table, which the classic ESP32 and the Cortex-M33 use for speed

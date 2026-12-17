@@ -71,6 +71,7 @@ Newest at the bottom of each list.
 | 62 | §2.2, §3.3 | MLP INT8 accuracy and latency "from two models" (outdated by #60) | one model: the QAT network written to .tflite; the §3.3 bullet removed | this commit |
 | 63 | Intro, §3.1 MLP, §3.2, §4 | dense vertical "an experiment, not yet in the library", 0.153 ms; in future work | in lib_symbex (symbex_dense_vertical, 960d27e); December 16, 3 seeds, exact: S3 0.157 ms flash and RAM (1.60× ESP-DL RAM, 2.1× TFLite RAM); ESP32 / M33 / Hazard3 flash 1.23 / 1.34 / 1.28×, RAM 1.03-1.06× (chip_kernels/results/dense_vertical_whole_fashion/); dropped from future work | this commit |
 | 64 | Abstract | ~268 words (limit 250, to confirm with the venue) | 247 words: shorter sentences, same numbers | this commit |
+| 65 | §3.2 | engine choice shown only for the S3 (and ResNet-8 off it) | "Which engine on which chip": vertical / standard for ResNet-8, MLP, HAR, ECG on S3, ESP32, M33, Hazard3 (PR #232, 252 new 1D runs, exact) | this commit |
 
 ## Open
 
