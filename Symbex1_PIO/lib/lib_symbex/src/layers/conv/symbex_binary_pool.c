@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_binary_pool.c -- 2x2 binary pooling, HWC FORMAT.
  * Same rule as before: the output bit is 1 if at least 2 out of the 4 input bits are 1.

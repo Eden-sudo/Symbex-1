@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_ternary.c -- ternary dense layer (see symbex_ternary.h). Reference kernels: integers only, no
  * multiplications, popcount through the HAL (symbex_hal_popcount32), weights read with SYMBEX_READ_W32 so

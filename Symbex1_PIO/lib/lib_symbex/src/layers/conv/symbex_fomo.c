@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 #include "layers/conv/symbex_fomo.h"
 
 int symbex_fomo_centers(const uint8_t* cells, uint16_t h, uint16_t w,

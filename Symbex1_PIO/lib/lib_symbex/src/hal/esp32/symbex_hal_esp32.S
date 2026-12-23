@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_hal_esp32.S -- classic ESP32 (Xtensa LX6 with the MAC16 option): the first-layer kernel of symbex_bool1d
  * (see symbex_hal.h: symbex_mac16_window_bits). Empty on every other target.

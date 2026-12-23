@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_network_conv.h -- chains residual BLOCKS (conv1+conv2,
  * each with its own identity addition), not flat layers.

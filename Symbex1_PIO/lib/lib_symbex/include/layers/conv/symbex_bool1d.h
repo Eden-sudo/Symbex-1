@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_bool1d.h -- binary 1D convolutions for time series (sensor data): every weight and activation is one bit.
  *

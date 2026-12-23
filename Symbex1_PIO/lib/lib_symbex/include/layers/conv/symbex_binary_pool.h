@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_binary_pool.h -- halves spatial resolution
  * (2x2 pooling), operating 100% on bits. 4-pixel "majority vote",

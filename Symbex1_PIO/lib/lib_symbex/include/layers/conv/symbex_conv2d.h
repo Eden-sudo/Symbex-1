@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_conv2d.h -- binarized 2D convolution layer, with the
  * corrected DSP formula (real residual sum) AND exact edge padding

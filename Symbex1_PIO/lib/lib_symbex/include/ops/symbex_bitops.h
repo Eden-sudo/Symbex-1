@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_bitops.h -- low-level, generic bitwise operations,
  * used by ANY spatial layer (conv1d, conv2d, pool...).

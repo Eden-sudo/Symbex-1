@@ -288,8 +288,33 @@ Si usas SYMBEX-1, por favor cita este repositorio.
 
 ## Colaboradores
 
-Carlos Duarte (Edén) -- Panamá -- GitHub: [Eden-sudo](https://github.com/Eden-sudo)
-Obed Gonzales -- GitHub: [Obed0101](https://github.com/Obed0101) -- suite de pruebas, referencias de bajo número de bits, revisión del split de validación
-Abrahan Aparicio -- GitHub: [abrahandejesusaparicio-code](https://github.com/abrahandejesusaparicio-code) -- detección de personas con FOMO en el ESP32 clásico
+- **Carlos Duarte (Edén)**, Panamá, [Eden-sudo](https://github.com/Eden-sudo): creador y líder. Diseño del método, el
+  motor en C y su motor vertical, el compilador (CDT), los benchmarks y las mediciones en los chips.
+- **Obed Gonzales**, [Obed0101](https://github.com/Obed0101): el conjunto de tests de Python; el método ternario, desde el
+  compilador hasta su kernel en C; las primeras referencias INT4 / INT2 y el Pareto de precisión contra bytes; el
+  arreglo de una fuga entre validación y test en el compilador; piezas para FOMO multiclase; para el modelo de
+  lenguaje pequeño, sus tests, capas binarias factorizadas y herramientas de PC (muestreo, chat, datos de sensores,
+  importar modelos, presupuesto de memoria, energía por token); los tests en macOS; la revisión automática de código con MendCode.
+- **Abrahan Aparicio**, [abrahandejesusaparicio-code](https://github.com/abrahandejesusaparicio-code): detección de
+  personas (FOMO) en el ESP32 clásico: mediciones con 3 semillas, tests de la métrica de detección, la partición de
+  validación fija que eliminó una fuga de datos, y el reentrenamiento binario e INT8 con ella; el arreglo del
+  exportador que permite verificar FOMO en la placa; revisión de los kernels de convolución 1D (encontró un
+  desbordamiento de enteros); el modelo de lenguaje de 260K reproducido en un segundo ESP32.
 
-Versión en inglés: [README.md](README.md) -- Licencia: ver [LICENSE](LICENSE).
+## Uso de IA
+
+Claude (Anthropic) ayudó con la programación, las pruebas, el análisis de datos y la documentación. Gemini (Google)
+ayudó a buscar trabajos relacionados. MendCode hizo revisiones automáticas del código. Los autores
+dirigen el diseño y los experimentos y son responsables de los resultados.
+
+## Licencia
+
+SYMBEX-1 es software libre bajo la [GNU AGPL-3.0](LICENSE). En resumen (lo que vale es el texto de la licencia):
+
+- Puedes usarlo, estudiarlo, modificarlo y compartirlo, también con fines comerciales.
+- Si lo distribuyes, o distribuyes un producto o firmware que lo incluye, debes dar a quien lo recibe el código fuente
+  correspondiente bajo la misma licencia, y conservar los avisos de autoría. Lo mismo si lo modificas y lo ofreces a
+  usuarios a través de una red.
+- Para usarlo en un producto de código cerrado necesitas un permiso aparte de los autores: abre un issue para pedirlo.
+
+Versión en inglés: [README.md](README.md)
