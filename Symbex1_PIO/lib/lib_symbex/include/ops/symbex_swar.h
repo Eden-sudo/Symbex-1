@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_swar.h -- first-layer sums with SWAR (SIMD Within A Register): the generic method for any 32-bit chip
  * without a kernel of its own (ESP32, PC, ARM, RISC-V). Header-only (static inline), so every caller gets it

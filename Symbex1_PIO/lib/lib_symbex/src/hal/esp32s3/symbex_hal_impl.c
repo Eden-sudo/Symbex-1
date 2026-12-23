@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_hal_esp32s3 -- implementation for the ESP32-S3.
  * Counting with lut16 (measured on the S3: 1.44-1.58x faster than SWAR). If there are not

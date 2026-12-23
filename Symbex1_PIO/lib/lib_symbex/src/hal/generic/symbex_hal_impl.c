@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_hal_impl.c (generic) -- chooses AT COMPILE TIME how to count bits:
  *   NATIVE : x86 with POPCNT, AArch64 (64-bit words), RISC-V with Zbb (cpop; the Hazard3 core of the RP2350)

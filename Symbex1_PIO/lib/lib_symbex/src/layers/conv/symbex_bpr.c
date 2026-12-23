@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_bpr.c -- RGB (uint8, HWC) -> 24 bit planes, HWC FORMAT.
  *

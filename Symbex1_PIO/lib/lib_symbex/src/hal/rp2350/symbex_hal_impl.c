@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_hal_impl.c (rp2350) -- the first-layer kernels (uint8 inputs x 1-bit weights) of the Raspberry Pi Pico 2
  * (RP2350), for both of its core types. The bit counts (bit x bit layers) stay in hal/generic: lut16 on the

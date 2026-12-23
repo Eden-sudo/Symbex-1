@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_bool.c -- fully binary convolutional layers (see include/layers/conv/symbex_bool.h).
  * The counts come from the HAL's whole-layer primitives, in the form it measured as faster (symbex_hal_prefers_xor):

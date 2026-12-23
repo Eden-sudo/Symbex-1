@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_mac_1bit.h -- Binarized MAC with fixed-point arithmetic (DSP),
  * validated end-to-end in Python against real PyTorch

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * hal/esp32/symbex_hal_impl.c -- the C stand-in of symbex_hal_esp32.S for PC tests (-DCONFIG_IDF_TARGET_ESP32
  * -DSYMBEX_HAL_TEST_ESP32): the same products, the same reads (sample 4 * len4 + 3 of the window), the same bits.

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_bool_vertical.c -- the vertical engine of the fully binary networks (see symbex_bool_vertical.h and
  * docs/en/vertical.md). Every count is bit-sliced: a 128-bit "plane" holds one bit of 128 output pixels, and the counts

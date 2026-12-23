@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_and.c -- AND arithmetic for binary layers (see include/ops/symbex_and.h). Portable: the hardware
  * kernels live in the HAL (symbex_and_popcount_rows, symbex_u8_prepare, symbex_u8_sum_bits_rows).

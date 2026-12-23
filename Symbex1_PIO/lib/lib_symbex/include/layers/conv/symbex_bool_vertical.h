@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_bool_vertical.h -- the vertical (bit-sliced) engine of the fully binary networks (symbex_bool.h): the same
  * network, the same exported data, the same output bits, computed 128 output pixels at a time.

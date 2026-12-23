@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_dense_vertical.h -- the vertical (bit-sliced) engine for a binary DENSE layer (symbex_bool_vertical.c,
  * docs/en/vertical.md). The conv engine puts 128 output pixels in the 128 lanes of a plane; a dense layer has no

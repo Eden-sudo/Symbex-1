@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_and.h -- AND arithmetic for binary layers (portable). The product of two bits is an AND; the counts
  * come from the HAL (hal/symbex_hal.h): portable C everywhere, and on chips with SIMD multiply-accumulate

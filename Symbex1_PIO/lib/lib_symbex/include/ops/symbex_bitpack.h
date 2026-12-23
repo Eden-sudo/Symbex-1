@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_bitpack.h -- packs raw integer scores (like the ones
  * returned by symbex_dense_forward) into bits, so they can be

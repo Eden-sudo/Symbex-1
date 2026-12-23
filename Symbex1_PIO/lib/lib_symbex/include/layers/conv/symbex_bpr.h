@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_bpr.h -- "Binary Pixel Representation" (BPR) encoding:
  * decomposes an RGB image into 24 bit planes (8 per channel, MSB

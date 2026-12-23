@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_gated.h -- DENSE layer with block-conditional
  * activation ("mixture of experts" style). A "director" sub-network
