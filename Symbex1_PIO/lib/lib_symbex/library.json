@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Fully binary neural networks for microcontrollers, bit-exact with the PC simulation.",
   "keywords": ["neural-networks", "binary-neural-networks", "microcontrollers"],
-  "license": "AGPL-3.0-or-later",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/Eden-sudo/Symbex-1.git"

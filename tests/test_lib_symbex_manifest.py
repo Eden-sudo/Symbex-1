@@ -19,7 +19,9 @@ def test_lib_symbex_manifest():
     assert manifest['keywords'] == [
         'neural-networks', 'binary-neural-networks', 'microcontrollers',
     ]
-    assert manifest['license'] == 'AGPL-3.0-or-later'
+    assert manifest['license'] == 'Apache-2.0'
+    for name in ('LICENSE', 'NOTICE'):        # whoever copies only the library gets both files
+        assert (library / name).read_bytes() == (library.parents[2] / name).read_bytes(), name
     assert manifest['repository'] == {
         'type': 'git', 'url': 'https://github.com/Eden-sudo/Symbex-1.git',
     }

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
+/* SPDX-License-Identifier: Apache-2.0
  * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_mac_1bit.c -- DSP operations for 1-bit MAC layers.

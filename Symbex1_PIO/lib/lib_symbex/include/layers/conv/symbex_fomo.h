@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
+/* SPDX-License-Identifier: Apache-2.0
  * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /* symbex_fomo.h -- centers of 8-connected class cells. */
 #ifndef SYMBEX_FOMO_H

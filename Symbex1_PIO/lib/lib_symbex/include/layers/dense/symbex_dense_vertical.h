@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
+/* SPDX-License-Identifier: Apache-2.0
  * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_dense_vertical.h -- the vertical (bit-sliced) engine for a binary DENSE layer (symbex_bool_vertical.c,
