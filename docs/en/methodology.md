@@ -188,6 +188,16 @@ A published result is checked again on the current code with the same recipe and
 is larger than the larger standard deviation, the cause is looked for and the README is updated (with the date and the
 old value). New measurements are saved apart (`results/.../reproduce_<date>/`), never over the published files.
 
+## Corrections
+
+A review found places where the test set had been used for selection. They were fixed, and the affected figures were
+measured again (October 2026).
+
+## Related work
+
+Binary networks have run on FPGAs (FINN), on phones (daBNN, Larq) and on microcontrollers (eBNN, McDanel et al. 2017;
+ultracompactBNN, Daghero et al. 2021; CBin-NN, Sakr et al. 2024).
+
 ## Limits
 
 - INT4 and INT2 run on our own code around ESP-NN: a fair baseline, but not an official toolchain. No official INT2

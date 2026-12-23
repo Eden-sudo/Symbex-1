@@ -158,8 +158,7 @@ python ../../../tools/cdt.py symbex.toml --from chip --board s3 --port /dev/ttyA
 ```
 
 Las rutas dentro de un `symbex.toml` (modelo, datos, `lib_path`) son relativas a la carpeta desde donde se ejecuta:
-ejecuta el CDT de un benchmark desde su carpeta, como aquí. La forma `cd tools` del README principal es para un
-`symbex.toml` escrito desde `tools/`.
+ejecuta el CDT de un benchmark desde su carpeta, como aquí.
 
 `--show-config` imprime la configuración que se ejecutaría y de dónde salió cada valor (por defecto, archivo o flag).
 Ejemplos que funcionan: `benchmarks/conv2d/cnn_cifar_resnet8/symbex.toml` (boolean), `benchmarks/mlp/mlp_fashion/symbex.toml`

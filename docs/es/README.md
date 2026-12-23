@@ -37,3 +37,23 @@ en RAM, la diferencia del MLP se reduce a 1.37×. La energía por inferencia sig
 noviembre de 2026 (un medidor USB leído a ojo), frente al TFLite Micro de ese mes ([Resultados](results.md#energía-por-inferencia)). La precisión
 está en [Resultados](results.md) y en el README de cada benchmark. Las gráficas usan los
 números de diciembre (`python tools/dev/docs_charts.py`).
+
+## Estructura del repositorio
+
+```
+Symbex1_PIO/               proyecto de PlatformIO
+  lib/lib_symbex/          el motor en C (include/, src/, hal/) y tests/run_tests.py (pruebas de exactitud, todas las HAL)
+  src/main.cpp             ejemplo mínimo: una red de demostración verificada contra su simulación en la PC, en tu placa
+tools/
+  cdt.py                   el CDT: configuración (TOML) -> entrenar -> exportar -> validar -> chip
+  chip_test.py             corre un modelo exportado en una placa: exactitud, precisión, latencia por capa, RAM
+  compiler_core/           la librería detrás del CDT
+  configs/                 example.toml: todas las opciones, comentadas
+  lowbit/                  referencias INT8 / INT4 / INT2 (Brevitas, kernels de ESP-NN) para cualquier benchmark
+  dev/                     herramientas de desarrollo: fine_profile.py (tiempo por función de la librería),
+                           count_bench.py (aritmética pura de cada chip), train_bench.py
+benchmarks/                comparaciones reproducibles contra TensorFlow Lite Micro: mlp/, conv1d/, conv2d/, experiments/
+tests/                     pruebas de Python (pytest -q desde la raíz)
+docs/                      documentación: en/ (inglés: how-it-works, cdt, library, results, ...), es/ (español),
+                           assets/ (gráficas)
+```

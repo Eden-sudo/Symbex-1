@@ -30,7 +30,7 @@ README.
 ## Speed, flash and RAM
 
 The numbers below were measured in December 2026 with the current libraries on both sides: `lib_symbex` and
-TensorFlow Lite Micro with ESP-NN 1.6.0 (esp-tflite-micro 1.4.4) and ESP-DL 3.3. ESP-NN 1.6.0 made INT8 much faster
+TensorFlow Lite Micro with ESP-NN 1.6.0 (esp-tflite-micro 1.4.1; 1.4.4, tried on ResNet-8, changes the time by less than 1 %) and ESP-DL 3.3. ESP-NN 1.6.0 made INT8 much faster
 on the ESP32s than the October numbers (ResNet-8 on the classic ESP32: 717.8 → 120.1 ms), so the speed-ups are smaller
 than in the first versions of this page, and they are the ones that hold today.
 
@@ -54,11 +54,11 @@ for the MLP.
 | MLP (Fashion-MNIST, 784-128-512-10) | ESP32-S3 | flash | 0.279 / 11.45 ms | **41×** | 27.3 / 187.0 KB | 4.7 / 6.7 KB |
 | MLP (Fashion-MNIST, 784-128-512-10) | ESP32-S3 | **RAM** | 0.273 / 0.375 ms | **1.37×** | 27.3 / 187.0 KB | 32.0 / 194 KB (with the weights) |
 | MLP (Fashion-MNIST, 784-128-512-10) | ESP32 | flash | 3.41 / 31.10 ms | **9.1×** | 27.3 / 187.0 KB | 4.4 / 6.7 KB |
-| Activity recognition (1D), 4 networks, vertical engine | ESP32-S3 | flash | 0.34-1.69 / 0.66-7.04 ms | **1.9-4.6×** | 0.7-5.6 / 7.3-42.5 KB | 8.8-21 / 2.7-25.5 KB |
-| Activity recognition (1D), 4 networks | ESP32 | flash | 0.55-8.43 / 1.33-18.38 ms | **1.8-2.4×** | 0.7-5.6 / 7.3-42.5 KB | 1.3-2.7 / 2.7-10.3 KB |
+| Activity recognition (1D), 4 networks, vertical engine | ESP32-S3 | flash | 0.34-1.69 / 0.66-7.04 ms | **1.9-4.6×** | 0.7-5.6 / 7.3-42.5 KB | 10.2-22.6 / 2.9-26.0 KB |
+| Activity recognition (1D), 4 networks | ESP32 | flash | 0.55-8.43 / 1.33-18.38 ms | **1.8-2.4×** | 0.7-5.6 / 7.3-42.5 KB | 3.3-7.4 / 10.9-25.9 KB |
 | Activity recognition (1D), 4 networks | Pico 2, Cortex-M33 (CMSIS-NN) | flash | 0.82-11.61 / 2.71-78.04 ms | **3.3-7.9×** | 0.7-5.6 / 7.3-42.5 KB | see the benchmark |
-| ECG beats (1D), 3 networks, vertical engine | ESP32-S3 | flash | 0.88-4.09 / 3.09-21.45 ms | **3.5-5.2×** | 1.3-10.1 / 11.4-68.6 KB | see the benchmark |
-| ECG beats (1D), 3 networks | ESP32 | flash | 3.14-23.81 / 4.63-53.03 ms | **1.5-2.2×** | 1.3-10.1 / 11.4-68.6 KB | 3.3-5.1 / 7.3-25.3 KB |
+| ECG beats (1D), 3 networks, vertical engine | ESP32-S3 | flash | 0.88-4.09 / 3.09-21.45 ms | **3.5-5.2×** | 1.3-10.1 / 11.4-68.6 KB | 14.7-28.8 / 8.7-45.9 KB |
+| ECG beats (1D), 3 networks | ESP32 | flash | 3.14-23.81 / 4.63-53.03 ms | **1.5-2.2×** | 1.3-10.1 / 11.4-68.6 KB | 6.8-10.5 / 23.2-41.2 KB |
 | ECG beats (1D), 3 networks | Pico 2, Cortex-M33 (CMSIS-NN) | flash ⁴ | 5.71-30.36 / 11.66-383.44 ms | **2.0-3.0×** ⁴ | 1.3-10.1 / 11.4-68.6 KB | see the benchmark |
 
 - **Flash** is the whole model: weights, thresholds and scales for SYMBEX, the `.tflite` file for INT8.
@@ -91,7 +91,7 @@ MLP accuracy-latency chart still plots the October 2026 low-bit study (validatio
 
 The gap is set by the chip and by how well INT8 uses it. On the classic ESP32, with no SIMD, counting bits is cheaper
 than 8-bit multiply-accumulate, and SYMBEX is 1.5-9.1× faster. The ESP32-S3 has a SIMD unit (PIE) that speeds up INT8:
-there SYMBEX's standard engine only ties TFLite Micro on ResNet-8 and FOMO, and the S3's own vertical engine, which
+there SYMBEX's standard engine ties TFLite Micro on FOMO and loses on ResNet-8 (0.80×), and the S3's own vertical engine, which
 counts 128 windows at once in PIE's 128-bit registers, is what makes SYMBEX 1.9-5.2× faster on every convolutional network, 1D and 2D (fully binary), and faster than
 Espressif's ESP-DL too (see [How fast could INT8 be?](#how-fast-could-int8-be)). [How it works](how-it-works.md)
 explains why counting bits is cheaper.
@@ -253,6 +253,23 @@ table of every method (FP32, INT8, INT4, INT2, binary, ESP-DL) on the current li
 - **Not a clinical result:** the rare classes rest on very few patients (75 % of the test S beats come from one
   record), so the positive predictive value of S and F is low for both methods.
 
+## The charts
+
+Flash used by each model:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/flash_dark.svg">
+  <img alt="Flash used by each model, SYMBEX vs. INT8" src="../assets/flash.svg">
+</picture>
+
+ResNet-8, accuracy against latency. Higher is more accurate, further left is faster; the line joins the networks that no
+other one beats on both:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/pareto_resnet8_dark.svg">
+  <img alt="ResNet-8 on CIFAR-10, accuracy against latency on the ESP32-S3 and the ESP32" src="../assets/pareto_resnet8.svg">
+</picture>
+
 ## The tables of each benchmark
 
 The main tables of each benchmark, measured on the chips on one core. The full tables, every precision and every
@@ -357,8 +374,8 @@ Latency per beat with the weights in flash (ms, mean over 3 seeds), SYMBEX (fast
 | m | 1.620 / 6.780 (4.2×) | 7.899 / 12.224 (1.5×) | 11.74 / 35.10 (3.0×) | 10.55 / 799.95 (76×) |
 | l | 4.071 / 21.449 (5.3×) | 23.813 / 53.029 (2.2×) | 30.36 / 383.44 (12.6×); both in RAM 29.60 / 89.52 (3.0×) | 23.25 / 3554.52 (153×) |
 
-Model size 1,360 / 3,696 / 10,352 bytes against 11.4 / 23.7 / 68.6 KB; SYMBEX RAM 3.3-5.6 KB in total with the
-standard engine (TFLite arena 7.3-45.9 KB). Hazard3 only has TFLite's reference kernels, so that column measures what
+Model size 1,360 / 3,696 / 10,352 bytes against 11.4 / 23.7 / 68.6 KB; SYMBEX RAM 3.8-10.5 KB in total with the
+standard engine, 14.7-28.8 KB with the S3's vertical one (TFLite arena 8.7-45.9 KB on the ESP32s). Hazard3 only has TFLite's reference kernels, so that column measures what
 runs today, not the best INT8 can do. Every chip run gives 100 % the classes of the integer simulation. The test set was
 scored three times, once per recipe; the benchmark README keeps all three and explains the second operating point
 (fewer false alarms, macro F1 52-57 % binary against 51-60 % INT8).
@@ -373,6 +390,9 @@ against int8 (multiply-accumulate).
 | ESP32 (no SIMD) | **11-17× faster** |
 | ESP32-S3 (8-bit SIMD, no popcount instruction) | 1.05-2.1× faster (the SIMD multiplier counts the bits: `pie_swar`) |
 | x86 (AVX2 / VNNI) | 1.5-3.8× |
+
+These are bare loops measured in October 2026, not whole networks: on the ESP32 the int8 side is plain C, slower than
+today's ESP-NN kernels. The speed-up of a real network is in [the first table](#speed-flash-and-ram).
 
 ## Energy per inference
 
@@ -419,6 +439,30 @@ per benchmark: [ResNet-8](../../benchmarks/conv2d/cnn_cifar_resnet8/ENERGY.md),
 - Whole board at the USB port (chip, regulator, USB bridge), as a battery would feed it.
 - On the ESP32, weights in RAM against flash (standard engine) read the same 13 mAh: the meter cannot see the
   difference; RAM costs 5 % less per image only because it is 5 % faster.
+
+## What we learned
+
+1. **Without SIMD, counting bits wins by itself.** On the classic ESP32 whole networks run 1.5-9.1× faster than TFLite
+   Micro. On the ESP32-S3, whose SIMD unit speeds up INT8, the standard engine ties or loses on the 2D networks, and it
+   takes the vertical engine to be 1.9-5.2× faster on the convolutional ones.
+2. **Binary does not replace INT8 on fine-grained classification.** On CIFAR-10 even the best binary recipe stays 10
+   points behind. A [study](../../benchmarks/experiments/training_gap/) found the cause is mostly capacity, not
+   training: the binary ResNet-8 fits 72 % of its training images, its full-precision twin 92 %.
+3. **Detection and yes/no tasks binarize well.** The binary person detector is as accurate as the INT8 one, 2.56×
+   faster on the ESP32-S3, 5.7× smaller, and the only one that fits the classic ESP32. On ECG beats both are tied
+   within one standard deviation, with different errors.
+4. **Size the network for binary.** Its best shape is not the INT8 one: a narrow first layer and wide binary layers
+   (MLP 784-128-512-10), thinner early stages and a wider last one (ResNet-8 16-32-128: +1.8 points at the same speed,
+   measured in October-November 2026).
+5. **An 8-bit input deserves an 8-bit first layer** when accuracy matters: it is more accurate for pixels (ResNet-8)
+   and on the small accelerometer networks, at about the same time on a chip with SIMD.
+6. **Per byte, low-bit integers are more accurate.** INT2 and INT4 beat one bit at the same model size; one bit wins
+   speed and the smallest chips.
+7. **Exact, or it does not count.** Every model is checked bit by bit: the C on the PC and on the chip must equal the
+   integer simulation, input by input.
+8. **The other side improves too.** In November 2026 the mixed ResNet-8 was 14.8× faster than TFLite Micro on the classic
+   ESP32 (48.6 against 717.8 ms). ESP-NN 1.6.0 took INT8 to 120.1 ms, and the same SYMBEX network is 2.47× faster today.
+   A speed-up only means something with its date and its library versions.
 
 ## Future work
 

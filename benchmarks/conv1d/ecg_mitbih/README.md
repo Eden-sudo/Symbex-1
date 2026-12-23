@@ -20,8 +20,9 @@ ESP32-S3 and both cores of the Raspberry Pi Pico 2.
 - **Faster on every board** (weights in flash, 3 seeds): **3.6-5.3×** on the ESP32-S3 (vertical engine; it also beats
   ESP-DL), **1.5-2.2×** on the ESP32 against ESP-NN 1.6.0, **2.0-3.0×** on the Pico 2's Cortex-M33 against CMSIS-NN
   (3.0× for the large network with both models in RAM). On the Pico 2's Hazard3 core, where TFLite Micro only has its reference kernels, 39-153×.
-- **Much smaller:** 1.3-10.1 KB of weights and thresholds (TFLite model 11.4-68.6 KB), 3.3-5.6 KB of RAM in total
-  (TFLite arena alone 7.3-45.9 KB; on the M33 SYMBEX adds its 64 KB bit-count table).
+- **Much smaller:** 1.3-10.1 KB of weights and thresholds (TFLite model 11.4-68.6 KB), 3.8-10.5 KB of RAM in total
+  with the standard engine (TFLite arena alone 8.7-45.9 KB on the ESP32s; the S3's vertical engine needs 14.7-28.8 KB; on
+  the M33 SYMBEX adds its 64 KB bit-count table).
 - **Exact:** on every board, every seed and every network, 1,000 beats per run, the chip gives 100 % the classes of
   the integer simulation.
 - **Rhythm features help both methods.** Three constant input channels with the RR intervals (the time between
@@ -228,13 +229,16 @@ not fit the Pico 2's 16 KB flash cache, so the fair number is the RAM one (29.60
 TFLite's reference kernels (no optimized RISC-V kernels for it): a measurement of what runs today, not of the best
 INT8 can do.
 
-Memory (bytes; SYMBEX RAM = buffers + input + stack + tables):
+Memory (KB, December 2026, seed 42, weights in flash; SYMBEX RAM = buffers + input + stack; TFLite RAM = its arena, with
+ESP-NN 1.6.0, which needs more on the ESP32 than the older one did: 7.3 / 13.3 / 25.3 KB in November):
 
-| Network | SYMBEX weights + thresholds | TFLite model | SYMBEX RAM (S3 / ESP32 / Hazard3) | TFLite arena (S3 / ESP32) |
-|---|---|---|---|---|
-| s | 1,360 | 11.4 KB | 3,676 / 3,384 / 3,884 | 8.7 / 7.3 KB |
-| m | 3,696 | 23.7 KB | 4,300 / 4,000 / 4,508 | 18.0 / 13.3 KB |
-| l | 10,352 | 68.6 KB | 5,532 / 5,232 / 5,740 | 45.9 / 25.3 KB |
+| Network | SYMBEX weights + thresholds | TFLite model | SYMBEX RAM, S3 vertical / S3 standard | SYMBEX RAM, ESP32 / Hazard3 | TFLite arena, S3 / ESP32 |
+|---|---|---|---|---|---|
+| s | 1.3 | 11.4 | 14.7 / 4.3 | 6.8 / 3.8 | 8.7 / 23.2 |
+| m | 3.6 | 23.7 | 19.4 / 4.9 | 8.1 / 4.4 | 18.0 / 29.3 |
+| l | 10.1 | 68.6 | 28.8 / 6.1 | 10.5 / 5.7 | 45.9 / 41.2 |
+
+The S3's vertical engine trades RAM for speed: on s and m it uses more than TFLite, on l less.
 
 On the M33 SYMBEX adds its 64 KB bit-count table (lut16) in RAM: 69-71 KB in total.
 
@@ -248,7 +252,8 @@ to 11.69 on the ESP32, 9.88 to 11.74 on the M33, 7.72 to 10.55 on Hazard3.
 
 **Answer.** Yes, on every board, and exact. With ESP-NN 1.6.0 the largest gain is on the ESP32-S3, where the vertical
 engine counts many output positions per PIE register (3.6-5.3×); on the classic ESP32 it is 1.5-2.2× and grows with
-the network. SYMBEX also takes much less memory (6.6-8.6× less flash, 2.4-8.5× less RAM).
+the network. SYMBEX also takes much less memory: 6.6-8.6× less flash and, with the
+standard engine on the ESP32s, 2.0-7.6× less RAM.
 
 ## 5. Experiment: one detector per class
 
