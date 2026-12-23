@@ -180,12 +180,14 @@ dirigen el diseño y los experimentos y son responsables de los resultados.
 
 ## Licencia
 
-SYMBEX-1 es software libre bajo la [GNU AGPL-3.0](LICENSE). En resumen (lo que vale es el texto de la licencia):
+SYMBEX-1 es software libre bajo la [licencia Apache 2.0](LICENSE). En resumen (lo que vale es el texto de la licencia):
 
-- Puedes usarlo, estudiarlo, modificarlo y compartirlo, también con fines comerciales.
-- Si lo distribuyes, o distribuyes un producto o firmware que lo incluye, debes dar a quien lo recibe el código fuente
-  correspondiente bajo la misma licencia, y conservar los avisos de autoría. Lo mismo si lo modificas y lo ofreces a
-  usuarios a través de una red.
-- Para usarlo en un producto de código cerrado necesitas un permiso aparte de los autores: abre un issue para pedirlo.
+- Puedes usarlo, modificarlo y compartirlo en cualquier proyecto, también comercial o de código cerrado, sin pedir permiso.
+- Si lo distribuyes, o distribuyes un producto o firmware que lo incluye, incluye la licencia y los créditos de
+  [NOTICE](NOTICE), conserva los avisos de autoría e indica qué archivos cambiaste.
+- Si lo usas en un artículo o una charla, por favor [cítalo](#cómo-citarlo).
+
+Las versiones publicadas antes de este cambio siguen disponibles bajo la GNU AGPL-3.0. La carpeta
+[`llama2c`](benchmarks/experiments/tiny_llm/chip_l2c/llama2c/) no es nuestra y conserva su propia licencia MIT.
 
 Versión en inglés: [README.md](README.md)

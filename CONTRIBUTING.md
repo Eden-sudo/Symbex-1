@@ -66,5 +66,5 @@ Code, comments and commit messages are in English.
 
 ## License
 
-SYMBEX-1 is under the [GNU AGPL-3.0](LICENSE). By opening a pull request you agree that your contribution is released
+SYMBEX-1 is under the [Apache License 2.0](LICENSE). By opening a pull request you agree that your contribution is released
 under the same license.

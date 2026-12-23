@@ -175,12 +175,14 @@ responsible for the results.
 
 ## License
 
-SYMBEX-1 is free software under the [GNU AGPL-3.0](LICENSE). In short (the license text is what counts):
+SYMBEX-1 is free software under the [Apache License 2.0](LICENSE). In short (the license text is what counts):
 
-- You can use, study, modify and share it, also commercially.
-- If you distribute it, or a product or firmware that includes it, you must give those who receive it the
-  corresponding source code under the same license, and keep the copyright notices. The same holds if you modify it and
-  offer it to users over a network.
-- To use it in a closed-source product, you need separate permission from the authors: open an issue to ask.
+- You can use, modify and share it in any project, also commercial or closed-source, without asking.
+- If you distribute it, or a product or firmware that includes it, include the license and the credits in
+  [NOTICE](NOTICE), keep the copyright notices, and say which files you changed.
+- If you use it in a paper or a talk, please [cite it](#citation).
+
+Versions published before this change remain available under the GNU AGPL-3.0. The folder
+[`llama2c`](benchmarks/experiments/tiny_llm/chip_l2c/llama2c/) is not ours and keeps its own MIT license.
 
 Spanish version: [README.es.md](README.es.md)

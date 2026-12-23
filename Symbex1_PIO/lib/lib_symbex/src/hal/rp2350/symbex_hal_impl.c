@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
+/* SPDX-License-Identifier: Apache-2.0
  * Copyright (C) 2026 Carlos Duarte and SYMBEX-1 contributors */
 /*
  * symbex_hal_impl.c (rp2350) -- the first-layer kernels (uint8 inputs x 1-bit weights) of the Raspberry Pi Pico 2
