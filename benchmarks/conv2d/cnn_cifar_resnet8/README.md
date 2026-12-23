@@ -177,7 +177,8 @@ compact) against 296 mJ, 13× less. Measured with a USB power meter (one 10-minu
 | **ESP32-S3** (8-bit SIMD, no popcount) | PIE `pie_swar`, XOR form | **~1.05-2.1×** |
 | x86, i9-13950HX (POPCNT + AVX2, against AVX-VNNI) | `POPCNT` 64 / AVX2, XOR form | 1.5-3.8× |
 
-On chips without SIMD — most low-cost microcontrollers — binary arithmetic wins by an order of magnitude. On the S3, whose
+On chips without SIMD — most low-cost microcontrollers — binary arithmetic wins by an order of magnitude
+against a plain C int8 loop (October 2026); against today's ESP-NN kernels the whole network is 2.67× faster. On the S3, whose
 SIMD unit multiplies 16 bytes per instruction, SYMBEX counts bits **with that same multiplier** (`pie_swar`: SWAR inside
 every byte, then one multiply-accumulate adds the 16 counts), and still comes out ahead.
 

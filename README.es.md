@@ -27,7 +27,7 @@ pesos     1 1 1 0 0 1 0 1
 ¿iguales? 1 0 1 0 1 1 1 0   ->  5 aciertos  ->  ¿5 >= umbral?  ->  bit de salida: 1 o 0
 ```
 
-Una instrucción procesa 32 de estos a la vez, o 128 con la unidad SIMD del ESP32-S3. El modelo queda más pequeño y más
+El chip compara 32 de estos a la vez, o 128 con la unidad SIMD del ESP32-S3. El modelo queda más pequeño y más
 rápido, y el precio es la precisión: a veces nada, a veces mucho. [Cómo funciona, con diagramas](docs/es/how-it-works.md).
 
 ## Lo que medimos
@@ -35,13 +35,13 @@ rápido, y el precio es la precisión: a veces nada, a veces mucho. [Cómo funci
 La misma red en el mismo chip, binaria contra INT8 con TensorFlow Lite Micro. De la tarea que no pierde nada a la que
 más pierde:
 
-| Tarea | Precisión, binaria / INT8 | Velocidad en el ESP32-S3 | Velocidad en el ESP32 | Tamaño del modelo, binaria / INT8 |
-|---|---|---|---|---|
-| [Encontrar personas](benchmarks/conv2d/fomo_voc_person/) (FOMO) | F1 30.2 / 30.2 %: **empate** | **2.6× más rápida** | **solo cabe la binaria** | 41 / 237 KB |
-| [Latidos](benchmarks/conv1d/ecg_mitbih/) (ECG) | 75.0 / 72.4 %: **empate** ¹ | **5.2× más rápida** | **2.2× más rápida** | 10 / 69 KB |
-| [Ropa](benchmarks/mlp/mlp_fashion/) (Fashion-MNIST) | 87.5 / 90.0 % | **41× más rápida** ² | **9.1× más rápida** | 27 / 187 KB |
-| [Actividad humana](benchmarks/conv1d/har_ultracompact/) (HAR) | 58.8 / 67.9 % | **4.2× más rápida** | **2.2× más rápida** | 6 / 43 KB |
-| [Fotos pequeñas](benchmarks/conv2d/cnn_cifar_resnet8/) (CIFAR-10, ResNet-8) | 71.3 / 87.0 % ³ | **3.0× más rápida** | **2.7× más rápida** | 24 / 96 KB |
+| Tarea | Precisión, binaria / INT8 | Velocidad en el ESP32-S3 | Velocidad en el ESP32 | Tamaño del modelo, binaria / INT8 | RAM en el ESP32-S3, binaria / INT8 |
+|---|---|---|---|---|---|
+| [Encontrar personas](benchmarks/conv2d/fomo_voc_person/) (FOMO) | F1 30.2 / 30.2 %: **empate** | **2.6× más rápida** | **solo cabe la binaria** | 41 / 237 KB | 206 / 229 KB |
+| [Latidos](benchmarks/conv1d/ecg_mitbih/) (ECG) | 75.0 / 72.4 %: **empate** ¹ | **5.2× más rápida** | **2.2× más rápida** | 10 / 69 KB | 29 / 46 KB |
+| [Ropa](benchmarks/mlp/mlp_fashion/) (Fashion-MNIST) | 87.5 / 90.0 % | **41× más rápida** ² | **9.1× más rápida** | 27 / 187 KB | 4.7 / 6.7 KB |
+| [Actividad humana](benchmarks/conv1d/har_ultracompact/) (HAR) | 58.8 / 67.9 % | **4.2× más rápida** | **2.2× más rápida** | 6 / 43 KB | 23 / 25 KB |
+| [Fotos pequeñas](benchmarks/conv2d/cnn_cifar_resnet8/) (CIFAR-10, ResNet-8) | 71.3 / 87.0 % ³ | **3.0× más rápida** | **2.7× más rápida** | 24 / 96 KB | 63 / 102 KB |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/speedup_dark.svg">
@@ -49,16 +49,22 @@ más pierde:
 </picture>
 
 Redes completamente binarias, 3 semillas, pesos en flash, librerías actuales (diciembre de 2026). HAR y ECG muestran la
-red más grande de cada benchmark. Los motores rápidos usan más RAM: con el de poca RAM, ResNet-8 en el ESP32-S3 es más
-lenta que INT8 (0.80×, "standard" en la gráfica). [Todas las tablas, con la RAM, las fechas, la Pico 2 y
-ESP-DL](docs/es/results.md).
+red más grande de cada benchmark. [Todas las tablas, con las fechas, la Pico 2 y ESP-DL](docs/es/results.md).
 
+- **La velocidad se paga con RAM.** ResNet-8 en el ESP32-S3 también corre en 15 KB, pero entonces es más lenta que INT8
+  (0.80×, "standard" en la gráfica). En el ESP32 clásico su 2.7× usa 215 KB, contra 75 KB de INT8; con 79 KB es 1.9× más
+  rápida.
+- **Por qué el ESP32-S3 gana más.** Nuestro motor más rápido para convoluciones usa su unidad SIMD para contar 128
+  posiciones a la vez. El ESP32 clásico no tiene unidad SIMD.
+- **¿Viste aquí 14.8× antes?** Era correcto en noviembre de 2026, para ResNet-8 con los extremos en 8 bits en el ESP32
+  clásico. Los kernels actuales de TensorFlow Lite Micro corren esa red INT8 6× más rápido (de 718 a 120 ms), así que hoy es
+  2.5×.
 - ¹ Precisión balanceada en pacientes nunca vistos en el entrenamiento; la diferencia está dentro de la dispersión entre
   semillas.
 - ² Con los pesos en RAM en vez de flash, la ventaja baja a 1.37×.
 - ³ Con la primera capa y el clasificador en 8 bits sube a 76.7 %. El INT8 es el modelo oficial de MLPerf Tiny.
 
-También corre donde las librerías INT8 no: en un **Arduino Uno** lee [dígitos escritos a mano](benchmarks/mlp/mlp_digits/)
+También corre donde TensorFlow Lite Micro no: en un **Arduino Uno** lee [dígitos escritos a mano](benchmarks/mlp/mlp_digits/)
 con 94.5 % de precisión en 5.3 ms, con 3.4 KB de flash y 0.21 KB de RAM.
 
 ## ¿Te conviene?
@@ -69,7 +75,7 @@ Las redes binarias no reemplazan a INT8: cambian precisión por velocidad y tama
 |---|---|
 | El modelo INT8 no cabe o es muy lento | Cada punto de precisión importa |
 | Detección y preguntas de sí o no: ¿hay alguien? | Muchas clases que difieren en detalles finos, como fotos |
-| El chip no tiene SIMD (ESP32 clásico, AVR) | El modelo ya cabe y ya es bastante rápido |
+| Hay poca flash: estos modelos son de 4 a 8 veces más pequeños | El modelo ya cabe y ya es bastante rápido |
 
 ## Pruébalo
 
@@ -141,18 +147,11 @@ Si usas SYMBEX-1, por favor cita este repositorio.
 
 ## Colaboradores
 
-- **Carlos Duarte (Edén)**, Panamá, [Eden-sudo](https://github.com/Eden-sudo): creador y líder. Diseño del método, el
-  motor en C y su motor vertical, el compilador (CDT), los benchmarks y las mediciones en los chips.
-- **Obed Gonzales**, [Obed0101](https://github.com/Obed0101): el conjunto de tests de Python; el método ternario, desde el
-  compilador hasta su kernel en C; las primeras referencias INT4 / INT2 y el Pareto de precisión contra bytes; el
-  arreglo de una fuga entre validación y test en el compilador; piezas para FOMO multiclase; para el modelo de
-  lenguaje pequeño, sus tests, capas binarias factorizadas y herramientas de PC (muestreo, chat, datos de sensores,
-  importar modelos, presupuesto de memoria, energía por token); los tests en macOS; la revisión automática de código con MendCode.
-- **Abrahan Aparicio**, [abrahandejesusaparicio-code](https://github.com/abrahandejesusaparicio-code): detección de
-  personas (FOMO) en el ESP32 clásico: mediciones con 3 semillas, tests de la métrica de detección, la partición de
-  validación fija que eliminó una fuga de datos, y el reentrenamiento binario e INT8 con ella; el arreglo del
-  exportador que permite verificar FOMO en la placa; revisión de los kernels de convolución 1D (encontró un
-  desbordamiento de enteros); el modelo de lenguaje de 260K reproducido en un segundo ESP32.
+- **Carlos Duarte (Edén)**, [Eden-sudo](https://github.com/Eden-sudo): creador y líder.
+- **Obed Gonzales**, [Obed0101](https://github.com/Obed0101): tests, método ternario, referencias INT4 / INT2, herramientas del modelo de lenguaje.
+- **Abrahan Aparicio**, [abrahandejesusaparicio-code](https://github.com/abrahandejesusaparicio-code): detección de personas, arreglo de la partición de datos, revisión de kernels.
+
+Lo que hizo cada persona, en detalle: [CONTRIBUTORS.es.md](CONTRIBUTORS.es.md).
 
 ## Uso de IA
 

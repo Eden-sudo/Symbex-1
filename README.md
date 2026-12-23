@@ -27,7 +27,7 @@ weights   1 1 1 0 0 1 0 1
 equal?    1 0 1 0 1 1 1 0   ->  5 matches  ->  5 >= threshold?  ->  output bit: 1 or 0
 ```
 
-One instruction handles 32 of these at once, or 128 with the ESP32-S3's SIMD unit. The model gets smaller and faster,
+The chip compares 32 of these at once, or 128 with the ESP32-S3's SIMD unit. The model gets smaller and faster,
 and the price is accuracy: sometimes none, sometimes a lot. [How it works, with diagrams](docs/en/how-it-works.md).
 
 ## What we measured
@@ -35,13 +35,13 @@ and the price is accuracy: sometimes none, sometimes a lot. [How it works, with 
 The same network on the same chip, binary against INT8 with TensorFlow Lite Micro. From the task that loses nothing to
 the one that loses the most:
 
-| Task | Accuracy, binary / INT8 | Speed on the ESP32-S3 | Speed on the ESP32 | Model size, binary / INT8 |
-|---|---|---|---|---|
-| [Finding people](benchmarks/conv2d/fomo_voc_person/) (FOMO) | F1 30.2 / 30.2 %: **a tie** | **2.6× faster** | **only binary fits** | 41 / 237 KB |
-| [Heartbeats](benchmarks/conv1d/ecg_mitbih/) (ECG) | 75.0 / 72.4 %: **a tie** ¹ | **5.2× faster** | **2.2× faster** | 10 / 69 KB |
-| [Clothes](benchmarks/mlp/mlp_fashion/) (Fashion-MNIST) | 87.5 / 90.0 % | **41× faster** ² | **9.1× faster** | 27 / 187 KB |
-| [Human activity](benchmarks/conv1d/har_ultracompact/) (HAR) | 58.8 / 67.9 % | **4.2× faster** | **2.2× faster** | 6 / 43 KB |
-| [Small photos](benchmarks/conv2d/cnn_cifar_resnet8/) (CIFAR-10, ResNet-8) | 71.3 / 87.0 % ³ | **3.0× faster** | **2.7× faster** | 24 / 96 KB |
+| Task | Accuracy, binary / INT8 | Speed on the ESP32-S3 | Speed on the ESP32 | Model size, binary / INT8 | RAM on the ESP32-S3, binary / INT8 |
+|---|---|---|---|---|---|
+| [Finding people](benchmarks/conv2d/fomo_voc_person/) (FOMO) | F1 30.2 / 30.2 %: **a tie** | **2.6× faster** | **only binary fits** | 41 / 237 KB | 206 / 229 KB |
+| [Heartbeats](benchmarks/conv1d/ecg_mitbih/) (ECG) | 75.0 / 72.4 %: **a tie** ¹ | **5.2× faster** | **2.2× faster** | 10 / 69 KB | 29 / 46 KB |
+| [Clothes](benchmarks/mlp/mlp_fashion/) (Fashion-MNIST) | 87.5 / 90.0 % | **41× faster** ² | **9.1× faster** | 27 / 187 KB | 4.7 / 6.7 KB |
+| [Human activity](benchmarks/conv1d/har_ultracompact/) (HAR) | 58.8 / 67.9 % | **4.2× faster** | **2.2× faster** | 6 / 43 KB | 23 / 25 KB |
+| [Small photos](benchmarks/conv2d/cnn_cifar_resnet8/) (CIFAR-10, ResNet-8) | 71.3 / 87.0 % ³ | **3.0× faster** | **2.7× faster** | 24 / 96 KB | 63 / 102 KB |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/speedup_dark.svg">
@@ -49,14 +49,19 @@ the one that loses the most:
 </picture>
 
 Fully binary networks, 3 seeds, weights in flash, current libraries (December 2026). HAR and ECG show the largest network
-of each benchmark. The fast engines use more RAM: with the low-RAM one, ResNet-8 on the ESP32-S3 is slower than INT8
-(0.80×, "standard" in the chart). [Every table, with RAM, dates, the Pico 2 and ESP-DL](docs/en/results.md).
+of each benchmark. [Every table, with dates, the Pico 2 and ESP-DL](docs/en/results.md).
 
+- **RAM buys speed.** ResNet-8 on the ESP32-S3 can also run in 15 KB, but then it is slower than INT8 (0.80×, "standard"
+  in the chart). On the classic ESP32 its 2.7× takes 215 KB, against 75 KB for INT8; with 79 KB it is 1.9× faster.
+- **Why the ESP32-S3 gains more.** Our fastest engine for convolutions uses its SIMD unit to count 128 positions at once.
+  The classic ESP32 has no SIMD unit.
+- **Did you see 14.8× here before?** It was right in November 2026, for ResNet-8 with 8-bit ends on the classic ESP32.
+  The current TensorFlow Lite Micro kernels run that INT8 network 6× faster (718 to 120 ms), so today it is 2.5×.
 - ¹ Balanced accuracy on patients never seen in training; the gap is within the spread between seeds.
 - ² With the weights in RAM instead of flash the gap closes to 1.37×.
 - ³ Keeping the first layer and the classifier in 8 bits raises it to 76.7 %. INT8 is the official MLPerf Tiny model.
 
-It also runs where INT8 libraries do not: on an **Arduino Uno** it reads [handwritten digits](benchmarks/mlp/mlp_digits/)
+It also runs where TensorFlow Lite Micro does not: on an **Arduino Uno** it reads [handwritten digits](benchmarks/mlp/mlp_digits/)
 with 94.5 % accuracy in 5.3 ms, with 3.4 KB of flash and 0.21 KB of RAM.
 
 ## Should you use it?
@@ -67,7 +72,7 @@ Binary networks do not replace INT8: they trade accuracy for speed and size.
 |---|---|
 | The INT8 model does not fit or is too slow | Every point of accuracy matters |
 | Detection and yes/no questions: is someone there? | Many classes that differ in fine detail, like photos |
-| The chip has no SIMD (classic ESP32, AVR) | The model already fits and is fast enough |
+| Flash is scarce: these models are 4-8× smaller | The model already fits and is fast enough |
 
 ## Try it
 
@@ -137,18 +142,11 @@ If you use SYMBEX-1, please cite this repository.
 
 ## Contributors
 
-- **Carlos Duarte (Edén)**, Panama, [Eden-sudo](https://github.com/Eden-sudo): creator and lead. Design of the method,
-  the C engine and its vertical engine, the compiler (CDT), the benchmarks and the chip measurements.
-- **Obed Gonzales**, [Obed0101](https://github.com/Obed0101): the Python test suite; the ternary method, from the compiler
-  to its C kernel; the first INT4 / INT2 baselines and the accuracy-against-bytes Pareto; the fix of a validation / test
-  leak in the compiler; building blocks for multiclass FOMO; for the small language model, its tests, factored
-  binary layers and host tools (sampling, chat, sensor data, checkpoint import, memory budgets, energy per token); host
-  tests on macOS; automated code review with MendCode.
-- **Abrahan Aparicio**, [abrahandejesusaparicio-code](https://github.com/abrahandejesusaparicio-code): person detection
-  (FOMO) on the classic ESP32: measurements over 3 seeds, detection-score tests, the fixed validation split that
-  removed a data leak, and the binary and INT8 retraining on it; the export fix that lets the board check FOMO grids;
-  review of the 1D convolution kernels (found an integer overflow); the 260K language model reproduced on a second
-  ESP32.
+- **Carlos Duarte (Edén)**, [Eden-sudo](https://github.com/Eden-sudo): creator and lead.
+- **Obed Gonzales**, [Obed0101](https://github.com/Obed0101): tests, ternary method, INT4 / INT2 baselines, language model tools.
+- **Abrahan Aparicio**, [abrahandejesusaparicio-code](https://github.com/abrahandejesusaparicio-code): person detection, data split fix, kernel review.
+
+What each person did, in detail: [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ## Use of AI
 
