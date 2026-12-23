@@ -71,11 +71,13 @@ above come from these versions:
 
 | Software | Version | Boards |
 |---|---|---|
-| SYMBEX-1 (`lib_symbex`) | 0.1.0, December 2026 (no numbered release yet) | all |
+| SYMBEX-1 (`lib_symbex`) | commit [`960d27e`](https://github.com/Eden-sudo/Symbex-1/commit/960d27e), December 16, 2026 | all |
 | TensorFlow Lite Micro | esp-tflite-micro 1.4.1 with ESP-NN 1.6.0 | ESP32, ESP32-S3 |
 | ESP-DL | 3.3.16 and 3.3.17 | ESP32, ESP32-S3 |
 | ESP-IDF | 6.1.0 (PlatformIO espressif32 7.1.3) | ESP32, ESP32-S3 |
 
+- SYMBEX-1 has no numbered version yet. That commit is the engine at the end of the December measurements; some numbers
+  were taken days earlier, with earlier commits.
 - We also tried esp-tflite-micro 1.4.4 on ResNet-8: the time changed by less than 1 %.
 - One number above is older: SYMBEX's ResNet-8 on the ESP32-S3 is from November 2026. We checked it again on December 15
   and it was within 3 %.
