@@ -1,27 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="460" viewBox="0 0 820 460" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="528" viewBox="0 0 820 528" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img">
 <title>SYMBEX speed-up over TensorFlow Lite Micro INT8</title>
 <text x="16.0" y="26.0" fill="#f0efec" font-size="16" text-anchor="start" font-weight="bold">Latency on the chip: how many times faster than INT8</text>
 <text x="16.0" y="46.0" fill="#c3c2b7" font-size="12" text-anchor="start" font-weight="normal">Same network, same chip, TensorFlow Lite Micro INT8; weights in flash unless noted</text>
-<line x1="230.0" y1="74" x2="230.0" y2="420" stroke="#3a3a38"/>
-<text x="230.0" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">0×</text>
-<line x1="273.3" y1="74" x2="273.3" y2="420" stroke="#3a3a38"/>
-<text x="273.3" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">5×</text>
-<line x1="316.7" y1="74" x2="316.7" y2="420" stroke="#3a3a38"/>
-<text x="316.7" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">10×</text>
-<line x1="360.0" y1="74" x2="360.0" y2="420" stroke="#3a3a38"/>
-<text x="360.0" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">15×</text>
-<line x1="403.3" y1="74" x2="403.3" y2="420" stroke="#3a3a38"/>
-<text x="403.3" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">20×</text>
-<line x1="446.7" y1="74" x2="446.7" y2="420" stroke="#3a3a38"/>
-<text x="446.7" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">25×</text>
-<line x1="490.0" y1="74" x2="490.0" y2="420" stroke="#3a3a38"/>
-<text x="490.0" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">30×</text>
-<line x1="533.3" y1="74" x2="533.3" y2="420" stroke="#3a3a38"/>
-<text x="533.3" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">35×</text>
-<line x1="576.7" y1="74" x2="576.7" y2="420" stroke="#3a3a38"/>
-<text x="576.7" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">40×</text>
-<line x1="620.0" y1="74" x2="620.0" y2="420" stroke="#3a3a38"/>
-<text x="620.0" y="438.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">45×</text>
+<line x1="230.0" y1="74" x2="230.0" y2="488" stroke="#3a3a38"/>
+<text x="230.0" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">0×</text>
+<line x1="273.3" y1="74" x2="273.3" y2="488" stroke="#3a3a38"/>
+<text x="273.3" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">5×</text>
+<line x1="316.7" y1="74" x2="316.7" y2="488" stroke="#3a3a38"/>
+<text x="316.7" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">10×</text>
+<line x1="360.0" y1="74" x2="360.0" y2="488" stroke="#3a3a38"/>
+<text x="360.0" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">15×</text>
+<line x1="403.3" y1="74" x2="403.3" y2="488" stroke="#3a3a38"/>
+<text x="403.3" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">20×</text>
+<line x1="446.7" y1="74" x2="446.7" y2="488" stroke="#3a3a38"/>
+<text x="446.7" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">25×</text>
+<line x1="490.0" y1="74" x2="490.0" y2="488" stroke="#3a3a38"/>
+<text x="490.0" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">30×</text>
+<line x1="533.3" y1="74" x2="533.3" y2="488" stroke="#3a3a38"/>
+<text x="533.3" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">35×</text>
+<line x1="576.7" y1="74" x2="576.7" y2="488" stroke="#3a3a38"/>
+<text x="576.7" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">40×</text>
+<line x1="620.0" y1="74" x2="620.0" y2="488" stroke="#3a3a38"/>
+<text x="620.0" y="506.0" fill="#c3c2b7" font-size="11" text-anchor="middle" font-weight="normal">45×</text>
 <text x="218.0" y="101.0" fill="#f0efec" font-size="13" text-anchor="end" font-weight="normal">MLP · ESP32-S3</text>
 <path d="M230.0,88.0 H581.3 Q585.3,88.0 585.3,92.0 V102.0 Q585.3,106.0 581.3,106.0 H230.0 Z" fill="#3987e5"/>
 <text x="593.3" y="101.0" fill="#f0efec" font-size="13" text-anchor="start" font-weight="bold">41.0×</text>
@@ -60,6 +60,14 @@
 <path d="M230.0,394.0 H245.3 Q249.3,394.0 249.3,398.0 V408.0 Q249.3,412.0 245.3,412.0 H230.0 Z" fill="#3987e5"/>
 <text x="257.3" y="407.0" fill="#f0efec" font-size="13" text-anchor="start" font-weight="bold">2.23×</text>
 <text x="307.8" y="407.0" fill="#c3c2b7" font-size="11" text-anchor="start" font-weight="normal">23.8 vs 53.0 ms</text>
-<line x1="238.7" y1="74" x2="238.7" y2="420" stroke="#8f8e88" stroke-dasharray="3 3"/>
+<text x="218.0" y="441.0" fill="#f0efec" font-size="13" text-anchor="end" font-weight="normal">Activity, largest 1D net · ESP32-S3</text>
+<path d="M230.0,428.0 H262.1 Q266.1,428.0 266.1,432.0 V442.0 Q266.1,446.0 262.1,446.0 H230.0 Z" fill="#3987e5"/>
+<text x="274.1" y="441.0" fill="#f0efec" font-size="13" text-anchor="start" font-weight="bold">4.16×</text>
+<text x="324.6" y="441.0" fill="#c3c2b7" font-size="11" text-anchor="start" font-weight="normal">1.69 vs 7.02 ms</text>
+<text x="218.0" y="475.0" fill="#f0efec" font-size="13" text-anchor="end" font-weight="normal">Activity, largest 1D net · ESP32</text>
+<path d="M230.0,462.0 H244.8 Q248.8,462.0 248.8,466.0 V476.0 Q248.8,480.0 244.8,480.0 H230.0 Z" fill="#3987e5"/>
+<text x="256.8" y="475.0" fill="#f0efec" font-size="13" text-anchor="start" font-weight="bold">2.17×</text>
+<text x="307.3" y="475.0" fill="#c3c2b7" font-size="11" text-anchor="start" font-weight="normal">8.45 vs 18.4 ms</text>
+<line x1="238.7" y1="74" x2="238.7" y2="488" stroke="#8f8e88" stroke-dasharray="3 3"/>
 <text x="242.7" y="70.0" fill="#c3c2b7" font-size="10" text-anchor="start" font-weight="normal">1× = as fast as INT8</text>
 </svg>
