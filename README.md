@@ -266,7 +266,7 @@ tools/
 benchmarks/                reproducible comparisons against TensorFlow Lite Micro: mlp/, conv1d/, conv2d/, experiments/
 tests/                     Python tests (pytest -q from the root)
 docs/                      documentation: en/ (English: how-it-works, cdt, library, results, ...), es/ (Spanish),
-                           assets/ (charts), preprint/
+                           assets/ (charts)
 ```
 
 ## Previous versions
@@ -278,7 +278,7 @@ binary engine above.
 
 ## Citation
 
-A preprint describing SYMBEX-1 is in preparation; the reference will be added here.
+If you use SYMBEX-1, please cite this repository.
 
 ## Contributors
 

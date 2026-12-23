@@ -272,7 +272,7 @@ tools/
 benchmarks/                comparaciones reproducibles contra TensorFlow Lite Micro: mlp/, conv1d/, conv2d/, experiments/
 tests/                     pruebas de Python (pytest -q desde la raíz)
 docs/                      documentación: en/ (inglés: how-it-works, cdt, library, results, ...), es/ (español),
-                           assets/ (gráficas), preprint/
+                           assets/ (gráficas)
 ```
 
 ## Versiones anteriores
@@ -284,7 +284,7 @@ fue reemplazado por el motor completamente binario de arriba.
 
 ## Cómo citarlo
 
-Hay un preprint de SYMBEX-1 en preparación; la referencia se agregará aquí.
+Si usas SYMBEX-1, por favor cita este repositorio.
 
 ## Colaboradores
 
