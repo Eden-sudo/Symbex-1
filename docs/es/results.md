@@ -18,7 +18,7 @@ Esta página da el resumen de cada benchmark. Los detalles, los comandos y los a
 
 ## Velocidad, flash y RAM
 
-Los números a continuación se midieron en diciembre de 2026 con las librerías actuales en ambos lados: `lib_symbex` y TensorFlow Lite Micro con ESP-NN 1.6.0 (esp-tflite-micro 1.4.4) y ESP-DL 3.3. ESP-NN 1.6.0 hizo que INT8 fuera mucho más rápido en los ESP32 que los números de octubre (ResNet-8 en el ESP32 clásico: 717.8 → 120.1 ms), por lo que las aceleraciones son más pequeñas que en las primeras versiones de esta página, y son las que se mantienen hoy.
+Los números a continuación se midieron en diciembre de 2026 con las librerías actuales en ambos lados: `lib_symbex` y TensorFlow Lite Micro con ESP-NN 1.6.0 (esp-tflite-micro 1.4.1; la 1.4.4, probada en ResNet-8, cambia el tiempo menos de 1 %) y ESP-DL 3.3. ESP-NN 1.6.0 hizo que INT8 fuera mucho más rápido en los ESP32 que los números de octubre (ResNet-8 en el ESP32 clásico: 717.8 → 120.1 ms), por lo que las aceleraciones son más pequeñas que en las primeras versiones de esta página, y son las que se mantienen hoy.
 
 Cada ejecución en un solo núcleo, a 240 MHz en ambos ESP32 y 150 MHz en el Pico 2. SYMBEX e INT8 siempre tienen sus pesos en el mismo lugar: flash, a menos que la fila diga RAM. En el ESP32-S3, la fila de SYMBEX es su motor exacto más rápido: el motor vertical (el propio del S3, [El motor vertical](vertical.md)) para las redes convolucionales, el motor estándar para el MLP.
 

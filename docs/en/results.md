@@ -30,7 +30,7 @@ README.
 ## Speed, flash and RAM
 
 The numbers below were measured in December 2026 with the current libraries on both sides: `lib_symbex` and
-TensorFlow Lite Micro with ESP-NN 1.6.0 (esp-tflite-micro 1.4.4) and ESP-DL 3.3. ESP-NN 1.6.0 made INT8 much faster
+TensorFlow Lite Micro with ESP-NN 1.6.0 (esp-tflite-micro 1.4.1; 1.4.4, tried on ResNet-8, changes the time by less than 1 %) and ESP-DL 3.3. ESP-NN 1.6.0 made INT8 much faster
 on the ESP32s than the October numbers (ResNet-8 on the classic ESP32: 717.8 → 120.1 ms), so the speed-ups are smaller
 than in the first versions of this page, and they are the ones that hold today.
 

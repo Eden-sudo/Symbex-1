@@ -64,6 +64,23 @@ of each benchmark. [Every table, with dates, the Pico 2 and ESP-DL](docs/en/resu
 It also runs where TensorFlow Lite Micro does not: on an **Arduino Uno** it reads [handwritten digits](benchmarks/mlp/mlp_digits/)
 with 94.5 % accuracy in 5.3 ms, with 3.4 KB of flash and 0.21 KB of RAM.
 
+## Last update
+
+**Boards last measured: December 16, 2026.** We measured again because the INT8 libraries got much faster. The numbers
+above come from these versions:
+
+| Software | Version | Boards |
+|---|---|---|
+| SYMBEX-1 (`lib_symbex`) | 0.1.0, December 2026 (no numbered release yet) | all |
+| TensorFlow Lite Micro | esp-tflite-micro 1.4.1 with ESP-NN 1.6.0 | ESP32, ESP32-S3 |
+| ESP-DL | 3.3.16 and 3.3.17 | ESP32, ESP32-S3 |
+| ESP-IDF | 6.1.0 (PlatformIO espressif32 7.1.3) | ESP32, ESP32-S3 |
+
+- We also tried esp-tflite-micro 1.4.4 on ResNet-8: the time changed by less than 1 %.
+- One number above is older: SYMBEX's ResNet-8 on the ESP32-S3 is from November 2026. We checked it again on December 15
+  and it was within 3 %.
+- On the Pico 2, part of the INT8 side is still from November 2026; [Results](docs/en/results.md) says which.
+
 ## Should you use it?
 
 Binary networks do not replace INT8: they trade accuracy for speed and size.
