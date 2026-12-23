@@ -253,6 +253,23 @@ table of every method (FP32, INT8, INT4, INT2, binary, ESP-DL) on the current li
 - **Not a clinical result:** the rare classes rest on very few patients (75 % of the test S beats come from one
   record), so the positive predictive value of S and F is low for both methods.
 
+## The charts
+
+Flash used by each model:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/flash_dark.svg">
+  <img alt="Flash used by each model, SYMBEX vs. INT8" src="../assets/flash.svg">
+</picture>
+
+ResNet-8, accuracy against latency. Higher is more accurate, further left is faster; the line joins the networks that no
+other one beats on both:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/pareto_resnet8_dark.svg">
+  <img alt="ResNet-8 on CIFAR-10, accuracy against latency on the ESP32-S3 and the ESP32" src="../assets/pareto_resnet8.svg">
+</picture>
+
 ## The tables of each benchmark
 
 The main tables of each benchmark, measured on the chips on one core. The full tables, every precision and every
@@ -419,6 +436,30 @@ per benchmark: [ResNet-8](../../benchmarks/conv2d/cnn_cifar_resnet8/ENERGY.md),
 - Whole board at the USB port (chip, regulator, USB bridge), as a battery would feed it.
 - On the ESP32, weights in RAM against flash (standard engine) read the same 13 mAh: the meter cannot see the
   difference; RAM costs 5 % less per image only because it is 5 % faster.
+
+## What we learned
+
+1. **Without SIMD, counting bits wins by itself.** On the classic ESP32 whole networks run 1.5-9.1× faster than TFLite
+   Micro. On the ESP32-S3, whose SIMD unit speeds up INT8, the standard engine ties or loses on the 2D networks, and it
+   takes the vertical engine to be 1.9-5.2× faster on the convolutional ones.
+2. **Binary does not replace INT8 on fine-grained classification.** On CIFAR-10 even the best binary recipe stays 10
+   points behind. A [study](../../benchmarks/experiments/training_gap/) found the cause is mostly capacity, not
+   training: the binary ResNet-8 fits 72 % of its training images, its full-precision twin 92 %.
+3. **Detection and yes/no tasks binarize well.** The binary person detector is as accurate as the INT8 one, 2.56×
+   faster on the ESP32-S3, 5.7× smaller, and the only one that fits the classic ESP32. On ECG beats both are tied
+   within one standard deviation, with different errors.
+4. **Size the network for binary.** Its best shape is not the INT8 one: a narrow first layer and wide binary layers
+   (MLP 784-128-512-10), thinner early stages and a wider last one (ResNet-8 16-32-128: +1.8 points at the same speed,
+   measured in October-November 2026).
+5. **An 8-bit input deserves an 8-bit first layer** when accuracy matters: it is more accurate for pixels (ResNet-8)
+   and on the small accelerometer networks, at about the same time on a chip with SIMD.
+6. **Per byte, low-bit integers are more accurate.** INT2 and INT4 beat one bit at the same model size; one bit wins
+   speed and the smallest chips.
+7. **Exact, or it does not count.** Every model is checked bit by bit: the C on the PC and on the chip must equal the
+   integer simulation, input by input.
+8. **The other side improves too.** In October 2026 the mixed ResNet-8 was 14.8× faster than TFLite Micro on the classic
+   ESP32 (48.6 against 717.8 ms). ESP-NN 1.6.0 took INT8 to 120.1 ms, and the same SYMBEX network is 2.47× faster today.
+   A speed-up only means something with its date and its library versions.
 
 ## Future work
 

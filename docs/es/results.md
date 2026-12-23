@@ -190,6 +190,23 @@ Cada benchmark tiene una carpeta `reference/` con un modelo listo (semilla 42), 
 - **No es un resultado clínico:** las clases raras se basan en muy pocos pacientes (75 % de los latidos S de test provienen de un
   solo registro), por lo que el valor predictivo positivo de S y F es bajo para ambos métodos.
 
+## Las gráficas
+
+Flash que usa cada modelo:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/flash_dark.svg">
+  <img alt="Flash que usa cada modelo, SYMBEX contra INT8" src="../assets/flash.svg">
+</picture>
+
+ResNet-8, precisión contra latencia. Más arriba es más precisa, más a la izquierda es más rápida; la línea une las redes
+que ninguna otra supera en las dos cosas:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/pareto_resnet8_dark.svg">
+  <img alt="ResNet-8 en CIFAR-10, precisión contra latencia en el ESP32-S3 y el ESP32" src="../assets/pareto_resnet8.svg">
+</picture>
+
 ## Las tablas de cada benchmark
 
 Las tablas principales de cada benchmark, medidas en los chips con un solo núcleo. Las tablas completas, cada precisión y cada chip, están en el README de cada benchmark.
@@ -319,6 +336,31 @@ Un medidor de energía USB entre el PC y la placa, leído a ojo en mAh enteros, 
 - El S3 lee aproximadamente 20 % más a través del puerto USB-C del medidor que a través de su puerto USB-A (el ESP32 no); cada número del S3 usa el puerto USB-A.
 - Toda la placa en el puerto USB (chip, regulador, puente USB), como lo alimentaría una batería.
 - En el ESP32, pesos en RAM contra flash (motor estándar) leen lo mismo 13 mAh: el medidor no puede ver la diferencia; RAM cuesta 5 % menos por imagen solo porque es 5 % más rápido.
+
+## Lo que aprendimos
+
+1. **Sin SIMD, contar bits gana por sí solo.** En el ESP32 clásico las redes completas corren 1.5-9.1× más rápido que con
+   TFLite Micro. En el ESP32-S3, cuya unidad SIMD acelera INT8, el motor estándar empata o pierde en las redes 2D, y hace
+   falta el motor vertical para ser 1.9-5.2× más rápido en las convolucionales.
+2. **Lo binario no reemplaza a INT8 en clasificación fina.** En CIFAR-10 incluso la mejor receta binaria queda 10 puntos
+   atrás. Un [estudio](../../benchmarks/experiments/training_gap/) encontró que la causa es sobre todo la capacidad, no
+   el entrenamiento: la ResNet-8 binaria ajusta el 72 % de sus imágenes de entrenamiento, su gemela de precisión
+   completa el 92 %.
+3. **La detección y las tareas de sí o no se binarizan bien.** El detector de personas binario es tan preciso como el
+   INT8, 2.56× más rápido en el ESP32-S3, 5.7× más pequeño y el único que cabe en el ESP32 clásico. En latidos de ECG los
+   dos empatan dentro de una desviación estándar, con errores distintos.
+4. **Dimensiona la red para binario.** Su mejor forma no es la de INT8: una primera capa angosta y capas binarias anchas
+   (MLP 784-128-512-10), etapas iniciales más delgadas y una última más ancha (ResNet-8 16-32-128: +1.8 puntos a la misma
+   velocidad, medido en octubre-noviembre de 2026).
+5. **Una entrada de 8 bits merece una primera capa de 8 bits** cuando importa la precisión: es más precisa con píxeles
+   (ResNet-8) y en las redes pequeñas del acelerómetro, en un tiempo parecido si el chip tiene SIMD.
+6. **Por byte, los enteros de pocos bits son más precisos.** INT2 e INT4 superan a un bit con el mismo tamaño de modelo;
+   un bit gana en velocidad y en los chips más pequeños.
+7. **Exacto, o no cuenta.** Cada modelo se verifica bit a bit: el C en la PC y en el chip tiene que ser igual a la
+   simulación entera, entrada por entrada.
+8. **El otro lado también mejora.** En octubre de 2026 la ResNet-8 mixta era 14.8× más rápida que TFLite Micro en el ESP32
+   clásico (48.6 contra 717.8 ms). ESP-NN 1.6.0 llevó el INT8 a 120.1 ms, y la misma red de SYMBEX es hoy 2.47× más
+   rápida. Una aceleración solo significa algo con su fecha y las versiones de sus librerías.
 
 ## Trabajo futuro
 

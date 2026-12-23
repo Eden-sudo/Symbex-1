@@ -34,3 +34,23 @@ convolutional network, 1D and 2D (ResNet-8 10.36 ms, 6.44 ms in the prepared mod
 to 1.37×. Energy per inference followed the speed in preliminary November 2026 runs (a USB meter read by eye), against the TFLite Micro of that month
 ([Results](results.md#energy-per-inference)). Accuracy is in [Results](results.md) and in each benchmark's README. The
 charts use the December numbers (`python tools/dev/docs_charts.py`).
+
+## Repository layout
+
+```
+Symbex1_PIO/               PlatformIO project
+  lib/lib_symbex/          the C engine (include/, src/, hal/), and tests/run_tests.py (bit-exact tests, every HAL)
+  src/main.cpp             minimal example: a demo network checked against its PC simulation on your board
+tools/
+  cdt.py                   the CDT: configuration (TOML) -> train -> export -> validate -> chip
+  chip_test.py             runs an exported model on a board: exactness, accuracy, latency per layer, RAM
+  compiler_core/           the library behind the CDT
+  configs/                 example.toml: every option, commented
+  lowbit/                  INT8 / INT4 / INT2 baselines (Brevitas, ESP-NN kernels) for any benchmark
+  dev/                     developer tools: fine_profile.py (time per library function), count_bench.py (raw
+                           arithmetic of each chip), train_bench.py
+benchmarks/                reproducible comparisons against TensorFlow Lite Micro: mlp/, conv1d/, conv2d/, experiments/
+tests/                     Python tests (pytest -q from the root)
+docs/                      documentation: en/ (English: how-it-works, cdt, library, results, ...), es/ (Spanish),
+                           assets/ (charts)
+```

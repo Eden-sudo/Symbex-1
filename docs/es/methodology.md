@@ -191,6 +191,16 @@ diferencia de medias es mayor que la desviación estándar mayor, se busca la ca
 fecha y el valor anterior). Las mediciones nuevas se guardan aparte (`results/.../reproduce_<fecha>/`), nunca encima de
 los archivos publicados.
 
+## Correcciones
+
+Una revisión encontró lugares donde el conjunto de prueba se había usado para elegir. Se corrigieron, y las cifras
+afectadas se volvieron a medir (octubre de 2026).
+
+## Trabajos relacionados
+
+Las redes binarias han corrido en FPGA (FINN), en teléfonos (daBNN, Larq) y en microcontroladores (eBNN, McDanel et al.
+2017; ultracompactBNN, Daghero et al. 2021; CBin-NN, Sakr et al. 2024).
+
 ## Límites
 
 - INT4 e INT2 corren sobre código nuestro alrededor de ESP-NN: una referencia justa, pero no un toolchain oficial. No

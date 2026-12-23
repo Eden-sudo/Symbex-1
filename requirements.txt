@@ -3,6 +3,7 @@
 torch
 torchvision
 numpy
+scikit-learn      # the Digits dataset (benchmarks/mlp/mlp_digits)
 pyserial          # chip tests over serial
 platformio        # builds and flashes the chip firmware (ESP-IDF)
 matplotlib        # figures

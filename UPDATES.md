@@ -437,3 +437,10 @@ plan).
 - Rewrite `benchmarks/mlp/mlp_fashion/README.md`: INT vs SYMBEX, both recipes, the sizing theory with its tables, and how
   to reproduce it (the published FP32 models + sha256, or everything from scratch within seed noise).
 - If the new validation ranking picks other shapes than the four above, confirm those with 3 seeds too.
+
+## Previous versions
+
+Version 2 reported results on the scikit-learn Digits dataset with the `gated` and `bitslice` methods. During the
+version 3 review, errors were found in those methods; those results are not reported until the methods are rebuilt and
+re-measured. The first convolutional engine of version 3 (with a learned int8 first layer) has been replaced by the fully
+binary engine above.
