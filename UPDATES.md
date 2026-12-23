@@ -6,8 +6,7 @@ pull request, newest first.
 ## In progress (December 1, 2026)
 
 - **The roadmap is the paper's core: dense networks (MLP) and 1D / 2D convolutions**, which are measured and
-  stable. Next: the FOMO headline on the new split (README, docs, preprint), `docs/results.md` and the
-  preprint (outline, then LaTeX).
+  stable. Next: the FOMO headline on the new split (README, docs) and `docs/results.md`.
 - **LLMs stay experimental** (`benchmarks/experiments/tiny_llm`): they work (exact on the S3, the classic ESP32 and
   both Pico 2 cores) and many conclusions are already in their README / LOGBOOK.md; the main limit found is memory
   size and memory speed, not computation. More experiments come after the presentation. Open: #210 (260K model on the

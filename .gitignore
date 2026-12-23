@@ -53,3 +53,4 @@ benchmarks/conv2d/cnn_cifar_vgg/
 benchmarks/gpu/
 runs/
 *.bak
+docs/preprint/
